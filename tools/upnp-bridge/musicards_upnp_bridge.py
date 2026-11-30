@@ -290,10 +290,15 @@ class BridgeState:
         self.queue = {}
         self.last_next = {}
         self.last_current = {}
+        self.transport_locks = {}
         self.proxy_sources = {}
         self.proxy_uris = {}
         self.proxy_originals = {}
         self.volume_ranges = {}
+
+    def transport_lock(self, renderer_id):
+        with self.lock:
+            return self.transport_locks.setdefault(renderer_id, threading.Lock())
 
     def volume_range(self, renderer):
         renderer_id = renderer["id"]
@@ -399,6 +404,35 @@ class BridgeState:
 STATE = BridgeState()
 
 
+def set_renderer_next(renderer, item):
+    renderer_id = renderer["id"]
+    if STATE.last_next.get(renderer_id) == item["uri"]:
+        return
+    soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
+        ("NextURI", item["uri"]), ("NextURIMetaData", item.get("metadata", ""))])
+    STATE.last_next[renderer_id] = item["uri"]
+
+
+def poll_renderer_queue(renderer, items):
+    renderer_id = renderer["id"]
+    with STATE.transport_lock(renderer_id):
+        if STATE.queue.get(renderer_id) is not items:
+            return
+        current = soap_text(renderer, "GetMediaInfo", [("InstanceID", 0)], ("CurrentURI",)).get("CurrentURI", "")
+        index = next((i for i, item in enumerate(items) if item["uri"] == current), -1)
+        if index < 0:
+            return
+        if index + 1 < len(items):
+            set_renderer_next(renderer, items[index + 1])
+        if STATE.last_current.get(renderer_id) != current:
+            state = soap_text(renderer, "GetTransportInfo", [("InstanceID", 0)], ("CurrentTransportState",)).get("CurrentTransportState", "")
+            if state == "TRANSITIONING":
+                return
+            if state == "STOPPED":
+                soap_call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)])
+            STATE.last_current[renderer_id] = current
+
+
 def queue_watcher():
     while True:
         threading.Event().wait(1)
@@ -410,29 +444,7 @@ def queue_watcher():
             if not renderer or not items:
                 continue
             try:
-                current = soap_text(renderer, "GetMediaInfo", [("InstanceID", 0)], ("CurrentURI",)).get("CurrentURI", "")
-                index = next((i for i, item in enumerate(items) if item.get("uri") == current), -1)
-                if index < 0 or index + 1 >= len(items):
-                    continue
-                changed = bool(STATE.last_current.get(renderer_id)) and STATE.last_current.get(renderer_id) != current
-                next_item = items[index + 1]
-                if STATE.last_next.get(renderer_id) == next_item.get("uri"):
-                    continue
-                with STATE.lock:
-                    if STATE.queue.get(renderer_id) is not items:
-                        continue
-                soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
-                    ("NextURI", next_item["uri"]),
-                    ("NextURIMetaData", next_item.get("metadata", ""))])
-                STATE.last_next[renderer_id] = next_item.get("uri")
-                STATE.last_current[renderer_id] = current
-                if changed:
-                    state = soap_text(renderer, "GetTransportInfo", [("InstanceID", 0)], ("CurrentTransportState",)).get("CurrentTransportState", "")
-                    if state == "STOPPED":
-                        with STATE.lock:
-                            if STATE.queue.get(renderer_id) is not items:
-                                continue
-                        soap_call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)])
+                poll_renderer_queue(renderer, items)
             except Exception:
                 continue
 
@@ -654,35 +666,39 @@ class Handler(BaseHTTPRequestHandler):
                 items = [STATE.proxy_item(renderer, item) for item in source_items]
                 current = items[0]
                 next_uri = items[1] if len(items) > 1 else None
-                soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
-                    ("CurrentURI", current["uri"]),
-                    ("CurrentURIMetaData", current.get("metadata", ""))])
                 next_uri_set = False
-                if next_uri:
-                    try:
-                        soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
-                            ("NextURI", next_uri["uri"]),
-                            ("NextURIMetaData", next_uri.get("metadata", ""))])
-                        next_uri_set = True
-                    except Exception:
-                        # SetNextAVTransportURI is optional. The current item can
-                        # still play on renderers that do not implement it.
-                        pass
-                with STATE.lock:
-                    STATE.queue[renderer["id"]] = items
-                    STATE.last_next[renderer["id"]] = (
-                        next_uri.get("uri") if next_uri_set else None)
+                renderer_id = renderer["id"]
+                with STATE.transport_lock(renderer_id):
+                    soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
+                        ("CurrentURI", current["uri"]),
+                        ("CurrentURIMetaData", current.get("metadata", ""))])
+                    STATE.last_next.pop(renderer_id, None)
+                    if next_uri:
+                        try:
+                            set_renderer_next(renderer, next_uri)
+                            next_uri_set = True
+                        except Exception:
+                            # The current item can play even without SetNextAVTransportURI.
+                            pass
+                    with STATE.lock:
+                        STATE.queue[renderer_id] = items
+                    STATE.last_current[renderer_id] = current["uri"]
                 return self.send_json(200, {"ok": True,
+                                            "bridgeManagesQueue": True,
                                             "nextUriSet": next_uri_set})
             if action == "nexturi":
-                item = STATE.proxy_item(renderer, body["next"])
-                soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
-                    ("NextURI", item["uri"]),
-                    ("NextURIMetaData", item.get("metadata", ""))])
+                with STATE.transport_lock(renderer["id"]):
+                    # Older clients send nexturi even for a queued item. Reuse
+                    # its renderer URL so the same command can be deduplicated.
+                    source = body["next"]
+                    queued = STATE.queue.get(renderer["id"], [])
+                    item = next((item for item in queued if item["originalUri"] == source.get("uri")), None)
+                    set_renderer_next(renderer, item or STATE.proxy_item(renderer, source))
                 return self.send_json(200, {"ok": True})
             if action == "seek":
                 target = upnp_clock(body.get("seconds", 0))
-                soap_call(renderer, "Seek", [("InstanceID", 0), ("Unit", "REL_TIME"), ("Target", target)])
+                with STATE.transport_lock(renderer["id"]):
+                    soap_call(renderer, "Seek", [("InstanceID", 0), ("Unit", "REL_TIME"), ("Target", target)])
                 return self.send_json(200, {"ok": True})
             if action == "volume":
                 if not renderer.get("renderingControlUrl"):
@@ -701,12 +717,13 @@ class Handler(BaseHTTPRequestHandler):
                          "next": ("Next", [("Unit", "TRACK")]),
                          "previous": ("Previous", [("Unit", "TRACK")])}
                 name, args = names[action]
-                if action == "stop":
-                    with STATE.lock:
-                        STATE.queue.pop(renderer["id"], None)
+                with STATE.transport_lock(renderer["id"]):
+                    if action == "stop":
+                        with STATE.lock:
+                            STATE.queue.pop(renderer["id"], None)
                         STATE.last_current.pop(renderer["id"], None)
                         STATE.last_next.pop(renderer["id"], None)
-                soap_call(renderer, name, [("InstanceID", 0)] + args)
+                    soap_call(renderer, name, [("InstanceID", 0)] + args)
                 return self.send_json(200, {"ok": True})
             return self.send_json(404, {"error": "unknown action"})
         except KeyError as error:

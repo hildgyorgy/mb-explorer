@@ -127,4 +127,40 @@ async function connectWith(fetchImplementation) {
   await assert.rejects(connectRemote(), /browser could not fetch the Navidrome API at music\.example\.com/);
 }
 
+{
+  const savedSettings = {
+    serverUrl: "https://music.example.com",
+    homeServerUrl: "http://server.local:4533",
+    username: "listener",
+  };
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url: String(url), token: options.body.get("t"), redirect: options.redirect });
+    if (String(url).includes("/rest/ping.view")) return ok({ openSubsonic: true, type: "navidrome" });
+    return ok({ albumList2: { album: [] } });
+  };
+  await connectNavidrome({ ...savedSettings, userPassword: "secret" });
+  const savedToken = requests[0].token;
+  assert.ok(savedToken);
+  requests.length = 0;
+  await connectNavidrome({ ...savedSettings, serverUrl: "https://music.example.com/" });
+  assert.ok(requests.length > 0);
+  assert.ok(requests.every(({ token, redirect }) => token === savedToken && redirect === "error"));
+  requests.length = 0;
+  for (const change of [
+    { serverUrl: "https://another.example.com" },
+    { serverUrl: "https://music.example.com/another-library" },
+    { homeServerUrl: "http://another.local:4533" },
+    { username: "another-user" },
+  ]) {
+    await assert.rejects(connectNavidrome({ ...savedSettings, ...change }), /Re-enter your Navidrome password/);
+  }
+  assert.equal(requests.length, 0);
+
+  globalThis.location = { protocol: "https:" };
+  globalThis.fetch = async () => ok({ status: "failed", error: { code: 40, message: "Invalid login" } });
+  await assert.rejects(connectNavidrome(savedSettings), /rejected the saved login/i);
+  delete globalThis.location;
+}
+
 console.log("Navidrome endpoint selection regressions passed.");

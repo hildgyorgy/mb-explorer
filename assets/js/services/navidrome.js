@@ -128,8 +128,8 @@ function endpoint(name, baseUrl = profile.baseUrl) {
   return `${base}/rest/${name}.view`;
 }
 
-async function requestAt(baseUrl, name, params = {}, timeoutMs = 0) {
-  const body = new URLSearchParams({ ...authParameters(), ...params });
+async function requestAt(baseUrl, name, params = {}, timeoutMs = 0, auth = authParameters()) {
+  const body = new URLSearchParams({ ...auth, ...params });
   const controller = timeoutMs > 0 ? new AbortController() : null;
   const timeout = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : 0;
   try {
@@ -137,12 +137,17 @@ async function requestAt(baseUrl, name, params = {}, timeoutMs = 0) {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", Accept: "application/json" },
       body,
+      redirect: "error",
       signal: controller?.signal,
     });
     if (!response.ok) throw new Error(`Navidrome returned HTTP ${response.status}.`);
     const payload = await response.json();
     const result = payload?.["subsonic-response"];
-    if (!result || result.status !== "ok") throw new Error(result?.error?.message || "Navidrome rejected the request.");
+    if (!result || result.status !== "ok") {
+      const error = new Error(result?.error?.message || "Navidrome rejected the request.");
+      error.subsonicCode = Number(result?.error?.code);
+      throw error;
+    }
     return result;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("Navidrome connection timed out.");
@@ -158,7 +163,7 @@ async function request(name, params = {}) {
 
 function endpointCandidates(targetProfile) {
   return [
-    targetProfile.homeBaseUrl ? { kind: "local", url: targetProfile.homeBaseUrl } : null,
+    targetProfile.homeBaseUrl && !isPhoneBrowser() ? { kind: "local", url: targetProfile.homeBaseUrl } : null,
     { kind: "remote", url: targetProfile.remoteBaseUrl },
   ].filter(Boolean).filter(
     (item, index, items) => items.findIndex((candidate) => candidate.url.toString() === item.url.toString()) === index
@@ -186,6 +191,7 @@ async function probeRemoteApi(baseUrl) {
 
 async function firstReachableEndpoint(targetProfile) {
   const errors = [];
+  const auth = authParameters();
   let localHttpBlocked = false;
   for (const candidate of endpointCandidates(targetProfile)) {
     if (candidate.kind === "local" && candidate.url.protocol === "http:" && globalThis.location?.protocol === "https:") {
@@ -193,7 +199,7 @@ async function firstReachableEndpoint(targetProfile) {
       continue;
     }
     try {
-      const ping = await requestAt(candidate.url, "ping", {}, 2500);
+      const ping = await requestAt(candidate.url, "ping", {}, 2500, auth);
       if (ping.openSubsonic !== true || String(ping.type || "").toLowerCase() !== "navidrome") {
         throw new Error("This server did not identify itself as Navidrome with OpenSubsonic support.");
       }
@@ -203,6 +209,8 @@ async function firstReachableEndpoint(targetProfile) {
     }
   }
   const remoteError = errors.find((item) => item.kind === "remote")?.error;
+  const authError = errors.find((item) => item.error?.subsonicCode === 40)?.error;
+  if (authError) throw authError;
   if (localHttpBlocked) {
     throw new Error("The Remote / Tailscale URL could not be reached. This HTTPS page cannot connect directly to the HTTP local address. Check that Tailscale Serve is running, then try again.");
   }
@@ -288,7 +296,7 @@ export function streamUrl(songId) {
 }
 
 export function rendererStreamUrl(songId) {
-  if (!profile?.homeBaseUrl || !authToken || !authSalt || !songId) return "";
+  if (isPhoneBrowser() || !profile?.homeBaseUrl || !authToken || !authSalt || !songId) return "";
   const params = new URLSearchParams({ ...authParameters("json"), id: songId, format: "raw", maxBitRate: "0" });
   return `${endpoint("stream", profile.homeBaseUrl)}?${params.toString()}`;
 }
@@ -363,8 +371,10 @@ export function getNavidromeSummary() {
 
 export async function refreshNavidromeEndpoint() {
   if (!profile) return { changed: false, activeEndpoint: "" };
+  const targetProfile = profile;
   try {
-    const endpoint = await firstReachableEndpoint(profile);
+    const endpoint = await firstReachableEndpoint(targetProfile);
+    if (profile !== targetProfile) return { changed: false, activeEndpoint: profile?.activeEndpoint || "" };
     const changed = profile.activeEndpoint !== endpoint.kind || profile.baseUrl.toString() !== endpoint.url.toString();
     profile.baseUrl = endpoint.url;
     profile.activeEndpoint = endpoint.kind;
@@ -376,6 +386,7 @@ export async function refreshNavidromeEndpoint() {
     }
     return { changed, activeEndpoint: endpoint.kind };
   } catch (error) {
+    if (profile !== targetProfile) return { changed: false, activeEndpoint: profile?.activeEndpoint || "" };
     profile.activeEndpoint = "";
     navidromeError = error?.message || "Navidrome is not reachable.";
     notifyLibraryState();
@@ -383,7 +394,17 @@ export async function refreshNavidromeEndpoint() {
   }
 }
 
-export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", username, userPassword = "", savedToken = "", savedSalt = "" }) {
+function matchesSavedConnection(saved, target) {
+  if (!saved?.token || !saved?.salt || String(saved.username || "").trim() !== target.username) return false;
+  try {
+    return normalizeBaseUrl(saved.remoteBaseUrl || saved.baseUrl).href === target.remoteBaseUrl.href &&
+      normalizeHomeBaseUrl(saved.homeBaseUrl)?.href === target.homeBaseUrl?.href;
+  } catch {
+    return false;
+  }
+}
+
+export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", username, userPassword = "" }) {
   const remoteBaseUrl = normalizeBaseUrl(serverUrl);
   const nextProfile = {
     name: String(name || "").trim() || "Navidrome",
@@ -394,9 +415,15 @@ export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", us
     username: String(username || "").trim(),
   };
   if (!nextProfile.username) throw new Error("A Navidrome username is required.");
-  const nextSalt = String(savedSalt || "") || randomSalt();
-  const nextToken = String(savedToken || "") || (userPassword ? md5(String(userPassword) + nextSalt) : "");
-  if (!nextToken || !nextSalt) throw new Error("Enter the Navidrome password.");
+  const saved = userPassword ? null : savedConnection();
+  const reuseSavedLogin = matchesSavedConnection(saved, nextProfile);
+  if (!userPassword && !reuseSavedLogin) {
+    throw new Error(saved?.token
+      ? "Re-enter your Navidrome password after changing the server address or username."
+      : "Enter the Navidrome password.");
+  }
+  const nextSalt = reuseSavedLogin ? saved.salt : randomSalt();
+  const nextToken = reuseSavedLogin ? saved.token : md5(String(userPassword) + nextSalt);
   profile = nextProfile;
   authToken = nextToken;
   authSalt = nextSalt;
@@ -408,11 +435,13 @@ export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", us
 
   try {
     const endpoint = await firstReachableEndpoint(nextProfile);
+    if (profile !== nextProfile) return null;
     nextProfile.baseUrl = endpoint.url;
     nextProfile.activeEndpoint = endpoint.kind;
 
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE });
+      if (profile !== nextProfile) return null;
       const albums = result.albumList2?.album || [];
       albums.forEach((album) => {
         albumInventory.push({
@@ -441,8 +470,12 @@ export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", us
     notifyLibraryState();
     return { profile, albumCount: catalog.length, totalAlbumCount: albumInventory.length };
   } catch (error) {
+    if (profile !== nextProfile) return null;
     profile = null; authToken = ""; authSalt = ""; catalog = []; albumInventory = []; albumsByRelease = new Map(); tracksByRelease = new Map();
     notifyLibraryState();
+    if (reuseSavedLogin && error.subsonicCode === 40) {
+      throw new Error("Navidrome rejected the saved login. Re-enter your password.");
+    }
     throw error;
   }
 }
@@ -450,7 +483,9 @@ export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", us
 export async function prepareNavidromeRelease(releaseMbid) {
   const album = getNavidromeAlbum(releaseMbid);
   if (!album || !profile) return null;
+  const targetProfile = profile;
   const detail = await request("getAlbum", { id: album.providerAlbumId });
+  if (profile !== targetProfile) return null;
   const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
   if (!mapped) return album;
   albumsByRelease.set(key(releaseMbid), mapped);
@@ -561,20 +596,24 @@ export function bindNavidromePicker(root = document) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const submit = form.querySelector("button[type=submit]");
+    if (submit.disabled) return;
     submit.disabled = true; status.textContent = "Connecting to Navidrome…";
     if (homeActive) homeActive.hidden = true;
     if (remoteActive) remoteActive.hidden = true;
     try {
       const data = new FormData(form);
       const enteredPassword = String(data.get("password") || "");
+      const serverUrl = data.get("serverUrl");
+      const savedServerUrl = saved?.remoteBaseUrl || saved?.baseUrl;
+      const keepSavedHomeUrl = phone && savedServerUrl &&
+        normalizeBaseUrl(savedServerUrl).href === normalizeBaseUrl(serverUrl).href;
       const result = await connectNavidrome({
-        serverUrl: data.get("serverUrl"),
-        homeServerUrl: phone ? "" : data.get("homeServerUrl"),
+        serverUrl,
+        homeServerUrl: phone ? (keepSavedHomeUrl ? saved.homeBaseUrl : "") : data.get("homeServerUrl"),
         username: data.get("username"),
         userPassword: enteredPassword,
-        savedToken: enteredPassword ? "" : saved?.token,
-        savedSalt: enteredPassword ? "" : saved?.salt,
       });
+      if (!result) return;
       status.classList.remove("err");
       status.textContent = getNavidromeStatus();
       if (inventoryButton) inventoryButton.hidden = false;
@@ -600,13 +639,14 @@ export function bindNavidromePicker(root = document) {
 
   if (getActiveLibrarySource() === "navidrome" && saved?.token && saved?.salt) {
     status.textContent = "Restoring the saved Navidrome connection…";
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
     connectNavidrome({
       serverUrl: saved.remoteBaseUrl || saved.baseUrl,
-      homeServerUrl: phone ? "" : saved.homeBaseUrl || "",
+      homeServerUrl: saved.homeBaseUrl || "",
       username: saved.username,
-      savedToken: saved.token,
-      savedSalt: saved.salt,
     }).then((result) => {
+      if (!result) return;
       status.classList.remove("err");
       status.textContent = getNavidromeStatus();
       if (inventoryButton) inventoryButton.hidden = false;
@@ -616,6 +656,6 @@ export function bindNavidromePicker(root = document) {
       navidromeError = error?.message || "Could not restore Navidrome.";
       status.textContent = navidromeError;
       status.classList.add("err");
-    });
+    }).finally(() => { submit.disabled = false; });
   }
 }

@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "upnp-bridge"))
 import musicards_upnp_bridge as bridge
@@ -80,6 +80,57 @@ class DiscoveryTests(unittest.TestCase):
     def test_seek_clock_carries_minutes_into_hours(self):
         self.assertEqual(bridge.upnp_clock(4500), "1:15:00")
         self.assertEqual(bridge.upnp_clock(-10), "0:00:00")
+
+    def test_queue_prepares_next_once_and_can_resume_final_track(self):
+        state = bridge.BridgeState()
+        renderer = {"id": "test"}
+        items = [{"uri": f"http://renderer.test/{index}"} for index in range(3)]
+        state.queue["test"] = items
+        state.last_current["test"] = items[0]["uri"]
+        state.last_next["test"] = items[1]["uri"]
+        current = items[1]["uri"]
+        transport = "PLAYING"
+
+        def read(_renderer, action, *_args):
+            if action == "GetMediaInfo":
+                return {"CurrentURI": current}
+            return {"CurrentTransportState": transport}
+
+        with patch.object(bridge, "STATE", state), \
+             patch.object(bridge, "soap_text", side_effect=read), \
+             patch.object(bridge, "soap_call") as write:
+            bridge.poll_renderer_queue(renderer, items)
+            bridge.poll_renderer_queue(renderer, items)
+            current = items[2]["uri"]
+            transport = "TRANSITIONING"
+            bridge.poll_renderer_queue(renderer, items)
+            transport = "STOPPED"
+            bridge.poll_renderer_queue(renderer, items)
+            bridge.poll_renderer_queue(renderer, items)
+            self.assertEqual(write.call_args_list, [
+                call(renderer, "SetNextAVTransportURI", [
+                    ("InstanceID", 0), ("NextURI", items[2]["uri"]), ("NextURIMetaData", "")]),
+                call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)]),
+            ])
+
+    def test_stopped_queue_ignores_stale_poll(self):
+        state = bridge.BridgeState()
+        renderer = {"id": "test"}
+        items = [{"uri": "http://renderer.test/track"}]
+        state.queue["test"] = items
+        state.renderers["test"] = renderer
+        handler = bridge.Handler.__new__(bridge.Handler)
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.headers = {"Host": "127.0.0.1:9181"}
+        handler.path = "/renderers/test/stop"
+        handler.read_json = lambda: {}
+        handler.send_json = lambda status, _payload: self.assertEqual(status, 200)
+        with patch.object(bridge, "STATE", state), \
+             patch.object(bridge, "soap_call") as write, patch.object(bridge, "soap_text") as read:
+            handler.do_POST()
+            bridge.poll_renderer_queue(renderer, items)
+            write.assert_called_once_with(renderer, "Stop", [("InstanceID", 0)])
+            read.assert_not_called()
 
     def test_renderer_volume_service_and_device_range(self):
         description = b'''<root><device><UDN>uuid:speaker</UDN><serviceList>
