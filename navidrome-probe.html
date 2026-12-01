@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navidrome connection probe</title>
+<style>
+  :root {
+    --bg: #fbfbf9;
+    --text: #1d2125;
+    --muted: #5b646d;
+    --line: #d7dbdf;
+    --field: #ffffff;
+    --accent: #1f4f8f;
+    --accent-text: #ffffff;
+    --pass: #17653a;
+    --fail: #a32020;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a;
+      --text: #e8eaec;
+      --muted: #a0a8b0;
+      --line: #343a40;
+      --field: #1c2024;
+      --accent: #7fb0ec;
+      --accent-text: #0e1b2b;
+      --pass: #6fd49a;
+      --fail: #ff8f8f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+             max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  }
+  main { max-width: 42rem; margin: 0 auto; }
+  h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; max-width: 38rem; }
+  .muted { color: var(--muted); }
+  label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  input {
+    width: 100%; font: inherit; color: var(--text); background: var(--field);
+    border: 1px solid var(--line); border-radius: 6px; padding: .65rem .75rem;
+  }
+  input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
+  button {
+    font: inherit; font-weight: 600; border-radius: 6px; padding: .65rem 1rem;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  pre {
+    margin: 0; padding: .9rem; background: var(--field); border: 1px solid var(--line);
+    border-radius: 6px; font: .85rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere; min-height: 6rem;
+  }
+  .pass { color: var(--pass); }
+  .fail { color: var(--fail); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Navidrome connection probe</h1>
+  <p>Opens requests from this page to your Navidrome server and reports which kinds succeed.
+     Run it in the browser that fails (for example iPhone Safari with iCloud Private Relay on),
+     then again with Private Relay off, and in a browser that works. Paste the copied results back to compare.</p>
+
+  <label for="base">Navidrome URL (the HTTPS address the Explorer uses)</label>
+  <input id="base" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+         placeholder="https://your-host.your-tailnet.ts.net">
+
+  <div class="actions">
+    <button id="run" type="button">Run tests</button>
+    <button id="copy" class="secondary" type="button" disabled>Copy results</button>
+  </div>
+
+  <pre id="out" role="log" aria-live="polite">Enter the URL and run the tests.</pre>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var out = document.getElementById("out");
+  var runButton = document.getElementById("run");
+  var copyButton = document.getElementById("copy");
+  var baseInput = document.getElementById("base");
+  var lines = [];
+
+  try { baseInput.value = localStorage.getItem("navidromeProbeUrl") || ""; } catch (e) { /* storage unavailable */ }
+
+  function render() {
+    out.textContent = "";
+    lines.forEach(function (entry) {
+      var span = document.createElement("span");
+      span.className = entry.kind || "";
+      span.textContent = entry.text + "\n";
+      out.appendChild(span);
+    });
+  }
+
+  function log(text, kind) {
+    lines.push({ text: text, kind: kind || "" });
+    render();
+  }
+
+  function pause(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+  function normalizeBase(value) {
+    var url = new URL(value.trim());
+    url.hash = "";
+    url.search = "";
+    return url.origin + url.pathname.replace(/\/+$/, "");
+  }
+
+  function pingQuery() {
+    return new URLSearchParams({
+      u: "connection-probe", t: "invalid", s: "probe",
+      v: "1.16.1", c: "ConnectionProbe", f: "json"
+    });
+  }
+
+  function timed(label, task) {
+    var started = performance.now();
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 8000);
+    return task(controller.signal).then(function (detail) {
+      clearTimeout(timer);
+      var ms = Math.round(performance.now() - started);
+      log("PASS  " + label + " (" + ms + " ms)" + (detail ? "  " + detail : ""), "pass");
+      return { label: label, ok: true };
+    }, function (error) {
+      clearTimeout(timer);
+      var ms = Math.round(performance.now() - started);
+      var reason = error && error.name === "AbortError" ? "timed out after 8 s"
+        : (error && error.name ? error.name + ": " : "") + (error && error.message ? error.message : String(error));
+      log("FAIL  " + label + " (" + ms + " ms)  " + reason, "fail");
+      return { label: label, ok: false };
+    });
+  }
+
+  function describeResponse(response) {
+    return response.json().then(function (payload) {
+      var body = payload && payload["subsonic-response"];
+      return "HTTP " + response.status + ", Subsonic status " + (body && body.status) +
+        (body && body.error ? " (code " + body.error.code + ")" : "");
+    });
+  }
+
+  function tests(base) {
+    var ping = base + "/rest/ping.view";
+    return {
+      control: function () {
+        return timed("A. Control: cross-site GET to musicbrainz.org", function (signal) {
+          return fetch("https://musicbrainz.org/ws/2/artist/5b11f4ce-a62d-471e-81fc-a69a8278c7da?fmt=json",
+            { signal: signal, cache: "no-store" })
+            .then(function (response) { return "HTTP " + response.status; });
+        });
+      },
+      getCors: function (suffix) {
+        return timed("B. GET ping, CORS readable" + (suffix || ""), function (signal) {
+          return fetch(ping + "?" + pingQuery(), { method: "GET", credentials: "omit", cache: "no-store", signal: signal })
+            .then(describeResponse);
+        });
+      },
+      getNoCors: function (suffix) {
+        return timed("C. GET ping, no-cors (network only)" + (suffix || ""), function (signal) {
+          return fetch(ping + "?" + pingQuery(), { method: "GET", mode: "no-cors", credentials: "omit", cache: "no-store", signal: signal })
+            .then(function (response) { return "response type " + response.type; });
+        });
+      },
+      postCors: function () {
+        return timed("D. POST ping, CORS readable (what the Explorer sends)", function (signal) {
+          return fetch(ping, {
+            method: "POST", credentials: "omit", cache: "no-store", signal: signal,
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "Accept": "application/json" },
+            body: pingQuery()
+          }).then(describeResponse);
+        });
+      }
+    };
+  }
+
+  function verdict(results) {
+    var byKey = {};
+    results.forEach(function (r) { byKey[r.key] = r.ok; });
+    log("");
+    log("Reading the results");
+    if (byKey.control === false) {
+      log("The control request failed too, so this browser is blocking cross-site requests in general (or there is no connection). Check the network first.");
+      return;
+    }
+    if (byKey.getCors && byKey.postCors) {
+      log("Cross-site GET and POST both work here. The Explorer should connect from this browser and network.");
+    } else if (byKey.getNoCors === false) {
+      log("The control works but the request to your server does not reach it at all (no-cors fails). That points to the network path or a relay in this browser, not to CORS or the request method. If this browser works with Private Relay off, Private Relay is the cause.");
+    } else if (byKey.getNoCors && !byKey.getCors) {
+      log("The server is reachable but the answer is not readable by this page. That points to missing or blocked CORS headers.");
+    } else if (byKey.getCors && !byKey.postCors) {
+      log("GET works but POST fails. That points to something specific to POST requests.");
+    } else {
+      log("Mixed results. Copy them and compare with a run in a browser that works.");
+    }
+    if (byKey.getNoCors2 === true && byKey.getNoCors === false) {
+      log("The first attempt failed but the repeat passed. The connection may need a warm-up, so a retry in the Explorer could help.");
+    }
+  }
+
+  function run() {
+    var base;
+    try { base = normalizeBase(baseInput.value); }
+    catch (e) {
+      lines = [];
+      log("That is not a valid URL. Use the full address, for example https://host.tailnet.ts.net", "fail");
+      return;
+    }
+    if (!/^https:/i.test(base)) {
+      lines = [];
+      log("Use the HTTPS address. A plain http address is blocked by the browser on an HTTPS page.", "fail");
+      return;
+    }
+    try { localStorage.setItem("navidromeProbeUrl", baseInput.value.trim()); } catch (e) { /* ignore */ }
+
+    runButton.disabled = true;
+    copyButton.disabled = true;
+    lines = [];
+    log("Page origin: " + location.origin);
+    log("Browser: " + navigator.userAgent);
+    log("Server: " + base);
+    log("Time: " + new Date().toISOString());
+    log("");
+
+    var t = tests(base);
+    var results = [];
+    function step(key, promise) {
+      return promise.then(function (r) { results.push({ key: key, ok: r.ok }); });
+    }
+
+    step("control", t.control())
+      .then(function () { return step("getCors", t.getCors()); })
+      .then(function () { return step("getNoCors", t.getNoCors()); })
+      .then(function () { return step("postCors", t.postCors()); })
+      .then(function () { return pause(1500); })
+      .then(function () { return step("getNoCors2", t.getNoCors(" (repeat)")); })
+      .then(function () { verdict(results); })
+      .then(function () {
+        runButton.disabled = false;
+        copyButton.disabled = false;
+        runButton.textContent = "Run again";
+      });
+  }
+
+  function copyResults() {
+    var text = lines.map(function (entry) { return entry.text; }).join("\n");
+    var done = function () { copyButton.textContent = "Copied"; setTimeout(function () { copyButton.textContent = "Copy results"; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { selectOutput(); });
+    } else {
+      selectOutput();
+    }
+  }
+
+  function selectOutput() {
+    var range = document.createRange();
+    range.selectNodeContents(out);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  runButton.addEventListener("click", run);
+  copyButton.addEventListener("click", copyResults);
+})();
+</script>
+</body>
+</html>
