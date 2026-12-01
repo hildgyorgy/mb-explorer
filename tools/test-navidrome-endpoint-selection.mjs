@@ -145,6 +145,42 @@ async function connectWith(fetchImplementation) {
 }
 
 {
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const safari = "Version/26.0 Mobile/15E148 Safari/604.1";
+  const connectRemote = (host) => connectNavidrome({
+    serverUrl: `https://${host}`,
+    username: "listener",
+    userPassword: "secret",
+  });
+  const relayHelp = /Check that Tailscale is connected.*iCloud Private Relay/;
+  const genericHelp = /browser could not fetch the Navidrome API/;
+  globalThis.fetch = async () => { throw new TypeError("Load failed"); };
+  try {
+    for (const [browser, host, expected] of [
+      [{ userAgent: `iPhone ${safari}` }, "music.tail-example.ts.net", relayHelp],
+      [{ userAgent: `Macintosh ${safari}`, platform: "MacIntel", maxTouchPoints: 5 }, "music.tail-example.ts.net", relayHelp],
+      [{ userAgent: `Macintosh ${safari}`, platform: "MacIntel", maxTouchPoints: 0 }, "music.tail-example.ts.net", genericHelp],
+      [{ userAgent: `iPhone EdgiOS/140.0 ${safari}` }, "music.tail-example.ts.net", genericHelp],
+      [{ userAgent: `iPhone ${safari}` }, "music.example.com", genericHelp],
+    ]) {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: browser });
+      await assert.rejects(connectRemote(host), expected);
+    }
+
+    globalThis.fetch = async (_url, options) => {
+      if (options.method === "GET") return ok({ status: "failed" });
+      throw new TypeError("Load failed");
+    };
+    await assert.rejects(connectRemote("music.tail-example.ts.net"), /Navidrome POST request failed/);
+
+    globalThis.fetch = async () => ok({ status: "failed", error: { code: 40, message: "Invalid login" } });
+    await assert.rejects(connectRemote("music.tail-example.ts.net"), /Invalid login/);
+  } finally {
+    Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
+}
+
+{
   const savedSettings = {
     serverUrl: "https://music.example.com",
     homeServerUrl: "http://server.local:4533",

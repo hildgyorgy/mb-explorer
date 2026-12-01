@@ -1,11 +1,13 @@
 import { getActiveLibrarySource, setActiveLibrarySource } from "../core/librarySource.js";
-import { isPhoneBrowser } from "../core/config.js";
+import { isIosSafari, isPhoneBrowser } from "../core/config.js";
 import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
 
 const API_VERSION = "1.16.1";
 const CLIENT_NAME = "MusicBrainzExplorer";
 const PAGE_SIZE = 500;
 const SAVED_PROFILE_KEY = "musicards.navidrome.profile";
+
+class SafariTailscaleConnectionError extends Error {}
 
 let profile = null;
 let authToken = "";
@@ -221,6 +223,11 @@ async function firstReachableEndpoint(targetProfile) {
   const simpleRequestWorks = await probeRemoteApi(targetProfile.remoteBaseUrl);
   if (simpleRequestWorks) {
     throw new Error(`The browser can reach ${host}, but the Navidrome POST request failed. Please report this message; it points to the API request rather than the network connection.`);
+  }
+  if (host.endsWith(".ts.net") && isIosSafari()) {
+    throw new SafariTailscaleConnectionError(
+      "Safari couldn’t reach Navidrome. Check that Tailscale is connected. If it is, try another browser or temporarily turn off iCloud Private Relay."
+    );
   }
   throw new Error(`The browser could not fetch the Navidrome API at ${host} from this webapp. Opening the Navidrome page directly does not test cross-site API access. Please report this message.`);
 }
@@ -518,6 +525,20 @@ export function bindNavidromePicker(root = document) {
   const remoteActive = root.getElementById("navidromeRemoteActive");
   if (!dialog || !form || !status || form.dataset.bound === "1") return;
   form.dataset.bound = "1";
+  const showConnectionError = (error, message) => {
+    status.textContent = message;
+    status.classList.add("err");
+    if (error instanceof SafariTailscaleConnectionError) {
+      const details = status.ownerDocument.createElement("span");
+      const help = status.ownerDocument.createElement("a");
+      help.href = "./support.html#iphone-private-relay";
+      help.target = "_blank";
+      help.rel = "noopener";
+      help.textContent = "Safari setup help";
+      details.append(message, " ", help);
+      status.replaceChildren(details);
+    }
+  };
   const phone = isPhoneBrowser();
   const homeUrlField = form.elements.homeServerUrl;
   homeUrlField.disabled = phone;
@@ -542,8 +563,7 @@ export function bindNavidromePicker(root = document) {
       status.textContent = getNavidromeStatus();
       updateActiveBadges();
     }).catch((error) => {
-      status.textContent = error?.message || "Navidrome is not reachable.";
-      status.classList.add("err");
+      showConnectionError(error, error?.message || "Navidrome is not reachable.");
       updateActiveBadges();
     }).finally(() => { endpointRefreshTask = null; });
     return endpointRefreshTask;
@@ -623,8 +643,7 @@ export function bindNavidromePicker(root = document) {
       updateActiveBadges();
     } catch (error) {
       navidromeError = error?.message || "Could not connect to Navidrome.";
-      status.textContent = navidromeError;
-      status.classList.add("err");
+      showConnectionError(error, navidromeError);
     } finally { submit.disabled = false; }
   });
   disconnectButton?.addEventListener("click", () => {
@@ -654,8 +673,7 @@ export function bindNavidromePicker(root = document) {
       updateActiveBadges();
     }).catch((error) => {
       navidromeError = error?.message || "Could not restore Navidrome.";
-      status.textContent = navidromeError;
-      status.classList.add("err");
+      showConnectionError(error, navidromeError);
     }).finally(() => { submit.disabled = false; });
   }
 }
