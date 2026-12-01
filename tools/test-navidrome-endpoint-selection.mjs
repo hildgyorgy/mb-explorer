@@ -93,6 +93,23 @@ async function connectWith(fetchImplementation) {
 }
 
 {
+  const requests = [];
+  const result = await connectWith(async (url) => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    if (path === "/rest/ping.view") return ok({ openSubsonic: true, type: "lms" });
+    return ok({ albumList2: { album: [] } });
+  });
+  assert.equal(result.profile.activeEndpoint, "local");
+  assert.deepEqual(requests, ["/rest/ping.view", "/rest/getAlbumList2.view"]);
+
+  await assert.rejects(
+    connectWith(async () => ok({ type: "navidrome" })),
+    /did not report OpenSubsonic support/
+  );
+}
+
+{
   globalThis.location = { protocol: "https:" };
   const requests = [];
   const result = await connectWith(async (url) => {

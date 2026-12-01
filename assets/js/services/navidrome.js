@@ -200,8 +200,8 @@ async function firstReachableEndpoint(targetProfile) {
     }
     try {
       const ping = await requestAt(candidate.url, "ping", {}, 2500, auth);
-      if (ping.openSubsonic !== true || String(ping.type || "").toLowerCase() !== "navidrome") {
-        throw new Error("This server did not identify itself as Navidrome with OpenSubsonic support.");
+      if (ping.openSubsonic !== true) {
+        throw new Error("This server did not report OpenSubsonic support.");
       }
       return candidate;
     } catch (error) {
