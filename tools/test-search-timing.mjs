@@ -89,4 +89,19 @@ await searchDelay();
 assert.equal(results.hidden, true);
 assert.equal(requests.length, 4);
 
+for (const query of ["á", "áb", ", á", "á, b", "a, 2", " , "]) {
+  type(query);
+  assert.match(results.innerHTML, /type 3 or more letters to start search/);
+}
+await searchDelay();
+assert.equal(requests.length, 4);
+
+type(", ábč");
+assert.match(results.innerHTML, /Searching…/);
+await searchDelay();
+assert.equal(requests.length, 5);
+requests[4].resolve(release("Three letters"));
+await delay(0);
+assert.match(results.innerHTML, /Three letters/);
+
 console.log("Search timing regressions passed.");

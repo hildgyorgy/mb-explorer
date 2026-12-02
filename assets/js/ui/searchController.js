@@ -127,8 +127,9 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
 
     const requestId = STATE.search.req + 1;
     setSearchState({ req: requestId });
-    const canSearch = val.length >= CONFIG.SEARCH_MIN_CHARS;
-    renderSearchResults([], canSearch ? "Searching…" : "No results");
+    const letterCount = val.match(/\p{L}/gu)?.length ?? 0;
+    const canSearch = letterCount >= CONFIG.SEARCH_MIN_LETTERS;
+    renderSearchResults([], canSearch ? "Searching…" : `type ${CONFIG.SEARCH_MIN_LETTERS} or more letters to start search`);
     openSearch();
     if (canSearch) runSearch(val, requestId);
   }

@@ -19,6 +19,6 @@ export const CONFIG = Object.freeze({
 
   // Search behaviour
   SEARCH_LIMIT: 50,
-  SEARCH_MIN_CHARS: 2,
+  SEARCH_MIN_LETTERS: 3,
   SEARCH_DEBOUNCE_MS: 250,
 });
