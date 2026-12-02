@@ -205,6 +205,9 @@ export function buildReleaseSearchQuery(input) {
   )`.replace(/\s+/g, " ").trim();
 }
 
+const releaseSearchCache = new Map();
+const RELEASE_SEARCH_CACHE_LIMIT = 20;
+
 export async function searchReleases(q, limit) {
   const query = buildReleaseSearchQuery(q);
   if (!query) return [];
@@ -214,13 +217,27 @@ export async function searchReleases(q, limit) {
       String(limit)
     )}&query=${encodeURIComponent(query)}`;
 
-  const data = await fetchJSON(url);
-  const hits = Array.isArray(data?.releases) ? data.releases : [];
+  const cachedRequest = releaseSearchCache.get(url);
+  if (cachedRequest) return cachedRequest;
 
-  return hits
-    .map(summarizeSearchHit)
-    .filter((x) => x.mbid && x.title)
-    .slice(0, limit);
+  const request = fetchJSON(url).then((data) => {
+    const hits = Array.isArray(data?.releases) ? data.releases : [];
+    return hits
+      .map(summarizeSearchHit)
+      .filter((x) => x.mbid && x.title)
+      .slice(0, limit);
+  });
+  releaseSearchCache.set(url, request);
+  if (releaseSearchCache.size > RELEASE_SEARCH_CACHE_LIMIT) {
+    releaseSearchCache.delete(releaseSearchCache.keys().next().value);
+  }
+
+  try {
+    return await request;
+  } catch (error) {
+    if (releaseSearchCache.get(url) === request) releaseSearchCache.delete(url);
+    throw error;
+  }
 }
 
 // ------------------------------------------------------------

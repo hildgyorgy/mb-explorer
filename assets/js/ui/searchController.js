@@ -40,12 +40,12 @@ export function openSearch() {
 }
 
 export function closeSearch() {
-  setSearchState({ open: false });
+  setSearchState({ open: false, req: STATE.search.req + 1 });
   const res = $("results");
   if (res) res.hidden = true;
 }
 
-export function renderSearchResults(items) {
+export function renderSearchResults(items, emptyMessage = "No results") {
   const res = $("results");
   if (!res) return;
 
@@ -55,7 +55,7 @@ export function renderSearchResults(items) {
   });
 
   if (!STATE.search.items.length) {
-    res.innerHTML = `<div class="result"><span class="muted">No results</span></div>`;
+    res.innerHTML = `<div class="result"><span class="muted">${escHtml(emptyMessage)}</span></div>`;
     return;
   }
 
@@ -90,32 +90,12 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
 
   const getInputValue = () => String(omni?.value || "").trim();
 
-  const runSearch = debounce(async () => {
-    if (!omni || !resEl) return;
-
-    const val = getInputValue();
-    const mbid = extractMBID(val);
-
-    if (mbid) {
-      closeSearch();
-      return;
-    }
-
-    if (val.length < CONFIG.SEARCH_MIN_CHARS) {
-      renderSearchResults([]);
-      openSearch();
-      return;
-    }
-
-    openSearch();
-    const requestId = STATE.search.req + 1;
-    setSearchState({ req: requestId });
-
+  const runSearch = debounce(async (val, requestId) => {
+    if (requestId !== STATE.search.req) return;
     const libraryItems = getActiveLibrarySource() === "navidrome"
       ? searchNavidromeLibrary(val, CONFIG.SEARCH_LIMIT)
       : searchLocalLibrary(val, CONFIG.SEARCH_LIMIT);
     if (libraryItems.length) renderSearchResults(libraryItems);
-    else resEl.innerHTML = `<div class="result"><span class="muted">Searching…</span></div>`;
 
     try {
       const remoteItems = await searchReleases(val, CONFIG.SEARCH_LIMIT);
@@ -134,9 +114,24 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
     } catch {
       if (requestId !== STATE.search.req) return;
       if (libraryItems.length) renderSearchResults(libraryItems);
-      else resEl.innerHTML = `<div class="result"><span class="muted">Search error</span></div>`;
+      else renderSearchResults([], "Search error");
     }
   }, CONFIG.SEARCH_DEBOUNCE_MS);
+
+  function scheduleSearch() {
+    const val = getInputValue();
+    if (extractMBID(val)) {
+      closeSearch();
+      return;
+    }
+
+    const requestId = STATE.search.req + 1;
+    setSearchState({ req: requestId });
+    const canSearch = val.length >= CONFIG.SEARCH_MIN_CHARS;
+    renderSearchResults([], canSearch ? "Searching…" : "No results");
+    openSearch();
+    if (canSearch) runSearch(val, requestId);
+  }
 
   function pickActiveOrFirst() {
     const it = STATE.search.items[STATE.search.active] || STATE.search.items[0] || null;
@@ -179,18 +174,12 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
     omni.addEventListener("focus", () => {
       setTimeout(() => omni.select(), 0);
 
-      const val = getInputValue();
-      const mbid = extractMBID(val);
-      if (mbid) return;
-
-      openSearch();
-      if (val.length >= CONFIG.SEARCH_MIN_CHARS) runSearch();
-      else renderSearchResults([]);
+      scheduleSearch();
     });
 
     omni.addEventListener("input", () => {
       omni.classList.remove("is-loaded");
-      runSearch();
+      scheduleSearch();
     });
 
     omni.addEventListener("paste", () => {
@@ -198,7 +187,6 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
         const val = getInputValue();
         const mbid = extractMBID(val);
         if (mbid) await onGoByMbid(mbid);
-        else runSearch();
       }, 0);
     });
 
