@@ -383,9 +383,11 @@ a:hover {
   position: fixed;
   inset: 0;
   min-height: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
+  padding: 80px 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  overflow-y: auto;
   text-align: center;
 }
 
@@ -395,7 +397,23 @@ a:hover {
 
 .empty-inner.setup-home {
   position: relative;
-  height: 96px;
+  height: auto;
+}
+
+.home-search-help {
+  margin-top: 24px;
+}
+
+.home-search-help .home-search-intro {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.4;
+  margin-bottom: 30px;
+}
+
+.home-search-help p {
+  margin-bottom: 22px;
+  line-height: 1.35;
 }
 
 .empty-logo {
@@ -1468,8 +1486,7 @@ a:hover {
 
 @media (max-width: 640px) {
   .empty-state {
-    place-items: center;
-    padding: 0;
+    padding: 80px 20px 24px;
   }
 
   .empty-inner,
