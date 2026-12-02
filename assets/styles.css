@@ -422,7 +422,7 @@ a:hover {
   display: block;
   position: relative;
   z-index: 1;
-  animation: setup-logo-breathe 2.8s ease-in-out infinite;
+  animation: setup-logo-breathe 2.8s ease-in-out;
   /*filter: grayscale(1) brightness(0);
   opacity: 0.82;*/
 }
@@ -453,7 +453,7 @@ a:hover {
   opacity: 0;
   pointer-events: none;
   transform-origin: center;
-  animation: setup-logo-wave 2.8s ease-out infinite;
+  animation: setup-logo-wave 2.8s ease-out;
 }
 
 .setup-logo-wave path {
@@ -461,10 +461,6 @@ a:hover {
   stroke: currentColor;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
-}
-
-.setup-logo-wave-delayed {
-  animation-delay: 1.4s;
 }
 
 @keyframes setup-logo-wave {
