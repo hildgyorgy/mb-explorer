@@ -86,24 +86,32 @@ export const App = Object.freeze({
       bindPlaybackSetup(document);
       bindReleaseLayoutControls(document);
 
-      const helpDialog = document.getElementById("searchHelpDialog");
-      const helpOpen = document.getElementById("searchHelpOpen");
+      const settingsDialog = document.getElementById("searchHelpDialog");
+      const logoSetupOpen = document.getElementById("searchHelpOpen");
       const headerSetupOpen = document.getElementById("headerSetupOpen");
 
-      [helpOpen, headerSetupOpen].forEach((button) => {
+      [logoSetupOpen, headerSetupOpen].forEach((button) => {
         if (!button || button.dataset.bound === "1") return;
         button.dataset.bound = "1";
         button.addEventListener("click", () => {
-          if (helpDialog && !helpDialog.open) helpDialog.showModal();
+          if (settingsDialog && !settingsDialog.open) settingsDialog.showModal();
         });
       });
     };
 
     bindHomeActions();
 
-    const helpDialog = document.getElementById("searchHelpDialog");
-    helpDialog?.addEventListener("click", (event) => {
-      if (event.target === helpDialog) helpDialog.close();
+    const settingsDialog = document.getElementById("searchHelpDialog");
+    settingsDialog?.addEventListener("click", (event) => {
+      if (event.target === settingsDialog) settingsDialog.close();
+    });
+
+    const guideDialog = document.getElementById("helpDialog");
+    document.getElementById("headerHelpOpen")?.addEventListener("click", () => {
+      if (guideDialog && !guideDialog.open) guideDialog.showModal();
+    });
+    guideDialog?.addEventListener("click", (event) => {
+      if (event.target === guideDialog) closeDialogAnimated(guideDialog);
     });
 
     const Nav = createReleaseNavigator({

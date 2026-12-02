@@ -830,7 +830,7 @@ a:hover {
   }
 }
 
-#searchHelpDialog {
+:is(#searchHelpDialog, #helpDialog) {
   width: min(480px, calc(100vw - 32px));
   max-height: min(calc(100vh - 52px), 760px);
   padding: 34px 38px 32px;
@@ -843,17 +843,17 @@ a:hover {
   display: none;
 }
 
-#searchHelpDialog .search-help-head {
+:is(#searchHelpDialog, #helpDialog) .search-help-head {
   margin-bottom: 24px;
 }
 
-#searchHelpDialog .search-help-head h2 {
+:is(#searchHelpDialog, #helpDialog) .search-help-head h2 {
   font-size: 17px;
   font-weight: 680;
   letter-spacing: -.015em;
 }
 
-#searchHelpDialog .search-help-close {
+:is(#searchHelpDialog, #helpDialog) .search-help-close {
   width: 32px;
   height: 32px;
   border: 0;
@@ -863,19 +863,39 @@ a:hover {
   font-weight: 400;
 }
 
-#searchHelpDialog .empty-help p {
-  margin-bottom: 22px;
+.guide-section {
+  color: var(--muted);
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.5;
 }
 
-#searchHelpDialog .empty-help p:last-child {
-  margin-bottom: 0;
+.guide-section + .guide-section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
 }
 
-#searchHelpDialog .empty-help code {
+.guide-section h3 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.guide-section p,
+.guide-section ul {
+  margin: 0 0 8px;
+}
+
+.guide-section ul {
+  padding-inline-start: 18px;
+}
+
+.guide-section li + li {
   margin-top: 6px;
-  font-size: 13px;
+}
+
+.guide-section > :last-child {
+  margin-bottom: 0;
 }
 
 #searchHelpDialog .search-help-about {
@@ -885,7 +905,7 @@ a:hover {
 }
 
 @media (max-width: 520px) {
-  #searchHelpDialog {
+  :is(#searchHelpDialog, #helpDialog) {
     padding: 26px 24px 28px;
   }
 
