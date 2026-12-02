@@ -91,15 +91,20 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
   const getInputValue = () => String(omni?.value || "").trim();
 
   const runSearch = debounce(async (val, requestId) => {
-    if (requestId !== STATE.search.req) return;
+    const isCurrent = () => requestId === STATE.search.req;
+    if (!isCurrent()) return;
     const libraryItems = getActiveLibrarySource() === "navidrome"
       ? searchNavidromeLibrary(val, CONFIG.SEARCH_LIMIT)
       : searchLocalLibrary(val, CONFIG.SEARCH_LIMIT);
     if (libraryItems.length) renderSearchResults(libraryItems);
 
     try {
-      const remoteItems = await searchReleases(val, CONFIG.SEARCH_LIMIT);
-      if (requestId !== STATE.search.req) return;
+      const remoteItems = await searchReleases(val, CONFIG.SEARCH_LIMIT, isCurrent).catch((error) => {
+        if (!isCurrent()) return [];
+        if (error.status !== 429 && error.status !== 503 && !(error instanceof TypeError)) throw error;
+        return searchReleases(val, CONFIG.SEARCH_LIMIT, isCurrent);
+      });
+      if (!isCurrent()) return;
 
       const remoteByMbid = new Map(remoteItems.map((item) => [item.mbid, item]));
       const enrichedLocalItems = libraryItems.map((item) => ({
@@ -111,10 +116,12 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
         remoteItems.filter((item) => !seen.has(item.mbid))
       );
       renderSearchResults(merged.slice(0, CONFIG.SEARCH_LIMIT));
-    } catch {
-      if (requestId !== STATE.search.req) return;
+    } catch (error) {
+      if (!isCurrent()) return;
       if (libraryItems.length) renderSearchResults(libraryItems);
-      else renderSearchResults([], "Search error");
+      else renderSearchResults([], error.status === 429 || error.status === 503
+        ? "MusicBrainz is busy. Please try again in a moment."
+        : "MusicBrainz search is unavailable. Please try again.");
     }
   }, CONFIG.SEARCH_DEBOUNCE_MS);
 

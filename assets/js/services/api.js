@@ -10,7 +10,7 @@ export async function fetchJSON(url) {
   });
 
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
   }
 
   return res.json();
@@ -207,8 +207,10 @@ export function buildReleaseSearchQuery(input) {
 
 const releaseSearchCache = new Map();
 const RELEASE_SEARCH_CACHE_LIMIT = 20;
+const RELEASE_SEARCH_INTERVAL_MS = 1100;
+let nextReleaseSearchAt = 0;
 
-export async function searchReleases(q, limit) {
+export async function searchReleases(q, limit, isCurrent = () => true) {
   const query = buildReleaseSearchQuery(q);
   if (!query) return [];
 
@@ -217,9 +219,17 @@ export async function searchReleases(q, limit) {
       String(limit)
     )}&query=${encodeURIComponent(query)}`;
 
-  const cachedRequest = releaseSearchCache.get(url);
-  if (cachedRequest) return cachedRequest;
+  while (isCurrent()) {
+    const cachedRequest = releaseSearchCache.get(url);
+    if (cachedRequest) return cachedRequest;
 
+    const wait = nextReleaseSearchAt - performance.now();
+    if (wait <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  if (!isCurrent()) return [];
+
+  nextReleaseSearchAt = performance.now() + RELEASE_SEARCH_INTERVAL_MS;
   const request = fetchJSON(url).then((data) => {
     const hits = Array.isArray(data?.releases) ? data.releases : [];
     return hits
@@ -236,6 +246,9 @@ export async function searchReleases(q, limit) {
     return await request;
   } catch (error) {
     if (releaseSearchCache.get(url) === request) releaseSearchCache.delete(url);
+    if (error.status === 429 || error.status === 503) {
+      nextReleaseSearchAt = Math.max(nextReleaseSearchAt, performance.now() + RELEASE_SEARCH_INTERVAL_MS);
+    }
     throw error;
   }
 }
