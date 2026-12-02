@@ -19,6 +19,7 @@ const {
   connectNavidrome,
   getNavidromeAlbum,
   refreshNavidromeEndpoint,
+  searchNavidromeLibrary,
 } = await import("../assets/js/services/navidrome.js");
 
 function ok(payload) {
@@ -37,6 +38,35 @@ async function connectWith(fetchImplementation) {
     username: "listener",
     userPassword: "secret",
   });
+}
+
+{
+  const milesRelease = "353021d1-3d84-4f17-9fe4-66788d785a9d";
+  const otherRelease = "11111111-1111-4111-8111-111111111111";
+  const trackQueries = [];
+  await connectWith(async (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === "/rest/ping.view") return ok({ openSubsonic: true, type: "navidrome" });
+    if (path === "/rest/search3.view") {
+      trackQueries.push(options.body.get("query"));
+      return ok({ searchResult3: { song: [
+        { title: "So What", albumId: "miles" },
+        { title: "So What", albumId: "other" },
+        { title: "Another track", albumId: "other" },
+      ] } });
+    }
+    return ok({ albumList2: { album: [
+      { id: "miles", artist: "Miles Davis", name: "Kind of Blue", musicBrainzId: milesRelease },
+      { id: "other", artist: "Other Artist", name: "Miles Davis Tribute", musicBrainzId: otherRelease },
+    ] } });
+  });
+  const idsFor = async (query) => (await searchNavidromeLibrary(query)).map((item) => item.mbid);
+  assert.deepEqual(await idsFor("miles davis,"), [milesRelease]);
+  assert.deepEqual(await idsFor(", miles davis"), [otherRelease]);
+  assert.deepEqual(await idsFor("other artist, kind of blue"), []);
+  assert.deepEqual(await idsFor("miles davis, so what"), [milesRelease]);
+  assert.deepEqual(await idsFor(", so what"), [milesRelease, otherRelease]);
+  assert.deepEqual(trackQueries, ["miles davis", "kind of blue", "so what", "so what"]);
 }
 
 {

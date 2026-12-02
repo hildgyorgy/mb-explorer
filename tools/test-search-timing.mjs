@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { CONFIG } from "../assets/js/core/config.js";
 import { STATE } from "../assets/js/core/state.js";
+import { buildReleaseSearchQuery } from "../assets/js/services/api.js";
 import { createSearchController } from "../assets/js/ui/searchController.js";
 
 const field = {
@@ -41,6 +42,15 @@ function release(title) {
 const searchDelay = () => delay(CONFIG.SEARCH_DEBOUNCE_MS + 20);
 const unavailable = { ok: false, status: 503, statusText: "Service Unavailable" };
 
+assert.match(buildReleaseSearchQuery("deutsche"), /release:.* OR artist:/);
+assert.equal(buildReleaseSearchQuery(", deutsche"), 'release:"deutsche"');
+assert.equal(buildReleaseSearchQuery("deutsche,"), 'artist:"deutsche"');
+assert.equal(buildReleaseSearchQuery(", Deutsche Grammophon"),
+  '(release:"Deutsche Grammophon"^4 OR (release:"Deutsche" AND release:"Grammophon"))');
+assert.equal(buildReleaseSearchQuery("miles davis, kind of blue"),
+  '(artist:"miles davis"^4 OR (artist:"miles" AND artist:"davis")) AND ' +
+  '(release:"kind of blue"^4 OR (release:"kind" AND release:"of" AND release:"blue"))');
+
 async function waitForRequests(count) {
   const deadline = performance.now() + 3000;
   while (requests.length < count && performance.now() < deadline) await delay(15);
@@ -62,7 +72,7 @@ assert.match(requests[1].query, /"deutsche"/);
 assert.ok(requests[1].startedAt - requests[0].startedAt >= 1000);
 
 // Different text with the same API query shares the in-flight request.
-type(", deutsche");
+type("deutsche ");
 await searchDelay();
 assert.equal(requests.length, 2);
 requests[1].resolve(release("Deutsche release"));

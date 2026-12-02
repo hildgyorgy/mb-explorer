@@ -131,37 +131,20 @@ export function buildReleaseSearchQuery(input) {
   const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const tok = (t) => `"${esc(t)}"`;
 
-    // comma syntax: "artist, release"
+  // With a comma, every supplied field has to match.
   const commaIdx = q0.indexOf(",");
   if (commaIdx !== -1) {
-    const leftRaw = q0.slice(0, commaIdx).trim();
-    const rightRaw = q0.slice(commaIdx + 1).trim();
-
-    if (!rightRaw) {
-      const t = tok(leftRaw);
-      return `(artist:${t} OR release:${t})`;
-    }
-    if (!leftRaw) {
-      const t = tok(rightRaw);
-      return `(release:${t} OR artist:${t})`;
-    }
-
-    const artistPhrase = `"${esc(leftRaw)}"`;
-    const releasePhrase = `"${esc(rightRaw)}"`;
-
-    const artistTokens = leftRaw.split(/\s+/).map(s => s.trim()).filter(Boolean).map(tok);
-    const releaseTokens = rightRaw.split(/\s+/).map(s => s.trim()).filter(Boolean).map(tok);
-
-    const artistAND = artistTokens.map(t => `artist:${t}`).join(" AND ");
-    const releaseAND = releaseTokens.map(t => `release:${t}`).join(" AND ");
-
-    return `(
-      (artist:${artistPhrase} AND release:${releasePhrase})^30
-      OR ((${artistAND}) AND (${releaseAND}))^22
-      OR (artist:${artistPhrase})^8
-      OR (release:${releasePhrase})^6
-      OR ((${artistTokens.map(t => `(artist:${t} OR release:${t})`).join(" AND ")}) AND (${releaseTokens.map(t => `(artist:${t} OR release:${t})`).join(" AND ")}))^2
-    )`.replace(/\s+/g, " ").trim();
+    const fieldQuery = (field, text) => {
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return "";
+      const phrase = `${field}:${tok(words.join(" "))}`;
+      if (words.length === 1) return phrase;
+      const allWords = words.map((word) => `${field}:${tok(word)}`).join(" AND ");
+      return `(${phrase}^4 OR (${allWords}))`;
+    };
+    const artist = fieldQuery("artist", q0.slice(0, commaIdx));
+    const release = fieldQuery("release", q0.slice(commaIdx + 1));
+    return [artist, release].filter(Boolean).join(" AND ");
   }
 
   // spotlight mode

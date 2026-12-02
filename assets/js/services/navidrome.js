@@ -336,13 +336,54 @@ function normalizeText(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
 }
 
-export function searchNavidromeLibrary(query, limit = 50) {
-  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-  if (!tokens.length) return [];
-  return catalog.filter((album) => {
-    const text = normalizeText(`${album.artist_name} ${album.album_name} ${(album.tracks || []).map((track) => track.title).join(" ")}`);
-    return tokens.every((token) => text.includes(token));
-  }).slice(0, limit).map((album) => ({
+export async function searchNavidromeLibrary(query, limit = 50) {
+  const tokens = (text) => normalizeText(text).split(/\s+/).filter(Boolean);
+  const includesAll = (text, words) => {
+    const normalized = normalizeText(text);
+    return words.every((word) => normalized.includes(word));
+  };
+  const comma = query.indexOf(",");
+  let matches;
+  if (comma === -1) {
+    const words = tokens(query);
+    if (!words.length) return [];
+    matches = catalog.filter((album) => includesAll(
+      [album.artist_name, album.album_name, ...album.tracks.map((track) => track.title)].join(" "),
+      words,
+    ));
+  } else {
+    const artistWords = tokens(query.slice(0, comma));
+    const title = query.slice(comma + 1).trim();
+    const titleWords = tokens(title);
+    if (!artistWords.length && !titleWords.length) return [];
+
+    const candidates = catalog.filter((album) => includesAll(album.artist_name, artistWords));
+    const matchedAlbums = new Set(candidates.filter((album) =>
+      includesAll(album.album_name, titleWords) ||
+      album.tracks.some((track) => includesAll(track.title, titleWords))
+    ));
+    const targetProfile = profile;
+    if (targetProfile && titleWords.length && matchedAlbums.size < limit &&
+        candidates.some((album) => !matchedAlbums.has(album) && !album.detailsLoaded)) {
+      try {
+        const result = await requestAt(targetProfile.baseUrl, "search3", {
+          query: title, songCount: 100, albumCount: 0, artistCount: 0,
+        }, 2500);
+        if (profile !== targetProfile) return [];
+        const albumIds = new Set((result.searchResult3?.song || [])
+          .filter((song) => includesAll(song.title, titleWords))
+          .map((song) => song.albumId));
+        candidates.forEach((album) => {
+          if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
+        });
+      } catch {
+        if (profile !== targetProfile) return [];
+        // Keep catalogue matches if the server's track search is unavailable.
+      }
+    }
+    matches = [...matchedAlbums];
+  }
+  return matches.slice(0, limit).map((album) => ({
     mbid: album.album_mbid,
     title: `${album.artist_name} — ${album.album_name}`,
     sub: [album.release_year, album.media_format, "NAVIDROME"].filter(Boolean).join(" · "),

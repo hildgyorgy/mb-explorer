@@ -41,11 +41,12 @@ Use the search field at the top of the page:
 | Input | Search |
 | --- | --- |
 | `miles davis,` | Artist |
-| `, kind of blue` | Release or track title |
-| `miles davis, so what` | Combined artist and release/track search |
+| `, kind of blue` | Release title |
+| `miles davis, kind of blue` | Artist and release title must both match |
 | `353021d1-3d84-4f17-9fe4-66788d785a9d` | Exact release MBID |
 
-You can also paste a MusicBrainz release URL.
+You can also paste a MusicBrainz release URL. In a connected library, the text
+after the comma can also match a track title, as in `miles davis, so what`.
 
 ## Playing your local music
 
