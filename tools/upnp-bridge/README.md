@@ -16,7 +16,7 @@ active queue.
 ## macOS user instructions
 
 Download the Apple Silicon Mac app from the
-[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.2.6).
+[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.2.6-explorer-v1.6.1).
 The [Bridge setup guide](https://hildgyorgy.github.io/mb-explorer/support.html#upnp-bridge)
 covers installation and both playback setups, including the hosted Explorer
 with Tailscale Serve.
@@ -96,7 +96,7 @@ Environment variables:
 ## Build the macOS DMG
 
 The **Build macOS Bridge** GitHub Actions workflow builds Bridge 0.2.6 with
-Explorer 1.6.0 on an Apple Silicon runner. Every successful run uploads a DMG
+Explorer 1.6.1 on an Apple Silicon runner. Every successful run uploads a DMG
 artifact for inspection. To publish a signed and notarized release, restore
 these secrets in the existing `bridge-release` Actions environment before
 dispatching the workflow:
@@ -109,7 +109,7 @@ dispatching the workflow:
 
 Without all five secrets, the workflow creates an ad-hoc signed test artifact
 and skips the public release. With them, it publishes the notarized DMG as
-`bridge-v0.2.6-explorer-v1.6.0`.
+`bridge-v0.2.6-explorer-v1.6.1`.
 
 The build requires macOS, Xcode command-line tools and Python 3. It creates an
 isolated build environment and installs PyInstaller there.
