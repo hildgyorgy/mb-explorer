@@ -16,7 +16,7 @@ active queue.
 ## macOS user instructions
 
 Download the Apple Silicon Mac app from the
-[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/latest).
+[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.2.6).
 The [Bridge setup guide](https://hildgyorgy.github.io/mb-explorer/support.html#upnp-bridge)
 covers installation and both playback setups, including the hosted Explorer
 with Tailscale Serve.
