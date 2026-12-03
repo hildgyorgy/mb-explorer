@@ -74,7 +74,7 @@ There are two supported methods.
 #### Browser indexer
 
 1. Open the Explorer.
-2. Select the pulsing logo, open **Source**, then choose **Local**.
+2. Open **Settings** with the gear icon, then choose **Local** under **Source**.
 3. Select **Create Library Index** and choose the root of your Music folder.
 4. Approve saving the generated index and report.
 5. Keep `library.json` and `library-report.json` in the root of the selected Music folder.
@@ -133,7 +133,7 @@ how long it took.
 
 ### 2. Connect or reconnect the Music folder
 
-1. Select the pulsing logo, open **Source**, then choose **Local**.
+1. Open **Settings** with the gear icon, then choose **Local** under **Source**.
 2. Select **Connect Music Folder**.
 3. Choose the same Music folder that contains `library.json`.
 4. Confirm the browser's folder-selection dialog.

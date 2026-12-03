@@ -1,0 +1,72 @@
+name: Build macOS Bridge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Explorer version
+        run: |
+          test "$(uname -m)" = arm64
+          grep -q 'APP_VERSION = "1.6.0"' assets/js/core/config.js
+
+      - name: Import Developer ID certificate
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          test -n "$CERTIFICATE"
+          test -n "$CERTIFICATE_PASSWORD"
+          test -n "$SIGNING_IDENTITY"
+          KEYCHAIN="$RUNNER_TEMP/bridge-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          printf '%s' "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/bridge-signing.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/bridge-signing.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          echo "CODESIGN_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Build Bridge 0.2.6 with Explorer 1.6.0
+        run: tools/upnp-bridge/macos/build_macos.sh
+
+      - name: Notarize and staple
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          test -n "$NOTARY_KEY"
+          test -n "$NOTARY_KEY_ID"
+          test -n "$NOTARY_ISSUER_ID"
+          printf '%s' "$NOTARY_KEY" | base64 -D > "$RUNNER_TEMP/AuthKey.p8"
+          DMG=tools/upnp-bridge/dist/MusicBrainz-Explorer-Bridge-0.2.6-macOS-arm64.dmg
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+      - name: Publish Bridge package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=bridge-v0.2.6-explorer-v1.6.0
+          DMG=tools/upnp-bridge/dist/MusicBrainz-Explorer-Bridge-0.2.6-macOS-arm64.dmg
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          Bridge 0.2.6 for Apple Silicon Macs, now bundling MusicBrainz Explorer 1.6.0.
+
+          The Explorer update improves search results and feedback, and adds a clearer getting-started guide while keeping the opening screen minimal.
+
+          Download the DMG below, quit any running Bridge, and drag the new app into Applications. This package is signed with Developer ID and notarized by Apple.
+          EOF
+          gh release create "$TAG" "$DMG" --target "$GITHUB_SHA" --title "MusicBrainz Explorer Bridge 0.2.6 · Explorer 1.6.0" --notes-file "$RUNNER_TEMP/release-notes.md"
