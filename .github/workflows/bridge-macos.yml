@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    environment: bridge-release
     steps:
       - uses: actions/checkout@v4
 
@@ -20,14 +21,13 @@ jobs:
       - name: Check signing configuration
         id: signing
         env:
-          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
-          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
-          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
         run: |
-          if [[ -n "$CERTIFICATE" && -n "$CERTIFICATE_PASSWORD" && -n "$SIGNING_IDENTITY" && -n "$NOTARY_KEY" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER_ID" ]]; then
+          if [[ -n "$CERTIFICATE" && -n "$CERTIFICATE_PASSWORD" && -n "$NOTARY_KEY" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER" ]]; then
             echo 'available=true' >> "$GITHUB_OUTPUT"
           else
             echo 'available=false' >> "$GITHUB_OUTPUT"
@@ -37,13 +37,11 @@ jobs:
       - name: Import Developer ID certificate
         if: steps.signing.outputs.available == 'true'
         env:
-          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
-          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
-          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
         run: |
           test -n "$CERTIFICATE"
           test -n "$CERTIFICATE_PASSWORD"
-          test -n "$SIGNING_IDENTITY"
           KEYCHAIN="$RUNNER_TEMP/bridge-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           printf '%s' "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/bridge-signing.p12"
@@ -53,6 +51,8 @@ jobs:
           security import "$RUNNER_TEMP/bridge-signing.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security list-keychains -d user -s "$KEYCHAIN"
+          SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application:/ {print $2; exit}')"
+          test -n "$SIGNING_IDENTITY"
           echo "CODESIGN_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
 
       - name: Build Bridge 0.2.6 with Explorer 1.6.0
@@ -61,16 +61,17 @@ jobs:
       - name: Notarize and staple
         if: steps.signing.outputs.available == 'true'
         env:
-          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
         run: |
           test -n "$NOTARY_KEY"
           test -n "$NOTARY_KEY_ID"
-          test -n "$NOTARY_ISSUER_ID"
-          printf '%s' "$NOTARY_KEY" | base64 -D > "$RUNNER_TEMP/AuthKey.p8"
+          test -n "$NOTARY_ISSUER"
+          umask 077
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/AuthKey.p8"
           DMG=tools/upnp-bridge/dist/MusicBrainz-Explorer-Bridge-0.2.6-macOS-arm64.dmg
-          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
           xcrun stapler staple "$DMG"
           xcrun stapler validate "$DMG"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
