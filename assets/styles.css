@@ -320,6 +320,11 @@ a:hover {
   border-top: none;
 }
 
+.result-message {
+  display: block;
+  cursor: default;
+}
+
 .result .sub {
   font-size: 12px;
   opacity: .75;
@@ -669,12 +674,12 @@ a:hover {
   text-align: left;
 }
 
-.help-playback-setup h3 {
+.setup-playback-label {
   margin: 0 0 24px;
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 680;
-  letter-spacing: -.015em;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .16em;
 }
 
 .setup-choice-row {
@@ -684,6 +689,10 @@ a:hover {
   grid-template-columns: 108px minmax(0, 1fr);
   align-items: center;
   gap: 16px;
+}
+
+.setup-layout-row {
+  margin-bottom: 36px;
 }
 
 .setup-choice-label {
@@ -837,6 +846,19 @@ a:hover {
   border-radius: 22px;
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+#searchHelpDialog,
+#searchHelpDialog button {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+#searchHelpDialog {
+  text-transform: uppercase;
+}
+
+#searchHelpDialog .search-help-about {
+  text-transform: none;
 }
 
 #searchHelpDialog::-webkit-scrollbar {

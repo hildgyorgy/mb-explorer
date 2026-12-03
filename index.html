@@ -256,7 +256,15 @@
       <button class="search-help-close" id="searchHelpClose" type="button" aria-label="Close settings">X</button>
     </div>
     <div class="help-playback-setup">
-      <h3>Play MusicBrainz-tagged music from your library</h3>
+      <div class="setup-choice-row setup-layout-row">
+        <span class="setup-choice-label">Layout:</span>
+        <div class="setup-segmented" role="group" aria-label="Release page layout">
+          <button id="homeLayoutFocus" type="button" aria-pressed="false">Focus</button>
+          <button id="homeLayoutDesktop" type="button" aria-pressed="false">Desktop</button>
+        </div>
+      </div>
+
+      <p class="setup-playback-label">Play MusicBrainz-tagged music from your library</p>
 
       <div class="setup-choice-row">
         <span class="setup-choice-label">Source:</span>
@@ -271,14 +279,6 @@
         <div class="setup-segmented" role="group" aria-label="Playback output">
           <button id="homeOutputSystem" type="button" aria-pressed="false">System audio</button>
           <button id="homeOutputRenderer" type="button" aria-pressed="false">UPnP renderer</button>
-        </div>
-      </div>
-
-      <div class="setup-choice-row">
-        <span class="setup-choice-label">Layout:</span>
-        <div class="setup-segmented" role="group" aria-label="Release page layout">
-          <button id="homeLayoutFocus" type="button" aria-pressed="false">Focus</button>
-          <button id="homeLayoutDesktop" type="button" aria-pressed="false">Desktop</button>
         </div>
       </div>
 

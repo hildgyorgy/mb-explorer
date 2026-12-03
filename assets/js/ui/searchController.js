@@ -55,7 +55,7 @@ export function renderSearchResults(items, emptyMessage = "No results") {
   });
 
   if (!STATE.search.items.length) {
-    res.innerHTML = `<div class="result"><span class="muted">${escHtml(emptyMessage)}</span></div>`;
+    res.innerHTML = `<div class="result result-message"><span class="muted">${escHtml(emptyMessage)}</span></div>`;
     return;
   }
 
