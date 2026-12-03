@@ -17,7 +17,25 @@ jobs:
           test "$(uname -m)" = arm64
           grep -q 'APP_VERSION = "1.6.0"' assets/js/core/config.js
 
+      - name: Check signing configuration
+        id: signing
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if [[ -n "$CERTIFICATE" && -n "$CERTIFICATE_PASSWORD" && -n "$SIGNING_IDENTITY" && -n "$NOTARY_KEY" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER_ID" ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            echo 'Signing secrets are missing. This run will produce a test artifact only.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Import Developer ID certificate
+        if: steps.signing.outputs.available == 'true'
         env:
           CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERT_P12_BASE64 }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
@@ -41,6 +59,7 @@ jobs:
         run: tools/upnp-bridge/macos/build_macos.sh
 
       - name: Notarize and staple
+        if: steps.signing.outputs.available == 'true'
         env:
           NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
@@ -56,7 +75,15 @@ jobs:
           xcrun stapler validate "$DMG"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
 
+      - name: Upload Bridge DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicBrainz-Explorer-Bridge-0.2.6-Explorer-1.6.0-macOS-arm64
+          path: tools/upnp-bridge/dist/MusicBrainz-Explorer-Bridge-0.2.6-macOS-arm64.dmg
+          if-no-files-found: error
+
       - name: Publish Bridge package
+        if: steps.signing.outputs.available == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
