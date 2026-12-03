@@ -67,24 +67,38 @@
         <section id="emptyState" class="empty-state seo-copy">
           <div class="empty-inner setup-home">
             <button class="empty-logo-button" id="searchHelpOpen" type="button"
-              aria-label="Open settings" aria-haspopup="dialog">
+              aria-label="Open getting started guide" aria-haspopup="dialog">
               <svg class="setup-logo-wave" viewBox="0 0 100 100" aria-hidden="true">
                 <path d="M50 5 C53 5 55 6 58 8 L87 25 C91 27 93 30 93 35 L93 65 C93 70 91 73 87 75 L58 92 C55 94 53 95 50 95 C47 95 45 94 42 92 L13 75 C9 73 7 70 7 65 L7 35 C7 30 9 27 13 25 L42 8 C45 6 47 5 50 5 Z" />
               </svg>
               <img class="empty-logo" src="./assets/icons/MB_go.png" alt="">
             </button>
-            <div class="home-search-help empty-help">
-              <p class="home-search-intro">Search MusicBrainz in the field above. No music library needed.</p>
-              <p>Artist<br><code>miles davis,</code></p>
-              <p>Release title<br><code>, kind of blue</code></p>
-              <p>Artist and release title<br><code>miles davis, kind of blue</code></p>
-              <p>Paste a MusicBrainz release link or MBID<br><code>353021d1-3d84-4f17-9fe4-66788d785a9d</code></p>
-            </div>
+            <p class="home-logo-prompt">push logo</p>
           </div>
         </section>
       </div>
     </div>
   </main>
+
+  <dialog class="search-help-dialog" id="onboardingDialog" aria-labelledby="onboardingTitle">
+    <div class="search-help-head">
+      <h2 id="onboardingTitle">Explore MusicBrainz</h2>
+      <button class="search-help-close" type="button" aria-label="Close getting started guide">×</button>
+    </div>
+    <div class="home-search-help empty-help">
+      <p class="home-search-intro">Search MusicBrainz in the top field. No account, no music library needed.</p>
+      <div class="home-search-card">
+        <p>Artist<br><code>miles davis,</code></p>
+        <p>Release title<br><code>, kind of blue</code></p>
+        <p>Artist and release title<br><code>miles davis, kind of blue</code></p>
+        <p>Paste a MusicBrainz release link or MBID<br><code>353021d1-3d84-4f17-9fe4-66788d785a9d</code></p>
+      </div>
+      <div class="home-playback-help">
+        <p>To PLAY the active release, connect your MusicBrainz-tagged local or Navidrome library</p>
+        <p>Play it on this device or connect your UPnP renderer in the settings</p>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="search-help-dialog setup-sheet" id="sourceDialog" aria-labelledby="sourceTitle"
     data-return-dialog="searchHelpDialog">

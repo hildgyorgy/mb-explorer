@@ -87,14 +87,15 @@ export const App = Object.freeze({
       bindReleaseLayoutControls(document);
 
       const settingsDialog = document.getElementById("searchHelpDialog");
-      const logoSetupOpen = document.getElementById("searchHelpOpen");
       const headerSetupOpen = document.getElementById("headerSetupOpen");
+      const onboardingDialog = document.getElementById("onboardingDialog");
+      const logoGuideOpen = document.getElementById("searchHelpOpen");
 
-      [logoSetupOpen, headerSetupOpen].forEach((button) => {
+      [[headerSetupOpen, settingsDialog], [logoGuideOpen, onboardingDialog]].forEach(([button, dialog]) => {
         if (!button || button.dataset.bound === "1") return;
         button.dataset.bound = "1";
         button.addEventListener("click", () => {
-          if (settingsDialog && !settingsDialog.open) settingsDialog.showModal();
+          if (dialog && !dialog.open) dialog.showModal();
         });
       });
     };
@@ -104,6 +105,11 @@ export const App = Object.freeze({
     const settingsDialog = document.getElementById("searchHelpDialog");
     settingsDialog?.addEventListener("click", (event) => {
       if (event.target === settingsDialog) settingsDialog.close();
+    });
+
+    const onboardingDialog = document.getElementById("onboardingDialog");
+    onboardingDialog?.addEventListener("click", (event) => {
+      if (event.target === onboardingDialog) closeDialogAnimated(onboardingDialog);
     });
 
     const guideDialog = document.getElementById("helpDialog");

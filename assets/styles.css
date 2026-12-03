@@ -406,13 +406,38 @@ a:hover {
 }
 
 .home-search-help {
-  margin-top: 24px;
+  text-align: left;
 }
 
-.home-search-help .home-search-intro {
+.home-search-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.home-search-card code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.home-logo-prompt {
+  margin: 18px 0 0;
+  color: var(--meta);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.home-search-help .home-search-intro,
+.home-search-help .home-playback-help p {
   color: var(--text);
   font-size: 15px;
   line-height: 1.4;
+}
+
+.home-search-help .home-search-intro {
   margin-bottom: 30px;
 }
 
@@ -421,13 +446,17 @@ a:hover {
   line-height: 1.35;
 }
 
+.home-playback-help {
+  margin-top: 34px;
+}
+
 .empty-logo {
   width: 72px;
   height: 72px;
   display: block;
   position: relative;
   z-index: 1;
-  animation: setup-logo-breathe 2.8s ease-in-out;
+  animation: setup-logo-breathe 2.8s ease-in-out infinite;
   /*filter: grayscale(1) brightness(0);
   opacity: 0.82;*/
 }
@@ -458,7 +487,7 @@ a:hover {
   opacity: 0;
   pointer-events: none;
   transform-origin: center;
-  animation: setup-logo-wave 2.8s ease-out;
+  animation: setup-logo-wave 2.8s ease-out infinite;
 }
 
 .setup-logo-wave path {
@@ -839,7 +868,7 @@ a:hover {
   }
 }
 
-:is(#searchHelpDialog, #helpDialog) {
+:is(#searchHelpDialog, #helpDialog, #onboardingDialog) {
   width: min(480px, calc(100vw - 32px));
   max-height: min(calc(100vh - 52px), 760px);
   padding: 34px 38px 32px;
@@ -865,17 +894,17 @@ a:hover {
   display: none;
 }
 
-:is(#searchHelpDialog, #helpDialog) .search-help-head {
+:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-head {
   margin-bottom: 24px;
 }
 
-:is(#searchHelpDialog, #helpDialog) .search-help-head h2 {
+:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-head h2 {
   font-size: 17px;
   font-weight: 680;
   letter-spacing: -.015em;
 }
 
-:is(#searchHelpDialog, #helpDialog) .search-help-close {
+:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-close {
   width: 32px;
   height: 32px;
   border: 0;
@@ -927,7 +956,7 @@ a:hover {
 }
 
 @media (max-width: 520px) {
-  :is(#searchHelpDialog, #helpDialog) {
+  :is(#searchHelpDialog, #helpDialog, #onboardingDialog) {
     padding: 26px 24px 28px;
   }
 
