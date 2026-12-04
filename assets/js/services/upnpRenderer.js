@@ -136,13 +136,8 @@ export function didlMetadata({ id, title, artist, album, mime = "audio/flac", du
   return `<?xml version="1.0" encoding="UTF-8"?><DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="${escapeXml(id)}" parentID="0" restricted="1"><dc:title>${escapeXml(title)}</dc:title><upnp:artist>${escapeXml(artist)}</upnp:artist><upnp:album>${escapeXml(album)}</upnp:album><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:${escapeXml(mime)}:*"${duration ? ` duration="${escapeXml(duration)}"` : ""}>${escapeXml(uri)}</res></item></DIDL-Lite>`;
 }
 
-export async function setCurrentAndNext(current, next, items = null) {
-  return (await bridgeRequest(renderer, "queue",
-    postOptions({ current, next, ...(items ? { items } : {}) }), "Queue")).json();
-}
-
-export async function setNext(next) {
-  return (await bridgeRequest(renderer, "nexturi", postOptions({ next }), "Next queue")).json();
+export function setBridgeQueue(target, items) {
+  return bridgeRequest(target, "queue", postOptions({ items }), "Queue");
 }
 
 export async function playRenderer() {

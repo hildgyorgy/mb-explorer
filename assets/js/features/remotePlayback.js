@@ -28,17 +28,8 @@ export function remoteItem(entry) {
   };
 }
 
-export function nextRemoteItem(tracks, index, isPlayable) {
-  const entry = tracks.slice(index + 1).find(isPlayable);
-  return entry ? remoteItem(entry) : null;
-}
-
 export function remoteQueue(tracks, index, isPlayable) {
-  return {
-    current: remoteItem(tracks[index]),
-    next: nextRemoteItem(tracks, index, isPlayable),
-    items: tracks.slice(index).filter(isPlayable).map(remoteItem),
-  };
+  return tracks.slice(index).filter(isPlayable).map(remoteItem);
 }
 
 export function parseClock(value) {
@@ -51,7 +42,6 @@ export function readRemoteState(state, tracks) {
   const uri = state.CurrentURI || "";
   return {
     playing: state.CurrentTransportState === "PLAYING",
-    stopped: state.CurrentTransportState === "STOPPED",
     currentTime: parseClock(state.RelTime),
     duration: parseClock(state.TrackDuration),
     index: tracks.findIndex((item) => item?.localTrack?.playbackUrl === uri),

@@ -55,6 +55,7 @@ const tracks = [1, 2, 3].map((id) => ({
   localTrack: { playbackUrl: `https://music.example.test/track/${id}`, track: {} },
 }));
 let polledTrack = tracks[0];
+let transportState = "PLAYING";
 globalThis.fetch = async (url, options) => {
   const [, , target, action] = new URL(url).pathname.split("/");
   if (options?.method === "POST") {
@@ -65,8 +66,8 @@ globalThis.fetch = async (url, options) => {
     }
   }
   const result = url.endsWith("/state")
-    ? { CurrentURI: polledTrack.localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10", TrackDuration: "0:02:00" }
-    : { bridgeManagesQueue: true };
+    ? { CurrentURI: polledTrack.localTrack.playbackUrl, CurrentTransportState: transportState, RelTime: "0:00:10", TrackDuration: "0:02:00" }
+    : { ok: true };
   return { ok: true, json: async () => result };
 };
 const play = new Element();
@@ -77,6 +78,8 @@ play.closest = () => null;
 bindTrackPlayback(release, tracks);
 const clickTrack = () => play.events.get("click")({ preventDefault() {}, stopPropagation() {} });
 await clickTrack();
+assert.deepEqual(Object.keys(writes[0][1]), ["items"]);
+assert.deepEqual(writes[0][1].items.map((item) => item.uri), tracks.map((track) => track.localTrack.playbackUrl));
 const progress = body.player.querySelector(".mini-player-progress");
 progress.value = "80";
 progress.events.get("input")();
@@ -84,9 +87,12 @@ await poll();
 assert.equal(progress.value, "80");
 assert.equal(positionState.position, 10);
 polledTrack = tracks[1];
+transportState = "STOPPED";
 await poll();
 assert.equal(progress.value, "10");
 assert.deepEqual(writes.map(([action]) => action), ["queue", "play"]);
+transportState = "PLAYING";
+await poll();
 pendingResponses.set("seek", null);
 mediaActions.get("previoustrack")();
 assert.deepEqual(writes.at(-1), ["seek", { seconds: 0 }]);
@@ -111,7 +117,7 @@ pendingResponses.get("seek")();
 await Promise.all([supersededTrack, startOnNewRenderer]);
 assert.deepEqual(writes.slice(4).map(([action]) => action), ["stop", "queue", "play"]);
 assert.deepEqual(targets.slice(4), ["renderer", "new-renderer", "new-renderer"]);
-assert.equal(writes[5][1].current.uri, tracks[2].localTrack.playbackUrl);
+assert.equal(writes[5][1].items[0].uri, tracks[2].localTrack.playbackUrl);
 
 pendingResponses.set("stop", null);
 selectBridgeRenderer({ id: "intermediate-renderer" });
@@ -141,7 +147,7 @@ pendingResponses.delete("queue");
 finishFirstQueue();
 await Promise.all([firstQueue, supersededQueue, latestQueue]);
 assert.deepEqual(writes.slice(beforeQueueRace).map(([action]) => action), ["queue", "queue", "play"]);
-assert.equal(writes[beforeQueueRace + 1][1].current.uri, tracks[2].localTrack.playbackUrl);
+assert.equal(writes[beforeQueueRace + 1][1].items[0].uri, tracks[2].localTrack.playbackUrl);
 
 const mixedTracks = [tracks[0], { localTrack: { file: new Blob() } }, tracks[2]];
 bindTrackPlayback(release, mixedTracks);
@@ -150,13 +156,13 @@ await clickTrack();
 const beforeSkipping = writes.length;
 mediaActions.get("nexttrack")();
 await new Promise(setImmediate);
-assert.equal(writes[beforeSkipping]?.[1].current.uri, tracks[2].localTrack.playbackUrl);
+assert.equal(writes[beforeSkipping]?.[1].items[0].uri, tracks[2].localTrack.playbackUrl);
 mediaActions.get("nexttrack")();
 await new Promise(setImmediate);
 assert.equal(writes.length, beforeSkipping + 2);
 mediaActions.get("previoustrack")();
 await new Promise(setImmediate);
-assert.equal(writes[beforeSkipping + 2]?.[1].current.uri, tracks[0].localTrack.playbackUrl);
+assert.equal(writes[beforeSkipping + 2]?.[1].items[0].uri, tracks[0].localTrack.playbackUrl);
 
 pendingResponses.delete("seek");
 const beforeSlider = writes.length;

@@ -16,7 +16,7 @@ const poller = createRemoteStatePoller({
   canPoll: () => true,
   sessionId: () => session,
   readState: () => { reads += 1; return new Promise((resolve) => { resolveRead = resolve; }); },
-  onState: (state, isCurrent) => { seen.push([state, isCurrent()]); },
+  onState: (state) => { seen.push(state); },
 });
 
 poller.start();
@@ -31,7 +31,7 @@ assert.deepEqual(seen, []);
 const second = tick();
 resolveRead("new");
 await second;
-assert.deepEqual(seen, [["new", true]]);
+assert.deepEqual(seen, ["new"]);
 poller.stop();
 poller.stop();
 assert.equal(cleared, 1);

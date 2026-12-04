@@ -1,4 +1,4 @@
-import { setCurrentAndNext, stopBridgeRenderer } from "../services/upnpRenderer.js";
+import { setBridgeQueue, stopBridgeRenderer } from "../services/upnpRenderer.js";
 
 function sameRenderer(left, right) {
   return !!right && left.id === right.id && left.bridgeUrl === right.bridgeUrl;
@@ -43,10 +43,10 @@ export function createRemotePlaybackCommands() {
     return startPlayback(request, !!previousQueue);
   }
 
-  function setQueue(renderer, { current, next, items }) {
+  function setQueue(renderer, items) {
     sessionId += 1;
     activeRenderer = renderer;
-    const request = track(setCurrentAndNext(current, next, items));
+    const request = track(setBridgeQueue(renderer, items));
     queueRequest = request;
     return request.finally(() => {
       if (queueRequest === request) queueRequest = null;

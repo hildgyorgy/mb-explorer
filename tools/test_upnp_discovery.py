@@ -87,6 +87,32 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(bridge.upnp_clock(4500), "1:15:00")
         self.assertEqual(bridge.upnp_clock(-10), "0:00:00")
 
+    def test_queue_request_registers_all_items_for_bridge_playback(self):
+        state = bridge.BridgeState()
+        renderer = {"id": "test"}
+        state.renderers["test"] = renderer
+        items = [{"uri": f"http://music.test/{index}"} for index in range(3)]
+        handler = bridge.Handler.__new__(bridge.Handler)
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.headers = {"Host": "127.0.0.1:9181"}
+        handler.path = "/renderers/test/queue"
+        handler.read_json = lambda: {"items": items}
+        replies = []
+        handler.send_json = lambda status, payload: replies.append((status, payload))
+
+        with patch.object(bridge, "STATE", state), \
+             patch.object(state, "proxy_item", side_effect=lambda _renderer, item: item), \
+             patch.object(bridge, "soap_call") as write:
+            handler.do_POST()
+            self.assertEqual(replies, [(200, {"ok": True})])
+            self.assertEqual(state.queue["test"], items)
+            self.assertEqual(write.call_args_list, [
+                call(renderer, "SetAVTransportURI", [
+                    ("InstanceID", 0), ("CurrentURI", items[0]["uri"]), ("CurrentURIMetaData", "")]),
+                call(renderer, "SetNextAVTransportURI", [
+                    ("InstanceID", 0), ("NextURI", items[1]["uri"]), ("NextURIMetaData", "")]),
+            ])
+
     def test_queue_prepares_next_once_and_can_resume_final_track(self):
         state = bridge.BridgeState()
         renderer = {"id": "test"}

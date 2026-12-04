@@ -15,6 +15,9 @@ active queue.
 
 ## macOS user instructions
 
+Use the latest Bridge with the current hosted Explorer or the Explorer bundled
+with that Bridge.
+
 Download the Apple Silicon Mac app from the
 [latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.2.6-explorer-v1.6.1).
 The [Bridge setup guide](https://hildgyorgy.github.io/mb-explorer/support.html#upnp-bridge)

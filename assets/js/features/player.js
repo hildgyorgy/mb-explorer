@@ -3,13 +3,13 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer, setNext, playRenderer, callRenderer, getRendererState, seekBridgeRenderer } from "../services/upnpRenderer.js";
+import { getRenderer, playRenderer, callRenderer, getRendererState, seekBridgeRenderer } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
-import { createRemotePlaybackStatus, nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
+import { createRemotePlaybackStatus, readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserAudioSource } from "./browserAudioSource.js";
 import { createRemoteStatePoller } from "./remoteStatePoller.js";
 import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
@@ -25,7 +25,6 @@ let viewedTracks = [];
 let miniPlayer = null;
 let viewedCoverImages = null;
 let currentCoverImages = null;
-let bridgeManagesQueue = false;
 let activeLocalSource = null;
 let playRequestId = 0;
 let volumeControl = null;
@@ -216,15 +215,13 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   }
   const queueRequest = remoteCommands.setQueue(renderer, queue);
   const sessionId = remoteCommands.sessionId;
-  let queueResult;
   try {
-    queueResult = await queueRequest;
+    await queueRequest;
   } catch (error) {
     console.warn("Could not set the remote playback queue:", error);
     return;
   }
   if (sessionId !== remoteCommands.sessionId || requestId !== playRequestId) return;
-  bridgeManagesQueue = queueResult?.bridgeManagesQueue === true;
   currentIndex = index;
   remoteStatus.reset();
   remoteStatePoller.start();
@@ -239,29 +236,13 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   if (sessionId === remoteCommands.sessionId) syncPlayerUi();
 }
 
-async function applyRemoteState(state, isCurrent) {
+function applyRemoteState(state) {
   const remoteState = readRemoteState(state, currentTracks);
   const remoteIndex = remoteState.index;
   const trackChanged = remoteIndex >= 0 && remoteIndex !== currentIndex;
   remoteStatus.update(remoteState, trackChanged);
   if (trackChanged) {
     currentIndex = remoteIndex;
-    if (!bridgeManagesQueue) {
-      // Previously released Bridges still rely on the client at a transition.
-      const nextItem = nextRemoteItem(currentTracks, remoteIndex, remotePlaybackEnabled);
-      if (nextItem) {
-        try { await remoteCommands.track(setNext(nextItem)); }
-        catch (error) { console.debug("Could not prepare the next remote track:", error); }
-        if (!isCurrent()) return;
-      }
-      if (remoteState.stopped) {
-        try {
-          await remoteCommands.track(playRenderer());
-          if (isCurrent()) remoteStatus.setPlaying(true);
-        } catch (error) { console.debug("Could not resume remote queue:", error); }
-        if (!isCurrent()) return;
-      }
-    }
     mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
   }
   syncPlayerUi();

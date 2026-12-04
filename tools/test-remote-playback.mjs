@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { nextRemoteItem, parseClock, readRemoteState, remoteItem, remoteQueue } from "../assets/js/features/remotePlayback.js";
+import { parseClock, readRemoteState, remoteItem, remoteQueue } from "../assets/js/features/remotePlayback.js";
 
 const entry = {
   title: "A & B",
@@ -22,17 +22,15 @@ const later = { localTrack: { playbackUrl: "https://music.example/later", track:
 const tracks = [entry, { title: "Unavailable" }, later];
 const isPlayable = (track) => !!track?.localTrack?.playbackUrl;
 const queue = remoteQueue(tracks, 0, isPlayable);
-assert.deepEqual(queue.items.map((queued) => queued.uri), [entry.localTrack.playbackUrl, later.localTrack.playbackUrl]);
-assert.equal(queue.current.uri, entry.localTrack.playbackUrl);
-assert.equal(queue.next.uri, later.localTrack.playbackUrl);
-assert.equal(nextRemoteItem(tracks, 2, isPlayable), null);
+assert.deepEqual(queue.map((queued) => queued.uri), [entry.localTrack.playbackUrl, later.localTrack.playbackUrl]);
+assert.deepEqual(remoteQueue(tracks, 2, isPlayable), [remoteItem(later)]);
 assert.deepEqual(readRemoteState({
   CurrentURI: entry.localTrack.playbackUrl,
   CurrentTransportState: "PLAYING",
   RelTime: "0:00:10",
   TrackDuration: "0:02:05",
-}, [entry]), { playing: true, stopped: false, currentTime: 10, duration: 125, index: 0 });
+}, [entry]), { playing: true, currentTime: 10, duration: 125, index: 0 });
 assert.deepEqual(readRemoteState({ CurrentTransportState: "STOPPED" }, [entry]),
-  { playing: false, stopped: true, currentTime: 0, duration: 0, index: -1 });
+  { playing: false, currentTime: 0, duration: 0, index: -1 });
 
 console.log("Remote playback item and clock regressions passed.");

@@ -672,11 +672,12 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_json()
             action = parts[2] if len(parts) > 2 else ""
             if action == "queue":
-                source_items = body.get("items") or [body["current"]] + ([body["next"]] if body.get("next") else [])
+                source_items = body.get("items")
+                if not isinstance(source_items, list) or not source_items:
+                    return self.send_json(400, {"error": "items must be a non-empty queue"})
                 items = [STATE.proxy_item(renderer, item) for item in source_items]
                 current = items[0]
                 next_uri = items[1] if len(items) > 1 else None
-                next_uri_set = False
                 renderer_id = renderer["id"]
                 with STATE.transport_lock(renderer_id):
                     soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
@@ -686,24 +687,12 @@ class Handler(BaseHTTPRequestHandler):
                     if next_uri:
                         try:
                             set_renderer_next(renderer, next_uri)
-                            next_uri_set = True
                         except Exception:
                             # The current item can play even without SetNextAVTransportURI.
                             pass
                     with STATE.lock:
                         STATE.queue[renderer_id] = items
                     STATE.last_current[renderer_id] = current["uri"]
-                return self.send_json(200, {"ok": True,
-                                            "bridgeManagesQueue": True,
-                                            "nextUriSet": next_uri_set})
-            if action == "nexturi":
-                with STATE.transport_lock(renderer["id"]):
-                    # Older clients send nexturi even for a queued item. Reuse
-                    # its renderer URL so the same command can be deduplicated.
-                    source = body["next"]
-                    queued = STATE.queue.get(renderer["id"], [])
-                    item = next((item for item in queued if item["originalUri"] == source.get("uri")), None)
-                    set_renderer_next(renderer, item or STATE.proxy_item(renderer, source))
                 return self.send_json(200, {"ok": True})
             if action == "seek":
                 target = upnp_clock(body.get("seconds", 0))

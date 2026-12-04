@@ -5,11 +5,10 @@ export function createRemoteStatePoller({ canPoll, sessionId, readState, onState
   async function poll() {
     if (!canPoll() || inFlight) return;
     const startedInSession = sessionId();
-    const isCurrent = () => startedInSession === sessionId();
     inFlight = true;
     try {
       const state = await readState();
-      if (isCurrent()) await onState(state, isCurrent);
+      if (startedInSession === sessionId()) onState(state);
     } catch (error) {
       console.debug("Remote renderer state unavailable:", error);
     } finally {
