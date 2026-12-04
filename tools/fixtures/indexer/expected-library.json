@@ -1,0 +1,52 @@
+[
+  {
+    "index_version": 2,
+    "album_name": "FLAC fixture",
+    "artist_name": "Test Artist",
+    "album_mbid": "1c061b9c-0acb-4bb5-b66c-3a25da078fb9",
+    "release_year": "2024",
+    "country": "HU",
+    "label": "Test Label",
+    "media_format": "CD",
+    "folder_path": "01 FLAC",
+    "tracks": [
+      {
+        "filename": "track.flac",
+        "title": "Árvíz",
+        "track_mbid": "a17f937b-ee70-411c-b01b-032be58d0e21",
+        "release_track_mbid": "b3fb3567-24b6-4777-a143-c1c83b1af300",
+        "codec": "FLAC",
+        "bit_depth": 16,
+        "sample_rate": 44100,
+        "bitrate": null,
+        "channels": 2,
+        "file_size": 396
+      }
+    ]
+  },
+  {
+    "index_version": 2,
+    "album_name": "M4A fixture",
+    "artist_name": "Album Artist",
+    "album_mbid": "8c1fcd3b-38f4-4dca-9c2a-0b51220fbf8a",
+    "release_year": "2025",
+    "country": "GB",
+    "label": "Test Label",
+    "media_format": "Digital Media",
+    "folder_path": "02 M4A",
+    "tracks": [
+      {
+        "filename": "track.m4a",
+        "title": "Tükör",
+        "track_mbid": "a17f937b-ee70-411c-b01b-032be58d0e21",
+        "release_track_mbid": "f719be16-f28e-4e1b-89a0-a90f090e6390",
+        "codec": "ALAC",
+        "bit_depth": 24,
+        "sample_rate": 48000,
+        "bitrate": 960000,
+        "channels": 2,
+        "file_size": 977
+      }
+    ]
+  }
+]

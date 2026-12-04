@@ -31,6 +31,8 @@ Connecting a local folder or applying a newly saved index publishes the file reg
 
 Both indexers require matching file names and sizes and allow up to one millisecond of difference in modification time when reusing an album. This accounts for browser file timestamps in an index made by either tool.
 
+`tools/test-indexer-parity.mjs` compares the browser and Python indexers against the same FLAC and M4A metadata fixtures, including report categories and index reuse in both directions.
+
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
 
 A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
