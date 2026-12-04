@@ -1,63 +1,30 @@
 import { setActiveLibrarySource } from "../core/librarySource.js";
 import { isPhoneBrowser } from "../core/config.js";
-import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
-
 import {
   createNavidromeClient, createNavidromeLogin, normalizeBaseUrl, normalizeHomeBaseUrl,
 } from "./navidromeClient.js";
+import { createNavidromeLibrary } from "./navidromeLibrary.js";
 import { loadNavidromeProfile, saveNavidromeProfile } from "./navidromeProfile.js";
-
-const PAGE_SIZE = 500;
 
 let profile = null;
 let client = null;
-let catalog = [];
-let albumInventory = [];
-let albumsByRelease = new Map();
-let tracksByRelease = new Map();
+let library = null;
 let navidromeError = "";
 
 function resetConnection(nextProfile = null, nextClient = null) {
   profile = nextProfile;
   client = nextClient;
-  catalog = [];
-  albumInventory = [];
-  albumsByRelease = new Map();
-  tracksByRelease = new Map();
+  library = nextProfile ? createNavidromeLibrary({
+    request: (name, params, timeoutMs) => nextClient.request(nextProfile.baseUrl, name, params, timeoutMs),
+    streamUrl: (songId) => nextClient.streamUrl(nextProfile.baseUrl, songId),
+    rendererStreamUrl: (songId) => isPhoneBrowser() ? "" : nextClient.streamUrl(nextProfile.homeBaseUrl, songId),
+    isCurrent: () => profile === nextProfile,
+  }) : null;
   navidromeError = "";
 }
 
 function notifyLibraryState() {
   window.dispatchEvent(new CustomEvent("music-library-state-change", { detail: { source: "navidrome" } }));
-}
-
-function key(value) {
-  return String(value || "").trim().toLowerCase();
-}
-
-function canonicalMbid(value) {
-  const text = String(value || "").trim().toLowerCase();
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(text)
-    ? text
-    : "";
-}
-
-function request(name, params = {}) {
-  return client.request(profile.baseUrl, name, params);
-}
-
-function refreshMappedPlaybackUrls() {
-  const tracks = new Set();
-  [...catalog, ...albumsByRelease.values()].forEach((album) => {
-    (album?.tracks || []).forEach((track) => tracks.add(track));
-  });
-  tracksByRelease.forEach((byRecording) => {
-    byRecording.forEach((matches) => matches.forEach((track) => tracks.add(track)));
-  });
-  tracks.forEach((track) => {
-    track.playbackUrl = streamUrl(track.providerItemId);
-    track.rendererPlaybackUrl = rendererStreamUrl(track.providerItemId);
-  });
 }
 
 function persistActiveEndpoint() {
@@ -71,132 +38,24 @@ function persistActiveEndpoint() {
   });
 }
 
-function albumFormat(album) {
-  return [...new Set((album?.song || []).map((song) => String(song.suffix || "").toUpperCase()).filter(Boolean))].join("/");
-}
-
-function mapAlbum(album, songs = null) {
-  const releaseMbid = canonicalMbid(album.musicBrainzId);
-  if (!releaseMbid) return null;
-  const albumSongs = songs || album.song || [];
-  return {
-    source: "navidrome",
-    providerAlbumId: album.id,
-    album_mbid: releaseMbid,
-    album_name: album.name || album.title || "Untitled album",
-    artist_name: album.artist || album.displayArtist || "Unknown artist",
-    release_year: album.year || album.releaseDate?.year || null,
-    media_format: albumFormat({ song: albumSongs }),
-    detailsLoaded: Array.isArray(songs) || Array.isArray(album.song),
-    tracks: albumSongs.map((song) => ({
-      providerItemId: song.id,
-      title: song.title || "Untitled track",
-      track_mbid: canonicalMbid(song.musicBrainzId),
-      discNumber: positiveInteger(song.discNumber),
-      trackNumber: positiveInteger(song.track),
-      release_track_mbid: null,
-      codec: String(song.suffix || "").toUpperCase(),
-      bit_depth: song.bitDepth,
-      sample_rate: song.samplingRate,
-      bitrate: song.bitRate ? Number(song.bitRate) * 1000 : null,
-      channels: song.channelCount,
-      duration: song.duration,
-      contentType: song.contentType,
-      playbackUrl: streamUrl(song.id),
-      rendererPlaybackUrl: rendererStreamUrl(song.id),
-    })),
-  };
-}
-
 export function streamUrl(songId) {
-  return client?.streamUrl(profile?.baseUrl, songId) || "";
-}
-
-export function rendererStreamUrl(songId) {
-  return isPhoneBrowser() ? "" : (client?.streamUrl(profile?.homeBaseUrl, songId) || "");
+  return library?.streamUrl(songId) ?? "";
 }
 
 export function getNavidromeAlbum(releaseMbid) {
-  return albumsByRelease.get(key(releaseMbid)) || null;
+  return library?.getAlbum(releaseMbid) ?? null;
 }
 
 export function isNavidromeReleasePlayable(releaseMbid) {
-  const album = getNavidromeAlbum(releaseMbid);
-  return !!profile && !!album?.detailsLoaded && (album.tracks || []).some(
-    (track) => !!track.track_mbid && !!track.playbackUrl
-  );
+  return library?.isReleasePlayable(releaseMbid) ?? false;
 }
 
 export function getNavidromeTrack(releaseMbid, recordingMbid, mediumPosition, trackPosition, uniqueRecording) {
-  const candidates = tracksByRelease.get(key(releaseMbid))?.get(key(recordingMbid)) || [];
-  const matched = matchNavidromeTrack(candidates, mediumPosition, trackPosition, uniqueRecording);
-  if (!matched) return null;
-  const album = getNavidromeAlbum(releaseMbid);
-  return {
-    album,
-    track: matched,
-    playbackUrl: matched.playbackUrl,
-    rendererPlaybackUrl: matched.rendererPlaybackUrl,
-  };
-}
-
-function normalizeText(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+  return library?.getTrack(releaseMbid, recordingMbid, mediumPosition, trackPosition, uniqueRecording) ?? null;
 }
 
 export async function searchNavidromeLibrary(query, limit = 50) {
-  const tokens = (text) => normalizeText(text).split(/\s+/).filter(Boolean);
-  const includesAll = (text, words) => {
-    const normalized = normalizeText(text);
-    return words.every((word) => normalized.includes(word));
-  };
-  const comma = query.indexOf(",");
-  let matches;
-  if (comma === -1) {
-    const words = tokens(query);
-    if (!words.length) return [];
-    matches = catalog.filter((album) => includesAll(
-      [album.artist_name, album.album_name, ...album.tracks.map((track) => track.title)].join(" "),
-      words,
-    ));
-  } else {
-    const artistWords = tokens(query.slice(0, comma));
-    const title = query.slice(comma + 1).trim();
-    const titleWords = tokens(title);
-    if (!artistWords.length && !titleWords.length) return [];
-
-    const candidates = catalog.filter((album) => includesAll(album.artist_name, artistWords));
-    const matchedAlbums = new Set(candidates.filter((album) =>
-      includesAll(album.album_name, titleWords) ||
-      album.tracks.some((track) => includesAll(track.title, titleWords))
-    ));
-    const targetProfile = profile;
-    if (targetProfile && titleWords.length && matchedAlbums.size < limit &&
-        candidates.some((album) => !matchedAlbums.has(album) && !album.detailsLoaded)) {
-      try {
-        const result = await client.request(targetProfile.baseUrl, "search3", {
-          query: title, songCount: 100, albumCount: 0, artistCount: 0,
-        }, 2500);
-        if (profile !== targetProfile) return [];
-        const albumIds = new Set((result.searchResult3?.song || [])
-          .filter((song) => includesAll(song.title, titleWords))
-          .map((song) => song.albumId));
-        candidates.forEach((album) => {
-          if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
-        });
-      } catch {
-        if (profile !== targetProfile) return [];
-        // Keep catalogue matches if the server's track search is unavailable.
-      }
-    }
-    matches = [...matchedAlbums];
-  }
-  return matches.slice(0, limit).map((album) => ({
-    mbid: album.album_mbid,
-    title: `${album.artist_name} — ${album.album_name}`,
-    sub: [album.release_year, album.media_format, "NAVIDROME"].filter(Boolean).join(" · "),
-    source: "navidrome",
-  }));
+  return library?.search(query, limit) ?? [];
 }
 
 export function isNavidromeConnected() {
@@ -207,7 +66,8 @@ export function getNavidromeStatus() {
   if (navidromeError) return navidromeError;
   if (!profile) return "Navidrome is not connected.";
   const route = profile.activeEndpoint === "local" ? " via the local network" : " via the remote address";
-  return `Connected to ${profile.name}${route}. ${catalog.length.toLocaleString()} identified releases among ${albumInventory.length.toLocaleString()} albums.`;
+  const { albumCount, totalAlbumCount } = library;
+  return `Connected to ${profile.name}${route}. ${albumCount.toLocaleString()} identified releases among ${totalAlbumCount.toLocaleString()} albums.`;
 }
 
 export function getNavidromeSummary() {
@@ -220,8 +80,8 @@ export function getNavidromeSummary() {
     homeServerUrl: profile?.homeBaseUrl?.toString() || remembered?.homeBaseUrl || "",
     username: profile?.username || remembered?.username || "",
     activeEndpoint: profile?.activeEndpoint || "",
-    identifiedAlbumCount: catalog.length,
-    totalAlbumCount: albumInventory.length,
+    identifiedAlbumCount: library?.albumCount ?? 0,
+    totalAlbumCount: library?.totalAlbumCount ?? 0,
   };
 }
 
@@ -237,7 +97,7 @@ export function getSavedNavidromeSettings() {
 }
 
 export function getNavidromeAlbumInventory() {
-  return albumInventory.map((album) => ({ ...album }));
+  return library?.getAlbumInventory() ?? [];
 }
 
 export async function refreshNavidromeEndpoint() {
@@ -251,7 +111,7 @@ export async function refreshNavidromeEndpoint() {
     profile.activeEndpoint = endpoint.kind;
     navidromeError = "";
     if (changed) {
-      refreshMappedPlaybackUrls();
+      library.refreshPlaybackUrls();
       persistActiveEndpoint();
       notifyLibraryState();
     }
@@ -303,6 +163,7 @@ export async function connectNavidrome({
   const login = reuseSavedLogin ? { token: saved.token, salt: saved.salt } : createNavidromeLogin(userPassword);
   const nextClient = createNavidromeClient({ username: nextProfile.username, ...login });
   resetConnection(nextProfile, nextClient);
+  const nextLibrary = library;
 
   try {
     const endpoint = await nextClient.selectEndpoint(nextProfile);
@@ -310,22 +171,8 @@ export async function connectNavidrome({
     nextProfile.baseUrl = endpoint.url;
     nextProfile.activeEndpoint = endpoint.kind;
 
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE });
-      if (profile !== nextProfile) return null;
-      const albums = result.albumList2?.album || [];
-      albums.forEach((album) => {
-        albumInventory.push({
-          artist: album.artist || album.displayArtist || "Unknown artist",
-          title: album.name || album.title || "Untitled album",
-          mbid: canonicalMbid(album.musicBrainzId),
-        });
-        const mapped = mapAlbum(album);
-        if (mapped && !albumsByRelease.has(mapped.album_mbid)) albumsByRelease.set(mapped.album_mbid, mapped);
-      });
-      if (albums.length < PAGE_SIZE) break;
-    }
-    catalog = [...albumsByRelease.values()];
+    await nextLibrary.load();
+    if (profile !== nextProfile) return null;
     saveNavidromeProfile({
       name: nextProfile.name,
       baseUrl: nextProfile.baseUrl.toString(),
@@ -336,7 +183,7 @@ export async function connectNavidrome({
     });
     setActiveLibrarySource("navidrome");
     notifyLibraryState();
-    return { profile, albumCount: catalog.length, totalAlbumCount: albumInventory.length };
+    return { profile: nextProfile, albumCount: nextLibrary.albumCount, totalAlbumCount: nextLibrary.totalAlbumCount };
   } catch (error) {
     if (profile !== nextProfile) return null;
     resetConnection();
@@ -349,22 +196,7 @@ export async function connectNavidrome({
 }
 
 export async function prepareNavidromeRelease(releaseMbid) {
-  const album = getNavidromeAlbum(releaseMbid);
-  if (!album || !profile) return null;
-  const targetProfile = profile;
-  const detail = await request("getAlbum", { id: album.providerAlbumId });
-  if (profile !== targetProfile) return null;
-  const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
-  if (!mapped) return album;
-  albumsByRelease.set(key(releaseMbid), mapped);
-  const byRecording = new Map();
-  mapped.tracks.forEach((track) => {
-    if (!track.track_mbid) return;
-    if (!byRecording.has(track.track_mbid)) byRecording.set(track.track_mbid, []);
-    byRecording.get(track.track_mbid).push(track);
-  });
-  tracksByRelease.set(key(releaseMbid), byRecording);
-  return mapped;
+  return library?.prepareRelease(releaseMbid) ?? null;
 }
 
 export function disconnectNavidrome() {

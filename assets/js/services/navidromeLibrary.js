@@ -1,0 +1,205 @@
+import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
+
+const PAGE_SIZE = 500;
+
+function key(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function canonicalMbid(value) {
+  const text = String(value || "").trim().toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(text)
+    ? text
+    : "";
+}
+
+function normalizeText(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+}
+
+function albumFormat(songs) {
+  return [...new Set(songs.map((song) => String(song.suffix || "").toUpperCase()).filter(Boolean))].join("/");
+}
+
+export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, isCurrent }) {
+  let catalog = [];
+  const albumInventory = [];
+  const albumsByRelease = new Map();
+  const tracksByRelease = new Map();
+
+  function mapAlbum(album, songs = null) {
+    const releaseMbid = canonicalMbid(album.musicBrainzId);
+    if (!releaseMbid) return null;
+    const albumSongs = songs || album.song || [];
+    return {
+      source: "navidrome",
+      providerAlbumId: album.id,
+      album_mbid: releaseMbid,
+      album_name: album.name || album.title || "Untitled album",
+      artist_name: album.artist || album.displayArtist || "Unknown artist",
+      release_year: album.year || album.releaseDate?.year || null,
+      media_format: albumFormat(albumSongs),
+      detailsLoaded: Array.isArray(songs) || Array.isArray(album.song),
+      tracks: albumSongs.map((song) => ({
+        providerItemId: song.id,
+        title: song.title || "Untitled track",
+        track_mbid: canonicalMbid(song.musicBrainzId),
+        discNumber: positiveInteger(song.discNumber),
+        trackNumber: positiveInteger(song.track),
+        release_track_mbid: null,
+        codec: String(song.suffix || "").toUpperCase(),
+        bit_depth: song.bitDepth,
+        sample_rate: song.samplingRate,
+        bitrate: song.bitRate ? Number(song.bitRate) * 1000 : null,
+        channels: song.channelCount,
+        duration: song.duration,
+        contentType: song.contentType,
+        playbackUrl: streamUrl(song.id),
+        rendererPlaybackUrl: rendererStreamUrl(song.id),
+      })),
+    };
+  }
+
+  async function load() {
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE });
+      if (!isCurrent()) return;
+      const albums = result.albumList2?.album || [];
+      albums.forEach((album) => {
+        albumInventory.push({
+          artist: album.artist || album.displayArtist || "Unknown artist",
+          title: album.name || album.title || "Untitled album",
+          mbid: canonicalMbid(album.musicBrainzId),
+        });
+        const mapped = mapAlbum(album);
+        if (mapped && !albumsByRelease.has(mapped.album_mbid)) albumsByRelease.set(mapped.album_mbid, mapped);
+      });
+      if (albums.length < PAGE_SIZE) break;
+    }
+    catalog = [...albumsByRelease.values()];
+  }
+
+  function refreshPlaybackUrls() {
+    const tracks = new Set();
+    [...catalog, ...albumsByRelease.values()].forEach((album) => {
+      (album?.tracks || []).forEach((track) => tracks.add(track));
+    });
+    tracksByRelease.forEach((byRecording) => {
+      byRecording.forEach((matches) => matches.forEach((track) => tracks.add(track)));
+    });
+    tracks.forEach((track) => {
+      track.playbackUrl = streamUrl(track.providerItemId);
+      track.rendererPlaybackUrl = rendererStreamUrl(track.providerItemId);
+    });
+  }
+
+  function getAlbum(releaseMbid) {
+    return albumsByRelease.get(key(releaseMbid)) || null;
+  }
+
+  function isReleasePlayable(releaseMbid) {
+    const album = getAlbum(releaseMbid);
+    return !!album?.detailsLoaded && (album.tracks || []).some(
+      (track) => !!track.track_mbid && !!track.playbackUrl
+    );
+  }
+
+  function getTrack(releaseMbid, recordingMbid, mediumPosition, trackPosition, uniqueRecording) {
+    const candidates = tracksByRelease.get(key(releaseMbid))?.get(key(recordingMbid)) || [];
+    const matched = matchNavidromeTrack(candidates, mediumPosition, trackPosition, uniqueRecording);
+    if (!matched) return null;
+    const album = getAlbum(releaseMbid);
+    return {
+      album,
+      track: matched,
+      playbackUrl: matched.playbackUrl,
+      rendererPlaybackUrl: matched.rendererPlaybackUrl,
+    };
+  }
+
+  async function search(query, limit = 50) {
+    const tokens = (text) => normalizeText(text).split(/\s+/).filter(Boolean);
+    const includesAll = (text, words) => {
+      const normalized = normalizeText(text);
+      return words.every((word) => normalized.includes(word));
+    };
+    const comma = query.indexOf(",");
+    let matches;
+    if (comma === -1) {
+      const words = tokens(query);
+      if (!words.length) return [];
+      matches = catalog.filter((album) => includesAll(
+        [album.artist_name, album.album_name, ...album.tracks.map((track) => track.title)].join(" "),
+        words,
+      ));
+    } else {
+      const artistWords = tokens(query.slice(0, comma));
+      const title = query.slice(comma + 1).trim();
+      const titleWords = tokens(title);
+      if (!artistWords.length && !titleWords.length) return [];
+
+      const candidates = catalog.filter((album) => includesAll(album.artist_name, artistWords));
+      const matchedAlbums = new Set(candidates.filter((album) =>
+        includesAll(album.album_name, titleWords) ||
+        album.tracks.some((track) => includesAll(track.title, titleWords))
+      ));
+      if (titleWords.length && matchedAlbums.size < limit &&
+          candidates.some((album) => !matchedAlbums.has(album) && !album.detailsLoaded)) {
+        try {
+          const result = await request("search3", {
+            query: title, songCount: 100, albumCount: 0, artistCount: 0,
+          }, 2500);
+          if (!isCurrent()) return [];
+          const albumIds = new Set((result.searchResult3?.song || [])
+            .filter((song) => includesAll(song.title, titleWords))
+            .map((song) => song.albumId));
+          candidates.forEach((album) => {
+            if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
+          });
+        } catch {
+          if (!isCurrent()) return [];
+          // Keep catalogue matches if the server's track search is unavailable.
+        }
+      }
+      matches = [...matchedAlbums];
+    }
+    return matches.slice(0, limit).map((album) => ({
+      mbid: album.album_mbid,
+      title: `${album.artist_name} — ${album.album_name}`,
+      sub: [album.release_year, album.media_format, "NAVIDROME"].filter(Boolean).join(" · "),
+      source: "navidrome",
+    }));
+  }
+
+  async function prepareRelease(releaseMbid) {
+    const album = getAlbum(releaseMbid);
+    if (!album) return null;
+    const detail = await request("getAlbum", { id: album.providerAlbumId });
+    if (!isCurrent()) return null;
+    const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
+    if (!mapped) return album;
+    albumsByRelease.set(key(releaseMbid), mapped);
+    const byRecording = new Map();
+    mapped.tracks.forEach((track) => {
+      if (!track.track_mbid) return;
+      if (!byRecording.has(track.track_mbid)) byRecording.set(track.track_mbid, []);
+      byRecording.get(track.track_mbid).push(track);
+    });
+    tracksByRelease.set(key(releaseMbid), byRecording);
+    return mapped;
+  }
+
+  return Object.freeze({
+    load,
+    getAlbum,
+    getTrack,
+    isReleasePlayable,
+    search,
+    prepareRelease,
+    refreshPlaybackUrls,
+    streamUrl,
+    get albumCount() { return catalog.length; },
+    get totalAlbumCount() { return albumInventory.length; },
+    getAlbumInventory() { return albumInventory.map((album) => ({ ...album })); },
+  });
+}

@@ -24,6 +24,7 @@ const {
   connectNavidrome,
   getNavidromeAlbum,
   getSavedNavidromeSettings,
+  prepareNavidromeRelease,
   refreshNavidromeEndpoint,
   searchNavidromeLibrary,
   streamUrl,
@@ -311,6 +312,31 @@ async function connectWith(fetchImplementation) {
   const stream = new URL(streamUrl("song-1"));
   assert.equal(stream.hostname, "newer.example.com");
   assert.equal(stream.searchParams.get("t"), requests[2].token);
+}
+
+{
+  const releaseMbid = "353021d1-3d84-4f17-9fe4-66788d785a9d";
+  const oldAlbum = { id: "old", name: "Old catalogue album", artist: "Artist", musicBrainzId: releaseMbid };
+  const newAlbum = { ...oldAlbum, id: "new", name: "New catalogue album" };
+  const pending = new Map();
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/ping.view")) return ok({ openSubsonic: true });
+    if (url.hostname === "newer.example.com") return ok({ albumList2: { album: [newAlbum] } });
+    if (url.pathname.endsWith("/getAlbumList2.view")) return ok({ albumList2: { album: [oldAlbum] } });
+    return new Promise((resolve) => pending.set(url.pathname, resolve));
+  };
+  await connectNavidrome({ serverUrl: "https://older.example.com", username: "older", userPassword: "old fixture" });
+  const oldSearch = searchNavidromeLibrary("Artist, Hidden track");
+  const oldDetail = prepareNavidromeRelease(releaseMbid);
+  await connectNavidrome({ serverUrl: "https://newer.example.com", username: "newer", userPassword: "new fixture" });
+
+  pending.get("/rest/search3.view")(ok({ searchResult3: { song: [{ title: "Hidden track", albumId: oldAlbum.id }] } }));
+  pending.get("/rest/getAlbum.view")(ok({ album: { ...oldAlbum, song: [] } }));
+  assert.deepEqual(await oldSearch, []);
+  assert.equal(await oldDetail, null);
+  assert.equal(getNavidromeAlbum(releaseMbid).providerAlbumId, newAlbum.id);
+  assert.deepEqual((await searchNavidromeLibrary("new catalogue")).map((item) => item.mbid), [releaseMbid]);
 }
 
 console.log("Navidrome endpoint selection and connection isolation regressions passed.");
