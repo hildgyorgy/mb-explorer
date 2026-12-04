@@ -20,6 +20,8 @@ class Element {
 globalThis.Audio = class {
   currentTime = 0;
   pause() {}
+  removeAttribute() {}
+  load() {}
   addEventListener() {}
 };
 const mediaActions = new Map();
@@ -30,11 +32,10 @@ const body = new Element();
 body.appendChild = (element) => { element.isConnected = true; };
 globalThis.document = { body, createElement: () => new Element(), addEventListener() {} };
 let poll;
-globalThis.window = {
-  addEventListener() {},
-  dispatchEvent() {},
+globalThis.window = Object.assign(new EventTarget(), {
   setInterval(callback) { poll = callback; return 1; },
-};
+  clearInterval() {},
+});
 
 const { setActiveLibrarySource } = await import("../assets/js/core/librarySource.js");
 const { selectBridgeRenderer } = await import("../assets/js/services/upnpRenderer.js");
@@ -43,12 +44,21 @@ setActiveLibrarySource("navidrome");
 selectBridgeRenderer({ id: "renderer" });
 
 const writes = [];
+const pendingResponses = new Map();
+const targets = [];
 const tracks = [1, 2, 3].map((id) => ({
   title: `Track ${id}`,
   localTrack: { playbackUrl: `https://music.example.test/track/${id}`, track: {} },
 }));
 globalThis.fetch = async (url, options) => {
-  if (options?.method === "POST") writes.push([new URL(url).pathname.split("/").pop(), JSON.parse(options.body)]);
+  const [, , target, action] = new URL(url).pathname.split("/");
+  if (options?.method === "POST") {
+    writes.push([action, JSON.parse(options.body)]);
+    targets.push(target);
+    if (pendingResponses.has(action)) {
+      await new Promise((resolve) => pendingResponses.set(action, resolve));
+    }
+  }
   const result = url.endsWith("/state")
     ? { CurrentURI: tracks[1].localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10" }
     : { bridgeManagesQueue: true };
@@ -60,11 +70,31 @@ const release = new Element();
 release.querySelectorAll = () => [play];
 play.closest = () => null;
 bindTrackPlayback(release, tracks);
-await play.events.get("click")({ preventDefault() {}, stopPropagation() {} });
+const clickTrack = () => play.events.get("click")({ preventDefault() {}, stopPropagation() {} });
+await clickTrack();
 await poll();
 assert.deepEqual(writes.map(([action]) => action), ["queue", "play"]);
+pendingResponses.set("seek", null);
 mediaActions.get("previoustrack")();
 assert.deepEqual(writes.at(-1), ["seek", { seconds: 0 }]);
 assert.equal(writes.length, 3);
 
-console.log("UPnP queue ownership and Previous regressions passed.");
+pendingResponses.set("pause", null);
+play.dataset.playTrack = "1";
+const pause = clickTrack();
+await new Promise(setImmediate);
+assert.equal(writes.at(-1)[0], "pause");
+
+selectBridgeRenderer({ id: "new-renderer" });
+const startOnNewRenderer = clickTrack();
+pendingResponses.get("pause")();
+await pause;
+await new Promise(setImmediate);
+assert.deepEqual(writes.map(([action]) => action), ["queue", "play", "seek", "pause"]);
+
+pendingResponses.get("seek")();
+await startOnNewRenderer;
+assert.deepEqual(writes.slice(4).map(([action]) => action), ["stop", "queue", "play"]);
+assert.deepEqual(targets.slice(4), ["renderer", "new-renderer", "new-renderer"]);
+
+console.log("UPnP queue ownership, Previous, and output switching regressions passed.");
