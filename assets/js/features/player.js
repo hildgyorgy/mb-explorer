@@ -6,6 +6,7 @@ import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySo
 import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, seekBridgeRenderer } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
+import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
 import { nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
@@ -138,21 +139,9 @@ function syncMiniPlayer() {
 function syncPlayerUi() {
   if (currentOut) {
     const activeEntry = currentTracks[currentIndex];
-
-    currentOut.querySelectorAll(".track-play").forEach((button) => {
-      const index = Number(button.dataset.playTrack);
-      const viewedEntry = viewedTracks[index];
-      const isCurrent = isSamePlaybackTrack(activeEntry, viewedEntry);
-      const isPlaying = isCurrent && (remotePlaybackEnabled(activeEntry)
-        ? remotePlaying : !audio.paused && !audio.ended);
-      const row = button.closest("tr.track");
-
-      button.classList.toggle("is-current", isCurrent);
-      button.classList.toggle("is-playing", isPlaying);
-      button.setAttribute("aria-label", isPlaying ? "Pause track" : "Play track");
-      button.setAttribute("title", isPlaying ? "Pause" : "Play");
-      row?.classList.toggle("is-current", isCurrent);
-      row?.classList.toggle("is-playing", isPlaying);
+    renderTrackPlaybackControls(currentOut, {
+      isCurrentTrack: (index) => isSamePlaybackTrack(activeEntry, viewedTracks[index]),
+      playing: remotePlaybackEnabled(activeEntry) ? remotePlaying : !audio.paused && !audio.ended,
     });
   }
   syncMiniPlayer();
@@ -391,16 +380,7 @@ export function bindTrackPlayback(out, flatTracks, coverImages = null) {
   // playing queue's cover should track what's on screen until playback starts.
   if (currentIndex < 0) currentCoverImages = viewedCoverImages;
 
-  out.querySelectorAll(".track-play").forEach((button) => {
-    button.addEventListener("click", async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const index = Number(button.dataset.playTrack);
-      if (Number.isInteger(index)) await playViewedIndex(index);
-    });
-  });
-
+  bindTrackPlaybackControls(out, playViewedIndex);
   syncPlayerUi();
 }
 
