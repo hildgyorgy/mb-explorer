@@ -9,8 +9,8 @@ import {
   getSavedNavidromeSettings,
   isNavidromeConnected,
   refreshNavidromeEndpoint,
-  SafariTailscaleConnectionError,
 } from "../services/navidrome.js";
+import { SafariTailscaleConnectionError } from "../services/navidromeClient.js";
 
 export function bindNavidromePicker(root = document) {
   const dialog = root.getElementById("navidromeDialog");

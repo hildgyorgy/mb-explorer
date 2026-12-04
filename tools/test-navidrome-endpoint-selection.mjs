@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 const storage = new Map();
 globalThis.localStorage = {
@@ -21,6 +22,7 @@ const {
   getSavedNavidromeSettings,
   refreshNavidromeEndpoint,
   searchNavidromeLibrary,
+  streamUrl,
 } = await import("../assets/js/services/navidrome.js");
 
 function ok(payload) {
@@ -270,4 +272,32 @@ async function connectWith(fetchImplementation) {
   delete globalThis.location;
 }
 
-console.log("Navidrome endpoint selection regressions passed.");
+{
+  let finishOldConnection;
+  const requests = [];
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(input);
+    requests.push({ url, username: options.body.get("u"), salt: options.body.get("s"), token: options.body.get("t") });
+    if (url.hostname === "older.example.com") {
+      return new Promise((resolve) => { finishOldConnection = resolve; });
+    }
+    return url.pathname.endsWith("/ping.view")
+      ? ok({ openSubsonic: true })
+      : ok({ albumList2: { album: [] } });
+  };
+  const old = connectNavidrome({ serverUrl: "https://older.example.com", username: "older", userPassword: "old fixture" });
+  const latest = await connectNavidrome({ serverUrl: "https://newer.example.com", username: "newer", userPassword: "árvíz fixture" });
+  finishOldConnection(ok({ openSubsonic: true }));
+  assert.equal(await old, null);
+  assert.equal(latest.profile.baseUrl.hostname, "newer.example.com");
+  assert.deepEqual(requests.map(({ username }) => username), ["older", "newer", "newer"]);
+  for (const { username, salt, token } of requests) {
+    const password = username === "older" ? "old fixture" : "árvíz fixture";
+    assert.equal(token, createHash("md5").update(password + salt).digest("hex"));
+  }
+  const stream = new URL(streamUrl("song-1"));
+  assert.equal(stream.hostname, "newer.example.com");
+  assert.equal(stream.searchParams.get("t"), requests[2].token);
+}
+
+console.log("Navidrome endpoint selection and connection isolation regressions passed.");
