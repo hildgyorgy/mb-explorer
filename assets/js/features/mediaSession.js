@@ -23,8 +23,10 @@ function buildArtwork(coverImages) {
 export function createMediaSessionController({ onPlay, onPause, onPrevious, onNext, onSeek }) {
   const supported = () => "mediaSession" in navigator;
   let actionsBound = false;
+  let hasPositionState = false;
 
   function updateMetadata(entry, coverImages) {
+    updatePositionState();
     if (!supported() || typeof MediaMetadata !== "function") return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: entry?.title || entry?.localTrack?.track?.title || entry?.localTrack?.file?.name || "",
@@ -35,6 +37,7 @@ export function createMediaSessionController({ onPlay, onPause, onPrevious, onNe
   }
 
   function clearMetadata() {
+    updatePositionState();
     if (supported()) navigator.mediaSession.metadata = null;
   }
 
@@ -42,15 +45,20 @@ export function createMediaSessionController({ onPlay, onPause, onPrevious, onNe
     if (supported()) navigator.mediaSession.playbackState = state;
   }
 
-  function updatePositionState({ duration, currentTime, playbackRate = 1 }) {
+  function updatePositionState({ duration, currentTime, playbackRate = 1 } = {}) {
     if (!supported() || !("setPositionState" in navigator.mediaSession)) return;
-    if (!Number.isFinite(duration) || duration <= 0) return;
     try {
+      if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(currentTime)) {
+        if (hasPositionState) navigator.mediaSession.setPositionState();
+        hasPositionState = false;
+        return;
+      }
       navigator.mediaSession.setPositionState({
         duration,
         playbackRate: playbackRate || 1,
-        position: Math.min(currentTime, duration),
+        position: Math.max(0, Math.min(currentTime, duration)),
       });
+      hasPositionState = true;
     } catch (error) {
       // Some browsers reject calls while metadata/duration is settling.
     }

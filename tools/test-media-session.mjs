@@ -52,8 +52,12 @@ assert.deepEqual(session.metadata.artwork.map((item) => item.src), [
 assert.equal(session.metadata.album, "Album");
 controller.updatePositionState(audio);
 assert.deepEqual(positions[0], { duration: 120, playbackRate: 1, position: 30 });
+controller.updateMetadata({ title: "Next track" });
+assert.deepEqual(positions, [{ duration: 120, playbackRate: 1, position: 30 }, undefined]);
+controller.updatePositionState({ duration: 200, currentTime: 0 });
 controller.setPlaybackState("playing");
 assert.equal(session.playbackState, "playing");
 controller.clearMetadata();
 assert.equal(session.metadata, null);
+assert.equal(positions.at(-1), undefined);
 console.log("Media Session regressions passed.");

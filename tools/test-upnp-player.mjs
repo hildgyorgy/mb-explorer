@@ -171,4 +171,14 @@ await mediaActions.get("seekto")({ seekTime: 26 });
 assert.deepEqual(writes.slice(beforeSystemControls), [["pause", {}], ["play", {}], ["seek", { seconds: 26 }]]);
 assert.deepEqual(positionState, { duration: 120, playbackRate: 1, position: 26 });
 
+play.dataset.playTrack = "2";
+await clickTrack();
+assert.equal(positionState, undefined, "A new track starts without the previous position");
+await poll();
+assert.equal(positionState.position, 10);
+pendingResponses.delete("stop");
+selectBridgeRenderer({ id: "another-renderer" });
+assert.equal(positionState, undefined, "Changing output clears the reported position");
+assert.equal(session.playbackState, "none");
+
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");
