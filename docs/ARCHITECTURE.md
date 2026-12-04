@@ -13,7 +13,7 @@ MusicBrainz Explorer 1.6.1 is a static browser app served from the repository ro
 | `services/navidrome.js`, `navidromeMatching.mjs` | OpenSubsonic connection, catalogue/search, endpoint choice and track matching. |
 | `services/upnpRenderer.js` | Bridge discovery and renderer control, including queued playback, seek and volume requests. Browser code does not send SOAP directly to renderers. |
 | `features/` | Release and track rendering, artist discography, versions and playback; `playbackTrack.js` defines source and current-track identity, while `mediaSession.js` handles system media controls and metadata. |
-| `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs, responsive controls and the mini-player DOM shell. |
+| `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs, responsive controls, and mini-player markup and display formatting. |
 
 `app.js` binds persistent dialogs and search controls, then injects release navigation callbacks into the search controller and release renderer. Selecting a result or opening `?mbid=...` loads a MusicBrainz release, renders it into `#out`, and hydrates track, artist, version and playback controls. Navigation uses a request generation so a late load or Navidrome lookup cannot overwrite a newer release; returning home invalidates pending navigation. The empty state can be restored without reloading the page.
 

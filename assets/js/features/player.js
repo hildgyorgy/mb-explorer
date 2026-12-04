@@ -5,7 +5,7 @@
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
 import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, getRendererVolume, setRendererVolume, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
-import { createMiniPlayer, ICONS } from "../ui/miniPlayer.js";
+import { createMiniPlayer, ICONS, volumePercent, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
 
 const audio = new Audio();
@@ -87,10 +87,6 @@ function didlDuration(value) {
   return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
-function volumePercent(value, minimum, maximum) {
-  return Math.round((value - minimum) * 100 / (maximum - minimum));
-}
-
 function closeRendererVolume() {
   volumeRequestId += 1;
   volumeLevel = null;
@@ -138,62 +134,6 @@ async function openRendererVolume() {
     status.textContent = "Volume unavailable";
     console.warn("Could not read UPnP volume:", error);
   }
-}
-
-function formatTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const minutes = Math.floor(seconds / 60);
-  const remainder = Math.floor(seconds % 60);
-  return `${minutes}:${String(remainder).padStart(2, "0")}`;
-}
-
-function formatSampleRate(sampleRate) {
-  const value = Number(sampleRate);
-  if (!Number.isFinite(value) || value <= 0) return "";
-  const kilohertz = value / 1000;
-  return `${Number.isInteger(kilohertz) ? kilohertz : kilohertz.toFixed(1)} kHz`;
-}
-
-function formatChannels(channels) {
-  const value = Number(channels);
-  if (!Number.isInteger(value) || value <= 0) return "";
-  if (value === 1) return "MONO";
-  if (value === 2) return "STEREO";
-  return `${value} CHANNELS`;
-}
-
-function formatSourceQuality(track) {
-  const codec = String(track?.codec || "").toUpperCase();
-  const sampleRate = formatSampleRate(track?.sample_rate);
-  const bitDepth = Number(track?.bit_depth);
-  const bitrate = Number(track?.bitrate);
-  const channels = formatChannels(track?.channels);
-  const details = [];
-
-  if (codec === "AAC") {
-    if (Number.isFinite(bitrate) && bitrate > 0) {
-      details.push(`${Math.round(bitrate / 1000)} kbps`);
-    }
-  } else if (Number.isFinite(bitDepth) && bitDepth > 0) {
-    details.push(`${bitDepth}-bit`);
-  }
-  if (sampleRate) details.push(sampleRate);
-
-  const quality = [codec, details.join(" / ")].filter(Boolean).join(" · ");
-  return [quality, channels].filter(Boolean).join(" • ");
-}
-
-function formatSource(track) {
-  const source = getActiveLibrarySource() === "navidrome" ? "NAVIDROME" : "LOCAL FILE";
-  return [source, formatSourceQuality(track)].filter(Boolean).join(" • ");
-}
-
-function formatArtistAlbum(entry) {
-  const artist = entry?.artist || entry?.localTrack?.album?.artist_name ||
-    entry?.localTrack?.track?.artist || "";
-  const album = entry?.localTrack?.album?.album_name ||
-    entry?.localTrack?.track?.album || "";
-  return [artist, album].filter(Boolean).join(": ");
 }
 
 function formatOutput(entry) {
@@ -336,7 +276,7 @@ function syncMiniPlayer() {
   player.querySelector(".mini-player-artist").textContent =
     formatArtistAlbum(entry);
   player.querySelector(".mini-player-quality").textContent =
-    formatSource(entry.localTrack.track);
+    formatSource(entry.localTrack.track, getActiveLibrarySource());
   player.querySelector(".mini-player-output").textContent = formatOutput(entry);
 
   const duration = remotePlaybackEnabled(entry) ? remoteDuration : (Number.isFinite(audio.duration) ? audio.duration : 0);

@@ -6,6 +6,60 @@ export const ICONS = {
   volume: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm12.5-1.5-1.4 1.4a4.5 4.5 0 0 1 0 6.2l1.4 1.4a6.5 6.5 0 0 0 0-9zm2.8-2.8-1.4 1.4a8.5 8.5 0 0 1 0 11.8l1.4 1.4a10.5 10.5 0 0 0 0-14.6z"/></svg>`,
 };
 
+export function volumePercent(value, minimum, maximum) {
+  return Math.round((value - minimum) * 100 / (maximum - minimum));
+}
+
+export function formatTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.floor(seconds % 60);
+  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
+function formatSampleRate(sampleRate) {
+  const value = Number(sampleRate);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  const kilohertz = value / 1000;
+  return `${Number.isInteger(kilohertz) ? kilohertz : kilohertz.toFixed(1)} kHz`;
+}
+
+function formatChannels(channels) {
+  const value = Number(channels);
+  if (!Number.isInteger(value) || value <= 0) return "";
+  if (value === 1) return "MONO";
+  if (value === 2) return "STEREO";
+  return `${value} CHANNELS`;
+}
+
+export function formatSource(track, source) {
+  const codec = String(track?.codec || "").toUpperCase();
+  const sampleRate = formatSampleRate(track?.sample_rate);
+  const bitDepth = Number(track?.bit_depth);
+  const bitrate = Number(track?.bitrate);
+  const channels = formatChannels(track?.channels);
+  const details = [];
+
+  if (codec === "AAC") {
+    if (Number.isFinite(bitrate) && bitrate > 0) details.push(`${Math.round(bitrate / 1000)} kbps`);
+  } else if (Number.isFinite(bitDepth) && bitDepth > 0) {
+    details.push(`${bitDepth}-bit`);
+  }
+  if (sampleRate) details.push(sampleRate);
+
+  const quality = [codec, details.join(" / ")].filter(Boolean).join(" · ");
+  const label = source === "navidrome" ? "NAVIDROME" : "LOCAL FILE";
+  return [label, [quality, channels].filter(Boolean).join(" • ")].filter(Boolean).join(" • ");
+}
+
+export function formatArtistAlbum(entry) {
+  const artist = entry?.artist || entry?.localTrack?.album?.artist_name ||
+    entry?.localTrack?.track?.artist || "";
+  const album = entry?.localTrack?.album?.album_name ||
+    entry?.localTrack?.track?.album || "";
+  return [artist, album].filter(Boolean).join(": ");
+}
+
 export function createMiniPlayer() {
   const miniPlayer = document.createElement("section");
   miniPlayer.className = "mini-player";
