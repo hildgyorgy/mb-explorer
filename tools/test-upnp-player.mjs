@@ -214,4 +214,18 @@ await Promise.all([abandonedQueue, startAfterSwitch]);
 assert.deepEqual(writes.slice(beforeQueueSwitch).map(([action]) => action), ["queue", "stop", "queue", "play"]);
 assert.deepEqual(targets.slice(beforeQueueSwitch), ["another-renderer", "another-renderer", "last-renderer", "last-renderer"]);
 
+pendingResponses.set("seek", null);
+const staleSeek = mediaActions.get("seekto")({ seekTime: 50 });
+assert.deepEqual(writes.at(-1), ["seek", { seconds: 50 }]);
+play.dataset.playTrack = "2";
+await clickTrack();
+assert.equal(positionState, undefined);
+pendingResponses.get("seek")();
+await staleSeek;
+assert.equal(progress.value, "0", "A seek from the previous queue must not restore its position");
+assert.equal(positionState, undefined);
+polledTrack = tracks[2];
+await poll();
+assert.equal(positionState.position, 10);
+
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

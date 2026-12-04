@@ -51,7 +51,7 @@ Run `bash tools/run-tests.sh` with Node.js 24 and Python 3 to check browser modu
 
 ## Bridge and deployment
 
-`remotePlaybackCommands.js` owns the active UPnP renderer and session, pending queue writes and deferred starts. Queue, play, pause, seek and state requests target the renderer held by that session. It waits for pending transport writes before stopping a previous renderer. While a stop or queue write is pending, it keeps only the latest start and discards it if the output or library source changes. The player supplies the track list and applies the result to the UI.
+`remotePlaybackCommands.js` owns the active UPnP renderer, session and playback status. Queue, play, pause, seek and state requests target the renderer held by that session. Transport responses update the status only in the session that sent them. The module waits for pending transport writes before stopping a previous renderer. While a stop or queue write is pending, it keeps only the latest start and discards it if the output or library source changes. The player supplies the track list and renders the status.
 
 Use the current Explorer and Bridge together. Explorer sends the playable tracks starting at the selected track in the queue request's `items` array. The Bridge prepares subsequent tracks and handles transport state transitions. Browser polling updates the player and system media controls.
 

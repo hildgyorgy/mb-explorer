@@ -9,7 +9,7 @@ import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
-import { createRemotePlaybackStatus, readRemoteState, remoteQueue } from "./remotePlayback.js";
+import { readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserPlayback } from "./browserPlayback.js";
 import { createRemoteStatePoller } from "./remoteStatePoller.js";
 import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
@@ -25,8 +25,10 @@ const browserPlayback = createBrowserPlayback({
   },
   onEnded: playNextTrack,
 });
-const remoteCommands = createRemotePlaybackCommands();
-const remoteStatus = createRemotePlaybackStatus();
+const remoteCommands = createRemotePlaybackCommands({
+  onPositionChange: syncMiniPlayer,
+  onPlaybackChange: syncPlayerUi,
+});
 let currentIndex = -1;
 let currentOut = null;
 let currentTracks = [];
@@ -43,7 +45,7 @@ const mediaSession = createMediaSessionController({
   onPrevious: playPreviousTrack,
   onNext: playNextTrack,
   onSeek: (seconds) => {
-    if (remotePlaybackEnabled(currentTracks[currentIndex])) return seekRemoteTrack(seconds);
+    if (remotePlaybackEnabled(currentTracks[currentIndex])) return remoteCommands.seek(seconds);
     if (currentIndex >= 0) browserPlayback.seek(seconds);
   },
 });
@@ -60,33 +62,9 @@ function remotePlaybackEnabled(entry) {
     !!entry?.localTrack?.playbackUrl;
 }
 
-async function seekRemoteTrack(seconds) {
-  if (!remoteCommands.renderer || remoteCommands.queuePending || !Number.isFinite(seconds)) return;
-  const sessionId = remoteCommands.sessionId;
-  try {
-    await remoteCommands.seek(seconds);
-    if (sessionId === remoteCommands.sessionId) remoteStatus.setCurrentTime(seconds);
-  } catch (error) {
-    console.warn("Could not seek on remote renderer:", error);
-  }
-  if (sessionId === remoteCommands.sessionId) syncMiniPlayer();
-}
-
-async function setRemotePlayback(playing) {
-  if (!remoteCommands.renderer || remoteCommands.queuePending) return;
-  const sessionId = remoteCommands.sessionId;
-  try {
-    await remoteCommands.setPlaying(playing);
-    if (sessionId === remoteCommands.sessionId) remoteStatus.setPlaying(playing);
-  } catch (error) {
-    console.warn("Could not control remote renderer:", error);
-  }
-  if (sessionId === remoteCommands.sessionId) syncPlayerUi();
-}
-
 async function controlSystemPlayback(playing) {
   if (currentIndex < 0) return;
-  if (remotePlaybackEnabled(currentTracks[currentIndex])) return setRemotePlayback(playing);
+  if (remotePlaybackEnabled(currentTracks[currentIndex])) return remoteCommands.setPlaying(playing);
   try { await browserPlayback.setPlaying(playing); }
   catch (error) { console.warn("Could not control browser playback from the system media controls:", error); }
 }
@@ -104,15 +82,15 @@ function ensureMiniPlayer() {
     },
     onSeekInput: (seconds) => {
       if (remotePlaybackEnabled(currentTracks[currentIndex])) {
-        remoteStatus.setSeekPreview(seconds);
+        remoteCommands.setSeekPreview(seconds);
       } else {
         browserPlayback.seek(seconds);
       }
     },
     onSeekChange: (seconds) => {
       if (!remotePlaybackEnabled(currentTracks[currentIndex])) return;
-      remoteStatus.setSeekPreview(null);
-      seekRemoteTrack(seconds);
+      remoteCommands.setSeekPreview(null);
+      remoteCommands.seek(seconds);
     },
   });
 
@@ -131,14 +109,14 @@ function syncMiniPlayer() {
     0
   );
   const renderer = remotePlaybackEnabled(entry) ? getRenderer() : null;
-  const playing = !!entry && (renderer ? remoteStatus.state.playing : browserPlayback.playing);
+  const playing = !!entry && (renderer ? remoteCommands.state.playing : browserPlayback.playing);
   let currentTime = 0;
   let duration = 0;
   if (renderer) {
-    currentTime = remoteStatus.displayTime;
-    duration = remoteStatus.state.duration;
+    currentTime = remoteCommands.displayTime;
+    duration = remoteCommands.state.duration;
     mediaSession.setPlaybackState(playing ? "playing" : "paused");
-    mediaSession.updatePositionState(remoteStatus.state);
+    mediaSession.updatePositionState(remoteCommands.state);
   } else if (entry) {
     const position = browserPlayback.position;
     currentTime = Number.isFinite(position.currentTime) ? position.currentTime : 0;
@@ -163,7 +141,7 @@ function syncPlayerUi() {
     const activeEntry = currentTracks[currentIndex];
     renderTrackPlaybackControls(currentOut, {
       isCurrentTrack: (index) => isSamePlaybackTrack(activeEntry, viewedTracks[index]),
-      playing: remotePlaybackEnabled(activeEntry) ? remoteStatus.state.playing : browserPlayback.playing,
+      playing: remotePlaybackEnabled(activeEntry) ? remoteCommands.state.playing : browserPlayback.playing,
     });
   }
   syncMiniPlayer();
@@ -212,7 +190,7 @@ async function playIndex(index) {
 async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue) {
   // A previous queue write may have moved the renderer off the current track.
   if (currentIndex === index && !waitedForQueue) {
-    return setRemotePlayback(!remoteStatus.state.playing);
+    return remoteCommands.setPlaying(!remoteCommands.state.playing);
   }
   const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
   if (activeLocalSource) {
@@ -229,24 +207,18 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   }
   if (sessionId !== remoteCommands.sessionId || requestId !== playRequestId) return;
   currentIndex = index;
-  remoteStatus.reset();
+  remoteCommands.resetStatus();
   remoteStatePoller.start();
   syncPlayerUi();
   mediaSession.updateMetadata(entry, currentCoverImages);
-  try {
-    await remoteCommands.setPlaying(true);
-    if (sessionId === remoteCommands.sessionId) remoteStatus.setPlaying(true);
-  } catch (error) {
-    console.warn("Could not start remote playback:", error);
-  }
-  if (sessionId === remoteCommands.sessionId) syncPlayerUi();
+  return remoteCommands.setPlaying(true);
 }
 
 function applyRemoteState(state) {
   const remoteState = readRemoteState(state, currentTracks);
   const remoteIndex = remoteState.index;
   const trackChanged = remoteIndex >= 0 && remoteIndex !== currentIndex;
-  remoteStatus.update(remoteState, trackChanged);
+  remoteCommands.updateStatus(remoteState, trackChanged);
   if (trackChanged) {
     currentIndex = remoteIndex;
     mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
@@ -260,7 +232,6 @@ function handlePlaybackContextChange() {
   const target = source === "navidrome" && selected?.mode === "bridge" ? selected : null;
   if (remoteCommands.updateOutput(target)) {
     remoteStatePoller.stop();
-    remoteStatus.reset();
     clearCurrentPlayback();
     return;
   }
@@ -304,8 +275,8 @@ function playNextTrack() {
 function playPreviousTrack() {
   const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
   const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
-  if ((remote ? remoteStatus.state.currentTime : browserPlayback.position.currentTime) > 3) {
-    if (remote) seekRemoteTrack(0);
+  if ((remote ? remoteCommands.state.currentTime : browserPlayback.position.currentTime) > 3) {
+    if (remote) remoteCommands.seek(0);
     else browserPlayback.seek(0);
     return;
   }
@@ -315,7 +286,7 @@ function playPreviousTrack() {
       return;
     }
   }
-  if (remote) seekRemoteTrack(0);
+  if (remote) remoteCommands.seek(0);
   else browserPlayback.seek(0);
 }
 

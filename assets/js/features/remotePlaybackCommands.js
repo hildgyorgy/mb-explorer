@@ -1,13 +1,15 @@
 import {
   getRendererState, seekBridgeRenderer, setBridgePlayback, setBridgeQueue, stopBridgeRenderer,
 } from "../services/upnpRenderer.js";
+import { createRemotePlaybackStatus } from "./remotePlayback.js";
 
 function sameRenderer(left, right) {
   return !!right && left.id === right.id && left.bridgeUrl === right.bridgeUrl;
 }
 
-export function createRemotePlaybackCommands() {
+export function createRemotePlaybackCommands({ onPositionChange, onPlaybackChange }) {
   const pending = new Set();
+  const status = createRemotePlaybackStatus();
   let stopping = Promise.resolve();
   let queueRequest = null;
   let waitingStart = null;
@@ -55,12 +57,36 @@ export function createRemotePlaybackCommands() {
     });
   }
 
+  async function applyTransportCommand(request, updateState, refresh, errorMessage) {
+    const startedInSession = sessionId;
+    try {
+      await track(request);
+      if (startedInSession === sessionId) updateState();
+    } catch (error) {
+      console.warn(errorMessage, error);
+    }
+    if (startedInSession === sessionId) refresh();
+  }
+
+  function seek(seconds) {
+    if (!activeRenderer || queueRequest || !Number.isFinite(seconds)) return;
+    return applyTransportCommand(seekBridgeRenderer(activeRenderer, seconds),
+      () => status.setCurrentTime(seconds), onPositionChange, "Could not seek on remote renderer:");
+  }
+
+  function setPlaying(playing) {
+    if (!activeRenderer || queueRequest) return;
+    return applyTransportCommand(setBridgePlayback(activeRenderer, playing),
+      () => status.setPlaying(playing), onPlaybackChange, "Could not control remote renderer:");
+  }
+
   function updateOutput(selected) {
     if (waitingStart && !sameRenderer(waitingStart, selected)) waitingStart = null;
     if (!activeRenderer || sameRenderer(activeRenderer, selected)) return false;
     const previous = activeRenderer;
     activeRenderer = null;
     sessionId += 1;
+    status.reset();
     stop(previous);
     return true;
   }
@@ -69,9 +95,14 @@ export function createRemotePlaybackCommands() {
     get renderer() { return activeRenderer; },
     get sessionId() { return sessionId; },
     get queuePending() { return queueRequest !== null; },
+    get state() { return status.state; },
+    get displayTime() { return status.displayTime; },
     readState() { return getRendererState(activeRenderer); },
-    seek(seconds) { return track(seekBridgeRenderer(activeRenderer, seconds)); },
-    setPlaying(playing) { return track(setBridgePlayback(activeRenderer, playing)); },
+    updateStatus: status.update,
+    setSeekPreview: status.setSeekPreview,
+    resetStatus: status.reset,
+    seek,
+    setPlaying,
     runWhenReady,
     setQueue,
     updateOutput,
