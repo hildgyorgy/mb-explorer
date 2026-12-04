@@ -45,6 +45,8 @@ A rejected browser play request clears playback only if it still belongs to the 
 
 Run `bash tools/run-tests.sh` with Node.js 24 and Python 3 to check browser module syntax and run the JavaScript and Python regression suites. The Tests GitHub Actions workflow runs the same command on pushes and pull requests using Python 3.12.
 
+`tools/navidrome-probe.html` is a standalone browser diagnostic served by GitHub Pages from the same origin as Explorer. The bundled Bridge guide links to the hosted diagnostic so the probe can test the browser from the hosted Explorer's origin.
+
 ## Bridge and deployment
 
 When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. While a stop or queue write is pending, the player keeps only the latest playback request and discards it if the output or library source changes. The next queue write waits for the previous one to settle.

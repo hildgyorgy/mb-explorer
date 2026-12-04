@@ -194,6 +194,7 @@ part of the playback chain, bit-perfect output cannot be guaranteed.
 - Persistent local-folder access depends on browser support and permission policy.
 - Browser support and folder-picker wording vary by platform.
 - If Safari on iPhone or iPad cannot reach a `.ts.net` Navidrome address, check that Tailscale is connected, then try another browser or temporarily turn off iCloud Private Relay if needed. [Safari setup help](https://hildgyorgy.github.io/mb-explorer/support.html#iphone-private-relay)
+- The [Navidrome connection probe](https://hildgyorgy.github.io/mb-explorer/tools/navidrome-probe.html) compares browser requests to your server without asking for your login.
 - Cloud-storage connections are not currently supported.
 
 ## Architecture
