@@ -30,9 +30,16 @@ export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage 
 
   const resolveOut =
     typeof getOut === "function" ? getOut : () => document.getElementById("out");
+  let requestId = 0;
+
+  function cancel() {
+    requestId += 1;
+  }
 
   async function goByMbid(mbid) {
-    if (!mbid) return;
+    if (!mbid) return false;
+    const currentId = ++requestId;
+    const isCurrent = () => currentId === requestId;
 
     closeSearch();
 
@@ -41,17 +48,22 @@ export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage 
 
     try {
       const data = await loadRelease(mbid);
+      if (!isCurrent()) return false;
 
-      await renderReleasePage(out, data);
+      await renderReleasePage(out, data, isCurrent);
+      if (!isCurrent()) return false;
 
       setOmniLoadedValue(mbid);
       setUrlMbid(mbid);
+      return true;
     } catch (e) {
+      if (!isCurrent()) return false;
       if (out) {
         out.innerHTML = `<div class="err">Error: ${escHtml(e?.message || e)}</div>`;
       }
+      return false;
     }
   }
 
-  return Object.freeze({ goByMbid });
+  return Object.freeze({ goByMbid, cancel });
 }

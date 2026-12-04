@@ -126,7 +126,7 @@ export const App = Object.freeze({
 
       // Wrap renderReleasePage so an artist discography row can open the
       // corresponding release group directly in the Versions view.
-      renderReleasePage: (out, data) =>
+      renderReleasePage: (out, data, isCurrent) =>
         renderReleasePage(out, data,
           // onLoadRelease: artist panel passes a release group and, when
           // known, its preferred backing release.
@@ -138,8 +138,9 @@ export const App = Object.freeze({
               );
               const release = sorted.find((item) => item.id === preferredReleaseId) || sorted[0];
               if (!release?.id) return;
-              await goByMbidWrapped(release.id);
-              document.querySelector('.tab[data-view="versions"]')?.click();
+              if (await goByMbidWrapped(release.id)) {
+                document.querySelector('.tab[data-view="versions"]')?.click();
+              }
             } catch (err) {
               console.warn("Could not navigate to release group:", err);
             }
@@ -151,7 +152,8 @@ export const App = Object.freeze({
             } catch (err) {
               console.warn("Could not navigate to release:", err);
             }
-          }
+          },
+          isCurrent
         ),
     });
 
@@ -159,8 +161,9 @@ export const App = Object.freeze({
     MobileHdr.bind();
 
     const goByMbidWrapped = async (mbid) => {
-      await Nav.goByMbid(mbid);
-      MobileHdr.onReleaseLoaded();
+      const loaded = await Nav.goByMbid(mbid);
+      if (loaded) MobileHdr.onReleaseLoaded();
+      return loaded;
     };
 
     const Search = createSearchController({
@@ -170,25 +173,26 @@ export const App = Object.freeze({
     Search.init();
 
     const homeLink = document.getElementById("homeLink");
-homeLink?.addEventListener("click", () => {
-  const out = document.getElementById("out");
-  const omni = document.getElementById("omni");
+    homeLink?.addEventListener("click", () => {
+      Nav.cancel();
+      const out = document.getElementById("out");
+      const omni = document.getElementById("omni");
 
-  leaveTrackPlaybackView();
+      leaveTrackPlaybackView();
 
-  if (out) {
-    out.innerHTML = emptyStateHtml;
-    bindHomeActions();
-    layoutSync(out);
-  }
+      if (out) {
+        out.innerHTML = emptyStateHtml;
+        bindHomeActions();
+        layoutSync(out);
+      }
 
-  if (omni) {
-    omni.value = "";
-    omni.classList.remove("is-loaded");
-  }
+      if (omni) {
+        omni.value = "";
+        omni.classList.remove("is-loaded");
+      }
 
-  history.replaceState({}, "", window.location.pathname);
-});
+      history.replaceState({}, "", window.location.pathname);
+    });
 
     bootFromUrl({ onGoByMbid: goByMbidWrapped });
   },

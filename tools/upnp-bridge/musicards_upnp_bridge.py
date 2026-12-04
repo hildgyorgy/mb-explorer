@@ -349,6 +349,8 @@ class BridgeState:
         original_uri = str(item.get("uri") or "")
         if not original_uri:
             raise ValueError("queue item has no URI")
+        if urllib.parse.urlsplit(original_uri).scheme not in {"http", "https"}:
+            raise ValueError("queue item must use HTTP or HTTPS")
         renderer_uri = str(item.get("rendererUri") or "")
         if renderer_uri:
             metadata = str(item.get("metadata") or "")
@@ -575,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
         source = STATE.proxy_source(token)
         if not source:
             return self.send_json(404, {"error": "stream token not found"})
+        if urllib.parse.urlsplit(source).scheme not in {"http", "https"}:
+            return self.send_json(400, {"error": "invalid stream URL"})
         headers = {"User-Agent": f"MusicBrainz-Explorer-Bridge/{BRIDGE_VERSION}"}
         if self.headers.get("Range"):
             headers["Range"] = self.headers["Range"]

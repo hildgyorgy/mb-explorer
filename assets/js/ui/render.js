@@ -28,7 +28,7 @@ export function renderHeader({
     <section class="header-hero">
       <div class="header-cover">
         <div class="cover-box">
-          ${cover ? `<img id="coverImg" src="${cover}" alt="Cover">` : ""}
+          ${cover ? `<img id="coverImg" src="${escAttr(cover)}" alt="Cover">` : ""}
         </div>
       </div>
 
@@ -49,11 +49,11 @@ export function renderHeader({
           if (!sp && !am && !td && !qb && !dg) return "";
           return `
             <div class="streaming">
-              ${sp ? `<a class="stream-btn pill" href="${sp}" target="_blank" rel="noreferrer noopener" aria-label="Spotify">${ICON_SPOTIFY}</a>` : ""}
-              ${am ? `<a class="stream-btn pill" href="${am}" target="_blank" rel="noreferrer noopener" aria-label="Apple Music">${ICON_APPLE_MUSIC}</a>` : ""}
-              ${td ? `<a class="stream-btn pill" href="${td}" target="_blank" rel="noreferrer noopener" aria-label="Tidal">${ICON_TIDAL}</a>` : ""}
-              ${qb ? `<a class="stream-btn pill" href="${qb}" target="_blank" rel="noreferrer noopener" aria-label="Qobuz">${ICON_QOBUZ}</a>` : ""}
-              ${dg ? `<a class="stream-btn pill" href="${dg}" target="_blank" rel="noreferrer noopener" aria-label="Discogs">${ICON_DISCOGS}</a>` : ""}
+              ${sp ? `<a class="stream-btn pill" href="${escAttr(sp)}" target="_blank" rel="noreferrer noopener" aria-label="Spotify">${ICON_SPOTIFY}</a>` : ""}
+              ${am ? `<a class="stream-btn pill" href="${escAttr(am)}" target="_blank" rel="noreferrer noopener" aria-label="Apple Music">${ICON_APPLE_MUSIC}</a>` : ""}
+              ${td ? `<a class="stream-btn pill" href="${escAttr(td)}" target="_blank" rel="noreferrer noopener" aria-label="Tidal">${ICON_TIDAL}</a>` : ""}
+              ${qb ? `<a class="stream-btn pill" href="${escAttr(qb)}" target="_blank" rel="noreferrer noopener" aria-label="Qobuz">${ICON_QOBUZ}</a>` : ""}
+              ${dg ? `<a class="stream-btn pill" href="${escAttr(dg)}" target="_blank" rel="noreferrer noopener" aria-label="Discogs">${ICON_DISCOGS}</a>` : ""}
             </div>
           `;
         })()}

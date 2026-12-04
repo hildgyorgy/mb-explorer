@@ -10,30 +10,18 @@ export function ensureLightboxOnce() {
   lb.id = "lb";
   lb.className = "lb";
   lb.innerHTML = `
-    <div class="lb-ui" style="
-      position:absolute; inset:0; display:grid; place-items:center; padding:24px;
-      pointer-events:none;
-    ">
-      <button id="lbPrev" type="button" aria-label="Previous cover"
-        style="pointer-events:auto; position:absolute; left:14px; top:50%; transform:translateY(-50%);
-               width:40px; height:40px; border-radius:999px; border:0; background:rgba(0,0,0,.35);
-               color:#fff; cursor:pointer; display:grid; place-items:center; z-index:3;">
+    <div class="lb-ui">
+      <button id="lbPrev" class="lb-nav" type="button" aria-label="Previous cover">
         ‹
       </button>
-      <button id="lbNext" type="button" aria-label="Next cover"
-        style="pointer-events:auto; position:absolute; right:14px; top:50%; transform:translateY(-50%);
-               width:40px; height:40px; border-radius:999px; border:0; background:rgba(0,0,0,.35);
-               color:#fff; cursor:pointer; display:grid; place-items:center; z-index:3;">
+      <button id="lbNext" class="lb-nav" type="button" aria-label="Next cover">
         ›
       </button>
 
-      <div id="lbCount"
-        style="pointer-events:none; position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
-               font-size:12px; color:#fff; opacity:.85; background:rgba(0,0,0,.35);
-               padding:6px 10px; border-radius:999px;">
+      <div id="lbCount">
       </div>
 
-      <img id="lbImg" alt="" style="pointer-events:auto; position:relative; z-index:1;">
+      <img id="lbImg" alt="">
     </div>
   `;
   document.body.appendChild(lb);

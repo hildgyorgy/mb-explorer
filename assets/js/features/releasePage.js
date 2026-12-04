@@ -4,6 +4,7 @@
 
 import { STATE, setCoverState, setViewsState } from "../core/state.js";
 import { artistCreditToText, fmtMs } from "../core/util.js";
+import { pickStreamingLinksFromRelease } from "../core/streamingLinks.js";
 
 import { bindThemeToggleOnce } from "../ui/theme.js";
 import { bindCoverSizerOnce, layoutSync } from "../ui/layout.js";
@@ -29,53 +30,6 @@ import { getNavidromeAlbum, getNavidromeTrack, isNavidromeConnected, prepareNavi
 // ------------------------------------------------------------
 // Streaming links (moved to module level from Fix 4)
 // ------------------------------------------------------------
-
-function normalizeQobuzToPlay(url) {
-  const s = String(url || "").trim();
-  if (!s) return "";
-  let u;
-  try { u = new URL(s); } catch { return s; }
-  const host = u.hostname.toLowerCase();
-  if (host === "play.qobuz.com") return u.toString();
-  if (host.endsWith("qobuz.com")) {
-    const m = u.pathname.match(/\/album\/[^/]+\/([a-z0-9]+)$/i);
-    if (m && m[1]) return `https://play.qobuz.com/album/${m[1]}`;
-  }
-  return s;
-}
-
-function pickStreamingLinksFromRelease(rel) {
-  const rels = Array.isArray(rel?.relations) ? rel.relations : [];
-
-  let spotifyUrl = "";
-  let appleMusicUrl = "";
-  let tidalUrl = "";
-  let qobuzUrl = "";
-  let discogsUrl = "";
-
-  for (const r of rels) {
-    const tt = r.target_type ?? r["target-type"];
-    if (tt !== "url") continue;
-    const u = r.url?.resource || r.target?.resource || "";
-    const url = String(u || "").trim();
-    if (!url) continue;
-    const low = url.toLowerCase();
-    if (!spotifyUrl && low.includes("spotify.com")) spotifyUrl = url;
-    if (!appleMusicUrl && low.includes("music.apple.com")) appleMusicUrl = url;
-    if (!tidalUrl && low.includes("tidal.com")) tidalUrl = url;
-    if (low.includes("qobuz.com")) {
-      if (low.includes("play.qobuz.com")) qobuzUrl = url;
-      else if (!qobuzUrl) qobuzUrl = url;
-    }
-    if (!discogsUrl && low.includes("discogs.com")) {
-      discogsUrl = url;
-    }
-    if (spotifyUrl && appleMusicUrl && tidalUrl && qobuzUrl) break;
-  }
-
-  qobuzUrl = normalizeQobuzToPlay(qobuzUrl);
-  return { spotifyUrl, appleMusicUrl, tidalUrl, qobuzUrl, discogsUrl };
-}
 
 // ------------------------------------------------------------
 // UI hydration
@@ -140,7 +94,7 @@ function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverIma
  * @param {{rel:Object, cover:string|null, covers:Array}} data
  * @param {(rgId:string, preferredReleaseId:string)=>Promise<void>} [onLoadRelease] - opens an artist discography item in Versions
  */
-export async function renderReleasePage(out, { rel, cover, covers }, onLoadRelease, onNavigateToRelease) {
+export async function renderReleasePage(out, { rel, cover, covers }, onLoadRelease, onNavigateToRelease, isCurrent = () => true) {
   const title = rel.title || "(untitled)";
   const artist = artistCreditToText(rel["artist-credit"]);
   const date = rel.date || rel["release-events"]?.[0]?.date || "";
@@ -157,13 +111,11 @@ export async function renderReleasePage(out, { rel, cover, covers }, onLoadRelea
   const mbLink = `https://musicbrainz.org/release/${rel.id}`;
   const streaming = pickStreamingLinksFromRelease(rel);
 
-  console.log("Streaming links:", streaming);
 
   // Cover gallery state
   const gallery = Array.isArray(covers) ? covers : [];
   let idx = gallery.findIndex((x) => x.front);
   if (idx < 0) idx = 0;
-  setCoverState({ gallery, index: idx });
 
   // Small + large variants of the same front cover, for Media Session artwork
   // (some OS "now playing" surfaces render blank if only a large image is given).
@@ -183,8 +135,15 @@ export async function renderReleasePage(out, { rel, cover, covers }, onLoadRelea
   let localAlbum = getLocalAlbum(rel.id);
   const activeSource = getActiveLibrarySource();
   if (activeSource === "navidrome" && isNavidromeConnected()) {
-    localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
+    try {
+      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
+    } catch (error) {
+      console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
+      localAlbum = null;
+    }
   }
+  if (!isCurrent()) return;
+  setCoverState({ gallery, index: idx });
   let localTrackCount = 0;
 
   const mediaWithTracks = media.map((m, mi) => {

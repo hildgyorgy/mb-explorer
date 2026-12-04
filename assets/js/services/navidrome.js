@@ -49,12 +49,25 @@ function savedConnection() {
   }
 }
 
+function isPrivateIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return false;
+  const [first, second] = parts.map(Number);
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168);
+}
+
+function isLocalHost(host) {
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]" ||
+    host.endsWith(".local") || isPrivateIpv4(host);
+}
+
 function normalizeBaseUrl(value) {
   let text = String(value || "").trim();
   if (!text) throw new Error("Enter the Navidrome server URL.");
   if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text)) text = `https://${text}`;
   const url = new URL(text);
-  const localHost = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname.endsWith(".local") || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname);
+  const localHost = isLocalHost(url.hostname.toLowerCase());
   if (url.protocol !== "https:" && !(url.protocol === "http:" && localHost)) {
     throw new Error("A remote Navidrome server must use HTTPS.");
   }
@@ -71,8 +84,7 @@ function normalizeHomeBaseUrl(value) {
   if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text)) text = `http://${text}`;
   const url = new URL(text);
   const host = url.hostname.toLowerCase();
-  const localHost = host === "localhost" || host === "127.0.0.1" || host.endsWith(".local") ||
-    !host.includes(".") || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+  const localHost = isLocalHost(host) || !host.includes(".");
   if (!(["http:", "https:"].includes(url.protocol)) || (url.protocol === "http:" && !localHost)) {
     throw new Error("An HTTP home-network address must use a local hostname or private IP address.");
   }

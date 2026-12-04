@@ -12,6 +12,12 @@ import musicards_upnp_bridge as bridge
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_proxy_rejects_non_http_sources(self):
+        state = bridge.BridgeState()
+        for uri in ("file:///etc/passwd", "ftp://example.test/music"):
+            with self.assertRaises(ValueError):
+                state.proxy_item({}, {"uri": uri})
+
     def test_private_renderer_addresses(self):
         for value in ("192.168.0.185", "10.2.3.4", "172.16.2.3"):
             self.assertIsNotNone(bridge.private_lan_address(value))

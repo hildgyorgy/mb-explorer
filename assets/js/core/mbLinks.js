@@ -33,7 +33,7 @@ export function artistCreditToLinks(ac) {
             name
           )}</a>`
         : escHtml(name);
-      return link + (x?.joinphrase || "");
+      return link + escHtml(x?.joinphrase || "");
     })
     .join("");
 }

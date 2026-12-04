@@ -12,7 +12,7 @@ const field = {
   listeners: {},
   addEventListener(name, listener) { this.listeners[name] = listener; },
 };
-const results = { addEventListener() {} };
+const results = { addEventListener() {}, querySelectorAll() { return []; } };
 globalThis.document = {
   getElementById(id) { return { omni: field, results }[id]; },
   addEventListener() {},

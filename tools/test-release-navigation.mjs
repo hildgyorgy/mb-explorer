@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { createReleaseNavigator } from "../assets/js/services/navigation.js";
+
+const out = { innerHTML: "" };
+const omni = { value: "", classList: { add() {} } };
+const results = { hidden: false };
+globalThis.document = {
+  getElementById(id) { return { out, omni, results }[id] || null; },
+};
+globalThis.window = { location: { href: "https://example.test/" } };
+const urls = [];
+globalThis.history = { replaceState(_state, _title, url) { urls.push(url); } };
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+const loads = new Map();
+const renders = new Map();
+const navigator = createReleaseNavigator({
+  getOut: () => out,
+  loadRelease: (mbid) => {
+    const pending = deferred();
+    loads.set(mbid, pending);
+    return pending.promise;
+  },
+  renderReleasePage: async (_out, data, isCurrent) => {
+    const pending = deferred();
+    renders.set(data.id, { ...pending, isCurrent });
+    await pending.promise;
+    if (isCurrent()) out.innerHTML = data.id;
+  },
+});
+
+const first = navigator.goByMbid("first");
+const second = navigator.goByMbid("second");
+loads.get("second").resolve({ id: "second" });
+await Promise.resolve();
+renders.get("second").resolve();
+assert.equal(await second, true);
+loads.get("first").resolve({ id: "first" });
+assert.equal(await first, false);
+assert.equal(out.innerHTML, "second");
+assert.equal(omni.value, "second");
+assert.equal(urls.length, 1);
+
+const slowRender = navigator.goByMbid("slow-render");
+loads.get("slow-render").resolve({ id: "slow-render" });
+await Promise.resolve();
+const newer = navigator.goByMbid("newer");
+assert.equal(renders.get("slow-render").isCurrent(), false);
+renders.get("slow-render").resolve();
+assert.equal(await slowRender, false);
+loads.get("newer").resolve({ id: "newer" });
+await Promise.resolve();
+renders.get("newer").resolve();
+assert.equal(await newer, true);
+assert.equal(out.innerHTML, "newer");
+
+const cancelled = navigator.goByMbid("cancelled");
+navigator.cancel();
+loads.get("cancelled").reject(new Error("late failure"));
+assert.equal(await cancelled, false);
+assert.equal(omni.value, "newer");
+console.log("Release navigation regressions passed.");

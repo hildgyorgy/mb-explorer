@@ -20,7 +20,6 @@ function renderResultItem(it, i, isActive) {
         alt=""
         loading="lazy"
         decoding="async"
-        onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'res-thumb is-empty',ariaHidden:'true'}));"
       />
       <div class="res-text">
         <div class="res-title">
@@ -62,6 +61,14 @@ export function renderSearchResults(items, emptyMessage = "No results") {
   res.innerHTML = STATE.search.items
     .map((it, i) => renderResultItem(it, i, i === 0))
     .join("");
+  res.querySelectorAll("img.res-thumb").forEach((img) => {
+    img.addEventListener("error", () => {
+      const empty = document.createElement("span");
+      empty.className = "res-thumb is-empty";
+      empty.setAttribute("aria-hidden", "true");
+      img.replaceWith(empty);
+    }, { once: true });
+  });
 }
 
 export function setActiveResult(i) {

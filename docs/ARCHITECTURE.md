@@ -1,6 +1,6 @@
 # Architecture
 
-MusicBrainz Explorer 1.6.1 is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup.
+MusicBrainz Explorer 1.6.1 is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup; the detailed support page loads its own local stylesheet and module so it also works in the Bridge bundle. Both HTML pages enforce a meta Content Security Policy; see `docs/CSP.md` for its source allowances and limits.
 
 ## Browser modules
 
@@ -15,13 +15,13 @@ MusicBrainz Explorer 1.6.1 is a static browser app served from the repository ro
 | `features/` | Release and track rendering, artist discography, versions and playback. |
 | `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs and responsive controls. |
 
-`app.js` binds persistent dialogs and search controls, then injects release navigation callbacks into the search controller and release renderer. Selecting a result or opening `?mbid=...` loads a MusicBrainz release, renders it into `#out`, and hydrates track, artist, version and playback controls. The empty state can be restored without reloading the page.
+`app.js` binds persistent dialogs and search controls, then injects release navigation callbacks into the search controller and release renderer. Selecting a result or opening `?mbid=...` loads a MusicBrainz release, renders it into `#out`, and hydrates track, artist, version and playback controls. Navigation uses a request generation so a late load or Navidrome lookup cannot overwrite a newer release; returning home invalidates pending navigation. The empty state can be restored without reloading the page.
 
 ## Search and metadata
 
-The search controller queries the active library source and MusicBrainz, merges results by release MBID, and puts matching library results first. A pasted release MBID or release URL opens the exact release. Comma syntax sends text before the comma to the MusicBrainz artist field and text after it to the release field; without a comma, search considers both fields. Local and Navidrome searches can also match track titles. MusicBrainz requests start after three letters and a 250 ms debounce; `api.js` spaces release searches by at least 1,100 ms, caches recent requests and ignores stale responses. Release, recording and work detail requests have separate in-memory caches.
+The search controller queries the active library source and MusicBrainz, merges results by release MBID, and puts matching library results first. A pasted release MBID or release URL opens the exact release. Comma syntax sends text before the comma to the MusicBrainz artist field and text after it to the release field; without a comma, search considers both fields. Local and Navidrome searches can also match track titles. MusicBrainz requests start after three letters and a 250 ms debounce; `api.js` spaces all MusicBrainz API requests by at least 1,100 ms, times them out after 15 seconds, and honors `Retry-After` on busy responses. Search requests retain their stale-response handling. Detail and search caches share concurrent requests for the same key; Cover Art Archive and Wikipedia requests are independent of the MusicBrainz queue.
 
-Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations.
+Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations; only HTTPS links to expected service hosts are shown. A failed Navidrome release lookup does not prevent the MusicBrainz release page from rendering.
 
 ## Library and playback data
 

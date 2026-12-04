@@ -1744,6 +1744,54 @@ a:hover {
   transition: opacity 350ms ease, visibility 0s;
 }
 
+.lb-ui {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .35);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  z-index: 3;
+}
+
+#lbPrev { left: 14px; }
+#lbNext { right: 14px; }
+
+#lbCount {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, .35);
+  color: #fff;
+  opacity: .85;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+#lbImg {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
 .lb img {
   max-width: calc(100vw - 48px);
   max-height: min(900px, calc(100dvh - 48px));

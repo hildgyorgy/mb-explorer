@@ -8,7 +8,7 @@ MusicBrainz metadata browsing works without an account or connected music librar
 
 ## Search grammar and request pacing
 
-A comma divides an artist query from a release-title query; an empty side is valid. Without a comma, the app searches across artist and release fields. The controller waits for enough letters and debounces input, while the MusicBrainz service layer spaces release searches by at least 1,100 ms and discards stale results. This balances useful feedback with MusicBrainz request limits. Library matches are shown before remote matches and deduplicated by release MBID.
+A comma divides an artist query from a release-title query; an empty side is valid. Without a comma, the app searches across artist and release fields. The controller waits for enough letters and debounces input, while the MusicBrainz service layer spaces all MusicBrainz API requests by at least 1,100 ms; search discards stale results before or after a request. This balances useful feedback with MusicBrainz request limits. Library matches are shown before remote matches and deduplicated by release MBID.
 
 ## MusicBrainz IDs as playback identity
 

@@ -2,27 +2,73 @@ import { artistCreditToText } from "../core/util.js";
 
 const MB_API = "https://musicbrainz.org/ws/2";
 const COVER_API = "https://coverartarchive.org";
+const MB_REQUEST_INTERVAL_MS = 1100;
+const MB_REQUEST_TIMEOUT_MS = 15000;
+let nextMbRequestAt = 0;
+let mbRequestSlot = Promise.resolve();
 
+function retryAfterMs(value) {
+  if (!value) return 0;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+}
 
-export async function fetchJSON(url) {
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-  });
-
-  if (!res.ok) {
-    throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
+async function requestJSON(url, musicBrainz) {
+  const controller = musicBrainz ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), MB_REQUEST_TIMEOUT_MS) : null;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: controller?.signal,
+    });
+    if (!res.ok) {
+      if (musicBrainz && (res.status === 429 || res.status === 503)) {
+        nextMbRequestAt = Math.max(nextMbRequestAt,
+          performance.now() + retryAfterMs(res.headers?.get?.("Retry-After")));
+      }
+      throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
+    }
+    return res.json();
+  } catch (error) {
+    if (musicBrainz && error?.name === "AbortError") throw new Error("MusicBrainz request timed out.");
+    throw error;
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
+}
 
-  return res.json();
+export async function fetchJSON(url, isCurrent = () => true) {
+  if (!String(url).startsWith(`${MB_API}/`)) return requestJSON(url, false);
+
+  const previous = mbRequestSlot;
+  let releaseSlot;
+  mbRequestSlot = new Promise((resolve) => { releaseSlot = resolve; });
+  await previous;
+  try {
+    const wait = nextMbRequestAt - performance.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (!isCurrent()) return null;
+    nextMbRequestAt = performance.now() + MB_REQUEST_INTERVAL_MS;
+    return await requestJSON(url, true);
+  } finally {
+    releaseSlot();
+  }
 }
 
 async function withCache(map, key, loader) {
   if (!key) return null;
   if (map.has(key)) return map.get(key);
 
-  const val = await loader();
-  map.set(key, val);
-  return val;
+  const request = Promise.resolve().then(loader);
+  map.set(key, request);
+  try {
+    return await request;
+  } catch (error) {
+    if (map.get(key) === request) map.delete(key);
+    throw error;
+  }
 }
 
 const recordingCache = new Map();
@@ -190,8 +236,6 @@ export function buildReleaseSearchQuery(input) {
 
 const releaseSearchCache = new Map();
 const RELEASE_SEARCH_CACHE_LIMIT = 20;
-const RELEASE_SEARCH_INTERVAL_MS = 1100;
-let nextReleaseSearchAt = 0;
 
 export async function searchReleases(q, limit, isCurrent = () => true) {
   const query = buildReleaseSearchQuery(q);
@@ -202,36 +246,38 @@ export async function searchReleases(q, limit, isCurrent = () => true) {
       String(limit)
     )}&query=${encodeURIComponent(query)}`;
 
-  while (isCurrent()) {
-    const cachedRequest = releaseSearchCache.get(url);
-    if (cachedRequest) return cachedRequest;
-
-    const wait = nextReleaseSearchAt - performance.now();
-    if (wait <= 0) break;
-    await new Promise((resolve) => setTimeout(resolve, wait));
-  }
   if (!isCurrent()) return [];
+  const cachedRequest = releaseSearchCache.get(url);
+  if (cachedRequest) {
+    if (cachedRequest.pending) cachedRequest.consumers.add(isCurrent);
+    return cachedRequest.request.then((hits) => isCurrent() ? hits : []);
+  }
 
-  nextReleaseSearchAt = performance.now() + RELEASE_SEARCH_INTERVAL_MS;
-  const request = fetchJSON(url).then((data) => {
+  const entry = { consumers: new Set([isCurrent]), pending: true, request: null };
+  const request = fetchJSON(url, () => [...entry.consumers].some((current) => current())).then((data) => {
+    entry.pending = false;
+    entry.consumers.clear();
     const hits = Array.isArray(data?.releases) ? data.releases : [];
     return hits
       .map(summarizeSearchHit)
       .filter((x) => x.mbid && x.title)
       .slice(0, limit);
+  }, (error) => {
+    entry.pending = false;
+    entry.consumers.clear();
+    throw error;
   });
-  releaseSearchCache.set(url, request);
+  entry.request = request;
+  releaseSearchCache.set(url, entry);
   if (releaseSearchCache.size > RELEASE_SEARCH_CACHE_LIMIT) {
     releaseSearchCache.delete(releaseSearchCache.keys().next().value);
   }
 
   try {
-    return await request;
+    const hits = await request;
+    return isCurrent() ? hits : [];
   } catch (error) {
-    if (releaseSearchCache.get(url) === request) releaseSearchCache.delete(url);
-    if (error.status === 429 || error.status === 503) {
-      nextReleaseSearchAt = Math.max(nextReleaseSearchAt, performance.now() + RELEASE_SEARCH_INTERVAL_MS);
-    }
+    if (releaseSearchCache.get(url) === entry) releaseSearchCache.delete(url);
     throw error;
   }
 }
@@ -250,51 +296,43 @@ export async function loadArtist(artistId) {
 const releaseGroupCache = new Map();
 export async function loadArtistReleaseGroups(artistId) {
   if (!artistId) return [];
-  if (releaseGroupCache.has(artistId)) return releaseGroupCache.get(artistId);
-
-  let allGroups = [];
-  let offset = 0;
-  const pageSize = 100;
-
-  while (allGroups.length < 500) {
-    const data = await fetchJSON(
-      `${MB_API}/release-group?artist=${artistId}` +
-      `&fmt=json&limit=${pageSize}&offset=${offset}`
-    );
-
-    const page = data?.["release-groups"] || [];
-    allGroups = allGroups.concat(page);
-
-    if (page.length < pageSize) break;
-    offset += pageSize;
-  }
-
-  releaseGroupCache.set(artistId, allGroups);
-  return releaseGroupCache.get(artistId);
+  return withCache(releaseGroupCache, artistId, async () => {
+    let allGroups = [];
+    let offset = 0;
+    const pageSize = 100;
+    while (allGroups.length < 500) {
+      const data = await fetchJSON(
+        `${MB_API}/release-group?artist=${artistId}` +
+        `&fmt=json&limit=${pageSize}&offset=${offset}`
+      );
+      const page = data?.["release-groups"] || [];
+      allGroups = allGroups.concat(page);
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+    return allGroups;
+  });
 }
 
 const artistReleaseCache = new Map();
 export async function loadArtistReleases(artistId) {
   if (!artistId) return [];
-  if (artistReleaseCache.has(artistId)) return artistReleaseCache.get(artistId);
-
-  let allReleases = [];
-  let offset = 0;
-  const pageSize = 100;
-
-  while (allReleases.length < 1000) {
-    const data = await fetchJSON(
-      `${MB_API}/release?artist=${artistId}` +
-      `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`
-    );
-    const page = data?.releases || [];
-    allReleases = allReleases.concat(page);
-    if (page.length < pageSize) break;
-    offset += pageSize;
-  }
-
-  artistReleaseCache.set(artistId, allReleases);
-  return artistReleaseCache.get(artistId);
+  return withCache(artistReleaseCache, artistId, async () => {
+    let allReleases = [];
+    let offset = 0;
+    const pageSize = 100;
+    while (allReleases.length < 1000) {
+      const data = await fetchJSON(
+        `${MB_API}/release?artist=${artistId}` +
+        `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`
+      );
+      const page = data?.releases || [];
+      allReleases = allReleases.concat(page);
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+    return allReleases;
+  });
 }
 
 // ------------------------------------------------------------
@@ -336,11 +374,10 @@ export async function fetchWikipediaSummary(wikidataUrl) {
 const releaseVersionsCache = new Map();
 export async function loadReleaseVersions(rgId) {
   if (!rgId) return [];
-  if (releaseVersionsCache.has(rgId)) return releaseVersionsCache.get(rgId);
-  const data = await fetchJSON(
-    `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100`
-  );
-  const releases = data?.releases || [];
-  releaseVersionsCache.set(rgId, releases);
-  return releaseVersionsCache.get(rgId);
+  return withCache(releaseVersionsCache, rgId, async () => {
+    const data = await fetchJSON(
+      `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100`
+    );
+    return data?.releases || [];
+  });
 }
