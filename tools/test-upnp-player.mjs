@@ -111,4 +111,23 @@ pendingResponses.get("stop")();
 await abandonedOutput;
 assert.deepEqual(writes.slice(7).map(([action]) => action), ["stop"]);
 
-console.log("UPnP queue ownership, Previous, and output switching regressions passed.");
+const beforeQueueRace = writes.length;
+pendingResponses.set("queue", null);
+const firstQueue = clickTrack();
+await new Promise(setImmediate);
+const finishFirstQueue = pendingResponses.get("queue");
+assert.equal(typeof finishFirstQueue, "function");
+play.dataset.playTrack = "1";
+const supersededQueue = clickTrack();
+play.dataset.playTrack = "2";
+const latestQueue = clickTrack();
+await new Promise(setImmediate);
+assert.deepEqual(writes.slice(beforeQueueRace).map(([action]) => action), ["queue"]);
+
+pendingResponses.delete("queue");
+finishFirstQueue();
+await Promise.all([firstQueue, supersededQueue, latestQueue]);
+assert.deepEqual(writes.slice(beforeQueueRace).map(([action]) => action), ["queue", "queue", "play"]);
+assert.equal(writes[beforeQueueRace + 1][1].current.uri, tracks[2].localTrack.playbackUrl);
+
+console.log("UPnP queue ownership, rapid track selection, Previous, and output switching regressions passed.");

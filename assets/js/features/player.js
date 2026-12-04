@@ -227,13 +227,19 @@ async function playIndex(index) {
   const requestId = ++playRequestId;
   waitingRemoteStart = null;
   if (remotePlaybackEnabled(entry)) {
-    // Keep only the latest request while the previous output is stopping.
+    // Keep only the latest request while the output stops or its queue changes.
     const request = { ...getRenderer() };
     waitingRemoteStart = request;
+    const previousQueue = remoteQueuePending;
     await remoteCommands.waitForStop();
     if (waitingRemoteStart !== request) return;
+    if (previousQueue) {
+      await Promise.allSettled([previousQueue]);
+      if (waitingRemoteStart !== request) return;
+    }
     waitingRemoteStart = null;
-    if (currentIndex === index) {
+    // A previous queue write may have moved the renderer off the current track.
+    if (currentIndex === index && !previousQueue) {
       const sessionId = remoteSessionId;
       const playing = !remotePlaying;
       try {
@@ -246,18 +252,19 @@ async function playIndex(index) {
     const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
     const sessionId = ++remoteSessionId;
     activeRemoteRenderer = { ...getRenderer() };
-    remoteQueuePending = sessionId;
     audio.pause();
+    const queueRequest = remoteCommands.track(setCurrentAndNext(queue.current, queue.next, queue.items));
+    remoteQueuePending = queueRequest;
     let queueResult;
     try {
-      queueResult = await remoteCommands.track(setCurrentAndNext(queue.current, queue.next, queue.items));
+      queueResult = await queueRequest;
     } catch (error) {
       console.warn("Could not set the remote playback queue:", error);
       return;
     } finally {
-      if (remoteQueuePending === sessionId) remoteQueuePending = null;
+      if (remoteQueuePending === queueRequest) remoteQueuePending = null;
     }
-    if (sessionId !== remoteSessionId) return;
+    if (sessionId !== remoteSessionId || requestId !== playRequestId) return;
     bridgeManagesQueue = queueResult?.bridgeManagesQueue === true;
     activeLocalSource = null;
     currentIndex = index;
