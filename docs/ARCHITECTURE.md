@@ -31,7 +31,7 @@ Navidrome uses the OpenSubsonic API. It stores connection details locally but do
 
 ## Bridge and deployment
 
-When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. New UPnP playback waits for that stop to settle.
+When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. While that stop is pending, the player keeps only the latest playback request and discards it if the output or library source changes again.
 
 The optional Bridge is a Python HTTP/UPnP service (`tools/upnp-bridge/musicards_upnp_bridge.py`) with a Swift macOS menu-bar wrapper. It serves a bundled copy of the static Explorer, discovers and controls UPnP renderers, manages queued playback and can proxy audio when needed. The hosted Explorer reaches it through a configured HTTPS/Tailscale Serve address; the bundled local Explorer can use loopback. UPnP output is limited to the Navidrome source on desktop.
 

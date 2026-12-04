@@ -29,6 +29,7 @@ let bridgeManagesQueue = false;
 let remoteCurrentTime = 0;
 let remoteDuration = 0;
 let activeRemoteRenderer = null;
+let waitingRemoteStart = null;
 let activeLocalSource = null;
 let remoteSessionId = 0;
 let remoteSeekPreview = null;
@@ -49,6 +50,11 @@ function remotePlaybackEnabled(entry) {
   return getActiveLibrarySource() === "navidrome" &&
     getRenderer()?.mode === "bridge" &&
     !!entry?.localTrack?.playbackUrl;
+}
+
+function matchesRemoteOutput(target, selected, source) {
+  return source === "navidrome" && selected?.mode === "bridge" &&
+    selected.id === target.id && selected.bridgeUrl === target.bridgeUrl;
 }
 
 async function seekRemoteTrack(seconds) {
@@ -202,6 +208,7 @@ function syncPlayerUi() {
 }
 
 function clearCurrentPlayback() {
+  waitingRemoteStart = null;
   browserAudio.clear();
   currentIndex = -1;
   activeLocalSource = null;
@@ -215,9 +222,14 @@ async function playIndex(index) {
   const source = playbackSource(entry);
   if (!source) return;
 
+  waitingRemoteStart = null;
   if (remotePlaybackEnabled(entry)) {
+    // Keep only the latest request while the previous output is stopping.
+    const request = { ...getRenderer() };
+    waitingRemoteStart = request;
     await remoteCommands.waitForStop();
-    if (!remotePlaybackEnabled(entry)) return;
+    if (waitingRemoteStart !== request) return;
+    waitingRemoteStart = null;
     if (currentIndex === index) {
       const sessionId = remoteSessionId;
       const playing = !remotePlaying;
@@ -321,11 +333,12 @@ async function applyRemoteState(state, isCurrent) {
 function handlePlaybackContextChange() {
   const selected = getRenderer();
   const source = getActiveLibrarySource();
+  if (waitingRemoteStart && !matchesRemoteOutput(waitingRemoteStart, selected, source)) {
+    waitingRemoteStart = null;
+  }
   const previous = activeRemoteRenderer;
   if (previous) {
-    const sameRenderer = source === "navidrome" && selected?.mode === "bridge" &&
-      selected.id === previous.id && selected.bridgeUrl === previous.bridgeUrl;
-    if (sameRenderer) return;
+    if (matchesRemoteOutput(previous, selected, source)) return;
     activeRemoteRenderer = null;
     remoteSessionId += 1;
     remoteStatePoller.stop();

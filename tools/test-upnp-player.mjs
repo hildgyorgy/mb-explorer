@@ -86,6 +86,8 @@ await new Promise(setImmediate);
 assert.equal(writes.at(-1)[0], "pause");
 
 selectBridgeRenderer({ id: "new-renderer" });
+const supersededTrack = clickTrack();
+play.dataset.playTrack = "2";
 const startOnNewRenderer = clickTrack();
 pendingResponses.get("pause")();
 await pause;
@@ -93,8 +95,20 @@ await new Promise(setImmediate);
 assert.deepEqual(writes.map(([action]) => action), ["queue", "play", "seek", "pause"]);
 
 pendingResponses.get("seek")();
-await startOnNewRenderer;
+await Promise.all([supersededTrack, startOnNewRenderer]);
 assert.deepEqual(writes.slice(4).map(([action]) => action), ["stop", "queue", "play"]);
 assert.deepEqual(targets.slice(4), ["renderer", "new-renderer", "new-renderer"]);
+assert.equal(writes[5][1].current.uri, tracks[2].localTrack.playbackUrl);
+
+pendingResponses.set("stop", null);
+selectBridgeRenderer({ id: "intermediate-renderer" });
+play.dataset.playTrack = "0";
+const abandonedOutput = clickTrack();
+await new Promise(setImmediate);
+assert.equal(writes.at(-1)[0], "stop");
+selectBridgeRenderer({ id: "final-renderer" });
+pendingResponses.get("stop")();
+await abandonedOutput;
+assert.deepEqual(writes.slice(7).map(([action]) => action), ["stop"]);
 
 console.log("UPnP queue ownership, Previous, and output switching regressions passed.");
