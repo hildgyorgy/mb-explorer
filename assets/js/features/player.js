@@ -3,7 +3,7 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, getRendererVolume, setRendererVolume, stopBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
+import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, getRendererVolume, setRendererVolume, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
 
 const audio = new Audio();
 let objectUrl = "";
@@ -67,13 +67,9 @@ async function seekRemoteTrack(seconds) {
   if (!remote || remoteQueuePending !== null || !Number.isFinite(seconds)) return;
   const sessionId = remoteSessionId;
   try {
-    const request = fetch(`${remote.bridgeUrl}/renderers/${encodeURIComponent(remote.id)}/seek`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seconds }),
-    });
+    const request = seekBridgeRenderer(remote, seconds);
     remoteCommandInFlight = request.catch(() => {});
-    const response = await request;
-    if (!response.ok) throw new Error(`Seek returned HTTP ${response.status}.`);
+    await request;
     if (sessionId === remoteSessionId) remoteCurrentTime = seconds;
   } catch (error) {
     console.warn("Could not seek on remote renderer:", error);

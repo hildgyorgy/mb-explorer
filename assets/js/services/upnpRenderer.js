@@ -1,5 +1,3 @@
-const SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/";
-
 let renderer = null;
 let discoveredRenderers = [];
 const DEFAULT_BRIDGE_URL = "http://127.0.0.1:9181";
@@ -55,36 +53,6 @@ export function getSavedRendererPreference() {
   } catch (error) { return null; }
 }
 
-function localName(tag) {
-  return String(tag || "").split("}").pop();
-}
-
-async function xml(url) {
-  const response = await fetch(url, { headers: { Accept: "application/xml, text/xml" } });
-  if (!response.ok) throw new Error(`Renderer description returned HTTP ${response.status}.`);
-  return new DOMParser().parseFromString(await response.text(), "application/xml");
-}
-
-export async function loadRendererDescription(descriptionUrl) {
-  const raw = String(descriptionUrl || "").trim();
-  if (!/^https?:\/\//i.test(raw)) throw new Error("Enter the complete HTTP(S) device description URL.");
-  const url = new URL(raw);
-  const document = await xml(url);
-  const services = [...document.getElementsByTagNameNS("*", "service")]
-    .map((service) => {
-      const values = {};
-      [...service.children].forEach((child) => { values[localName(child.tagName)] = child.textContent || ""; });
-      return values;
-    })
-    .filter((service) => service.serviceType?.includes("schemas-upnp-org:service:AVTransport:"))
-    .sort((a, b) => Number(b.serviceType.split(":").pop()) - Number(a.serviceType.split(":").pop()));
-  if (!services.length || !services[0].controlURL) throw new Error("The renderer has no AVTransport service.");
-  const friendlyName = document.getElementsByTagNameNS("*", "friendlyName")[0]?.textContent || "UPnP renderer";
-  const service = services[0];
-  renderer = { friendlyName, serviceType: service.serviceType, controlUrl: new URL(service.controlURL, url).toString() };
-  return renderer;
-}
-
 export async function loadBridgeRenderer(bridgeUrl = getBridgeUrl()) {
   const renderers = await discoverBridgeRenderers(bridgeUrl);
   return selectBridgeRenderer(renderers[0], bridgeUrl);
@@ -135,38 +103,29 @@ export async function restoreSavedRenderer() {
   return selectBridgeRenderer(found, saved.bridgeUrl, false);
 }
 
-function value(document, name) {
-  return [...document.getElementsByTagNameNS("*", name)][0]?.textContent || "";
-}
-
-export async function callRenderer(action, argumentsList = []) {
-  if (!renderer) throw new Error("No UPnP renderer is connected.");
-  if (renderer.mode === "bridge") {
-    const actions = { Play: "play", Pause: "pause", Stop: "stop", Next: "next", Previous: "previous" };
-    const bridgeAction = actions[action];
-    if (!bridgeAction) throw new Error(`${action} is not supported by the bridge yet.`);
-    const response = await fetch(`${renderer.bridgeUrl}/renderers/${encodeURIComponent(renderer.id)}/${bridgeAction}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    if (!response.ok) throw new Error(`${action} returned HTTP ${response.status}.`);
-    return response.json();
-  }
-  const document = documentFromString(`<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="${SOAP_NS}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="${renderer.serviceType}"></u:${action}></s:Body></s:Envelope>`);
-  const actionNode = document.getElementsByTagNameNS(renderer.serviceType, action)[0];
-  argumentsList.forEach(([name, argument]) => {
-    const node = document.createElementNS(renderer.serviceType, name);
-    node.textContent = String(argument ?? "");
-    actionNode.appendChild(node);
-  });
-  const response = await fetch(renderer.controlUrl, {
-    method: "POST",
-    headers: { "Content-Type": 'text/xml; charset="utf-8"', SOAPAction: `"${renderer.serviceType}#${action}"` },
-    body: new XMLSerializer().serializeToString(document),
-  });
+async function bridgeRequest(target, path, options = {}, action = "Bridge request") {
+  if (target?.mode !== "bridge") throw new Error("No UPnP renderer is connected.");
+  const response = await fetch(
+    `${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/${path}`,
+    options
+  );
   if (!response.ok) throw new Error(`${action} returned HTTP ${response.status}.`);
-  return new DOMParser().parseFromString(await response.text(), "application/xml");
+  return response;
 }
 
-function documentFromString(source) {
-  return new DOMParser().parseFromString(source, "application/xml");
+function postOptions(body = {}) {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export async function callRenderer(action) {
+  const actions = { Play: "play", Pause: "pause", Stop: "stop", Next: "next", Previous: "previous" };
+  const bridgeAction = actions[action];
+  if (!bridgeAction) throw new Error(`${action} is not supported by the bridge yet.`);
+  return (await bridgeRequest(renderer, bridgeAction, postOptions(), action)).json();
 }
 
 function escapeXml(value) {
@@ -178,69 +137,43 @@ export function didlMetadata({ id, title, artist, album, mime = "audio/flac", du
 }
 
 export async function setCurrentAndNext(current, next, items = null) {
-  if (renderer?.mode === "bridge") {
-    const response = await fetch(`${renderer.bridgeUrl}/renderers/${encodeURIComponent(renderer.id)}/queue`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ current, next, ...(items ? { items } : {}) }),
-    });
-    if (!response.ok) throw new Error(`Queue returned HTTP ${response.status}.`);
-    return response.json();
-  }
-  await callRenderer("SetAVTransportURI", [["InstanceID", 0], ["CurrentURI", current.uri], ["CurrentURIMetaData", current.metadata || ""]]);
-  if (next) await callRenderer("SetNextAVTransportURI", [["InstanceID", 0], ["NextURI", next.uri], ["NextURIMetaData", next.metadata || ""]]);
+  return (await bridgeRequest(renderer, "queue",
+    postOptions({ current, next, ...(items ? { items } : {}) }), "Queue")).json();
 }
 
 export async function setNext(next) {
-  if (renderer?.mode === "bridge") {
-    const response = await fetch(`${renderer.bridgeUrl}/renderers/${encodeURIComponent(renderer.id)}/nexturi`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ next }),
-    });
-    if (!response.ok) throw new Error(`Next queue returned HTTP ${response.status}.`);
-    return response.json();
-  }
-  await callRenderer("SetNextAVTransportURI", [["InstanceID", 0], ["NextURI", next.uri], ["NextURIMetaData", next.metadata || ""]]);
+  return (await bridgeRequest(renderer, "nexturi", postOptions({ next }), "Next queue")).json();
 }
 
 export async function playRenderer() {
-  await callRenderer("Play", [["InstanceID", 0], ["Speed", "1"]]);
+  await callRenderer("Play");
 }
 
 export async function getRendererState() {
-  if (!renderer) throw new Error("No UPnP renderer is connected.");
-  if (renderer.mode !== "bridge") return null;
-  const response = await fetch(`${renderer.bridgeUrl}/renderers/${encodeURIComponent(renderer.id)}/state`);
-  if (!response.ok) throw new Error(`Renderer state returned HTTP ${response.status}.`);
-  return response.json();
+  return (await bridgeRequest(renderer, "state", {}, "Renderer state")).json();
 }
 
 export async function getRendererVolume(target) {
   if (target?.mode !== "bridge" || !target.renderingControlUrl) {
     throw new Error("This UPnP renderer has no volume control.");
   }
-  const response = await fetch(`${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/volume`);
-  if (!response.ok) throw new Error(`Volume returned HTTP ${response.status}.`);
-  return response.json();
+  return (await bridgeRequest(target, "volume", {}, "Volume")).json();
 }
 
 export async function setRendererVolume(target, volume) {
   if (target?.mode !== "bridge" || !target.renderingControlUrl) {
     throw new Error("This UPnP renderer has no volume control.");
   }
-  const response = await fetch(`${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/volume`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ volume }),
-  });
-  if (!response.ok) throw new Error(`Volume change returned HTTP ${response.status}.`);
-  return response.json();
+  return (await bridgeRequest(target, "volume", postOptions({ volume }), "Volume change")).json();
 }
 
 export async function stopBridgeRenderer(target) {
   if (target?.mode !== "bridge") return;
-  const response = await fetch(`${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/stop`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-  });
-  if (!response.ok) throw new Error(`Stop returned HTTP ${response.status}.`);
+  await bridgeRequest(target, "stop", postOptions(), "Stop");
+}
+
+export function seekBridgeRenderer(target, seconds) {
+  return bridgeRequest(target, "seek", postOptions({ seconds }), "Seek");
 }
 
 export function getRenderer() { return renderer; }

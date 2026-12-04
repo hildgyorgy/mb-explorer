@@ -32,6 +32,16 @@ assert.deepEqual(upnp.getSavedRendererPreference(), {
   id: "uuid:avm",
   friendlyName: "AVM Audio",
 });
+const requests = [];
+globalThis.fetch = async (url, options) => {
+  requests.push({ path: new URL(url).pathname, options });
+  return { ok: true, json: async () => ({ CurrentTransportState: "PLAYING" }) };
+};
+await upnp.seekBridgeRenderer(upnp.getRenderer(), 42);
+assert.equal(requests[0].path, "/renderers/uuid%3Aavm/seek");
+assert.deepEqual(JSON.parse(requests[0].options.body), { seconds: 42 });
+assert.deepEqual(await upnp.getRendererState(), { CurrentTransportState: "PLAYING" });
+assert.equal(requests[1].path, "/renderers/uuid%3Aavm/state");
 upnp.disconnectRenderer();
 assert.equal(upnp.getSavedRendererPreference(), null);
 

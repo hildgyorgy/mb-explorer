@@ -11,7 +11,7 @@ MusicBrainz Explorer 1.6.1 is a static browser app served from the repository ro
 | `services/navigation.js` | Release loading, `?mbid=` URL state and search-field state. |
 | `services/localLibrary.js`, `browserIndexer.js`, `localLibraryReport.mjs` | Browser-authorized folder access, FLAC/M4A tag indexing, local lookup and compatibility reports. |
 | `services/navidrome.js`, `navidromeMatching.mjs` | OpenSubsonic connection, catalogue/search, endpoint choice and track matching. |
-| `services/upnpRenderer.js` | Bridge discovery and renderer control. |
+| `services/upnpRenderer.js` | Bridge discovery and renderer control, including queued playback, seek and volume requests. Browser code does not send SOAP directly to renderers. |
 | `features/` | Release and track rendering, artist discography, versions and playback. |
 | `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs and responsive controls. |
 
