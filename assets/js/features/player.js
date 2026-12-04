@@ -379,15 +379,14 @@ audio.addEventListener("pause", () => {
   if (activeLocalSource) mediaSession.setPlaybackState("paused");
 });
 audio.addEventListener("ended", playNextTrack);
-audio.addEventListener("timeupdate", () => {
+function syncBrowserPlaybackPosition() {
   syncMiniPlayer();
-  if (activeLocalSource) mediaSession.updatePositionState(audio);
-});
-audio.addEventListener("durationchange", syncMiniPlayer);
-audio.addEventListener("loadedmetadata", () => {
-  syncMiniPlayer();
-  if (activeLocalSource) mediaSession.updatePositionState(audio);
-});
+  if (currentIndex >= 0 && activeLocalSource) mediaSession.updatePositionState(audio);
+}
+
+for (const event of ["timeupdate", "durationchange", "loadedmetadata", "ratechange"]) {
+  audio.addEventListener(event, syncBrowserPlaybackPosition);
+}
 
 mediaSession.bindActions();
 onLibrarySourceChange(handlePlaybackContextChange);

@@ -15,11 +15,14 @@ class Element {
 }
 
 let audio;
+let positionState;
+Object.defineProperty(globalThis.navigator, "mediaSession", {
+  value: { setActionHandler() {}, setPositionState(state) { positionState = state; } },
+});
 const starts = [];
-globalThis.Audio = class {
+globalThis.Audio = class extends EventTarget {
   paused = true;
-  constructor() { audio = this; }
-  addEventListener() {}
+  constructor() { super(); audio = this; }
   pause() { this.paused = true; }
   play() {
     this.paused = false;
@@ -59,6 +62,14 @@ progress.input();
 assert.equal(audio.currentTime, 12.5);
 
 await toggle.click();
+assert.equal(audio.paused, true);
+audio.duration = 90;
+audio.dispatchEvent(new Event("durationchange"));
+assert.deepEqual(positionState, { duration: 90, playbackRate: 1, position: 12.5 });
+audio.playbackRate = 1.5;
+audio.dispatchEvent(new Event("ratechange"));
+assert.deepEqual(positionState, { duration: 90, playbackRate: 1.5, position: 12.5 });
+
 const resume = toggle.click();
 const warn = console.warn;
 try {
@@ -69,4 +80,5 @@ try {
   console.warn = warn;
 }
 assert.equal(audio.src, undefined);
-console.log("Browser playback interruption and current failure regressions passed.");
+assert.equal(positionState, undefined);
+console.log("Browser playback interruption, paused position updates, and current failure regressions passed.");
