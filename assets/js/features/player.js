@@ -37,8 +37,8 @@ let remoteSeekPreview = null;
 let volumeControl = null;
 const mediaSession = createMediaSessionController(audio, {
   getCurrentIndex: () => currentIndex,
-  onPrevious: playPreviousLocalTrack,
-  onNext: playNextLocalTrack,
+  onPrevious: playPreviousTrack,
+  onNext: playNextTrack,
 });
 const remoteStatePoller = createRemoteStatePoller({
   canPoll: () => !!activeRemoteRenderer && currentIndex >= 0 && remoteQueuePending === null,
@@ -85,8 +85,8 @@ function ensureMiniPlayer() {
 
   miniPlayer.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-player-action]")?.dataset.playerAction;
-    if (action === "previous") playPreviousLocalTrack();
-    if (action === "next") playNextLocalTrack();
+    if (action === "previous") playPreviousTrack();
+    if (action === "next") playNextTrack();
     if (action === "toggle") {
       if (playbackSource(currentTracks[currentIndex])) await playIndex(currentIndex);
       else {
@@ -378,26 +378,29 @@ async function playViewedIndex(index) {
   await playIndex(index);
 }
 
-function playNextLocalTrack() {
+function playNextTrack() {
+  const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
+  const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
   for (let index = currentIndex + 1; index < currentTracks.length; index += 1) {
-    if (playbackSource(currentTracks[index])) {
+    if (isPlayable(currentTracks[index])) {
       playIndex(index);
       return;
     }
   }
 
-  clearCurrentPlayback();
+  if (!remote) clearCurrentPlayback();
 }
 
-function playPreviousLocalTrack() {
+function playPreviousTrack() {
   const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
+  const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
   if ((remote ? remoteCurrentTime : audio.currentTime) > 3) {
     if (remote) seekRemoteTrack(0);
     else audio.currentTime = 0;
     return;
   }
   for (let index = currentIndex - 1; index >= 0; index -= 1) {
-    if (playbackSource(currentTracks[index])) {
+    if (isPlayable(currentTracks[index])) {
       playIndex(index);
       return;
     }
@@ -414,7 +417,7 @@ audio.addEventListener("pause", () => {
   syncPlayerUi();
   mediaSession.setPlaybackState(currentIndex >= 0 ? "paused" : "none");
 });
-audio.addEventListener("ended", playNextLocalTrack);
+audio.addEventListener("ended", playNextTrack);
 audio.addEventListener("timeupdate", () => {
   syncMiniPlayer();
   mediaSession.updatePositionState();

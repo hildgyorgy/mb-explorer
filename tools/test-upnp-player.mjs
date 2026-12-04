@@ -130,4 +130,19 @@ await Promise.all([firstQueue, supersededQueue, latestQueue]);
 assert.deepEqual(writes.slice(beforeQueueRace).map(([action]) => action), ["queue", "queue", "play"]);
 assert.equal(writes[beforeQueueRace + 1][1].current.uri, tracks[2].localTrack.playbackUrl);
 
-console.log("UPnP queue ownership, rapid track selection, Previous, and output switching regressions passed.");
+const mixedTracks = [tracks[0], { localTrack: { file: new Blob() } }, tracks[2]];
+bindTrackPlayback(release, mixedTracks);
+play.dataset.playTrack = "0";
+await clickTrack();
+const beforeSkipping = writes.length;
+mediaActions.get("nexttrack")();
+await new Promise(setImmediate);
+assert.equal(writes[beforeSkipping]?.[1].current.uri, tracks[2].localTrack.playbackUrl);
+mediaActions.get("nexttrack")();
+await new Promise(setImmediate);
+assert.equal(writes.length, beforeSkipping + 2);
+mediaActions.get("previoustrack")();
+await new Promise(setImmediate);
+assert.equal(writes[beforeSkipping + 2]?.[1].current.uri, tracks[0].localTrack.playbackUrl);
+
+console.log("UPnP queue ownership, track navigation, rapid selection, and output switching regressions passed.");
