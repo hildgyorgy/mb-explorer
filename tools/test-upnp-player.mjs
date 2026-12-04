@@ -189,4 +189,23 @@ selectBridgeRenderer({ id: "another-renderer" });
 assert.equal(positionState, undefined, "Changing output clears the reported position");
 assert.equal(session.playbackState, "none");
 
+await new Promise(setImmediate);
+const beforeQueueSwitch = writes.length;
+pendingResponses.set("queue", null);
+const abandonedQueue = clickTrack();
+await new Promise(setImmediate);
+const finishAbandonedQueue = pendingResponses.get("queue");
+assert.equal(typeof finishAbandonedQueue, "function");
+selectBridgeRenderer({ id: "last-renderer" });
+play.dataset.playTrack = "0";
+const startAfterSwitch = clickTrack();
+await new Promise(setImmediate);
+assert.deepEqual(writes.slice(beforeQueueSwitch).map(([action]) => action), ["queue"]);
+
+pendingResponses.delete("queue");
+finishAbandonedQueue();
+await Promise.all([abandonedQueue, startAfterSwitch]);
+assert.deepEqual(writes.slice(beforeQueueSwitch).map(([action]) => action), ["queue", "stop", "queue", "play"]);
+assert.deepEqual(targets.slice(beforeQueueSwitch), ["another-renderer", "another-renderer", "last-renderer", "last-renderer"]);
+
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

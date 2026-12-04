@@ -1,8 +1,16 @@
-import { stopBridgeRenderer } from "../services/upnpRenderer.js";
+import { setCurrentAndNext, stopBridgeRenderer } from "../services/upnpRenderer.js";
+
+function sameRenderer(left, right) {
+  return !!right && left.id === right.id && left.bridgeUrl === right.bridgeUrl;
+}
 
 export function createRemotePlaybackCommands() {
   const pending = new Set();
   let stopping = Promise.resolve();
+  let queueRequest = null;
+  let waitingStart = null;
+  let activeRenderer = null;
+  let sessionId = 0;
 
   function track(request) {
     pending.add(request);
@@ -20,5 +28,49 @@ export function createRemotePlaybackCommands() {
       });
   }
 
-  return Object.freeze({ track, stop, waitForStop: () => stopping });
+  async function runWhenReady(renderer, startPlayback) {
+    // Keep only the latest request while the output stops or its queue changes.
+    const request = { ...renderer };
+    waitingStart = request;
+    const previousQueue = queueRequest;
+    await stopping;
+    if (waitingStart !== request) return;
+    if (previousQueue) {
+      await Promise.allSettled([previousQueue]);
+      if (waitingStart !== request) return;
+    }
+    waitingStart = null;
+    return startPlayback(request, !!previousQueue);
+  }
+
+  function setQueue(renderer, { current, next, items }) {
+    sessionId += 1;
+    activeRenderer = renderer;
+    const request = track(setCurrentAndNext(current, next, items));
+    queueRequest = request;
+    return request.finally(() => {
+      if (queueRequest === request) queueRequest = null;
+    });
+  }
+
+  function updateOutput(selected) {
+    if (waitingStart && !sameRenderer(waitingStart, selected)) waitingStart = null;
+    if (!activeRenderer || sameRenderer(activeRenderer, selected)) return false;
+    const previous = activeRenderer;
+    activeRenderer = null;
+    sessionId += 1;
+    stop(previous);
+    return true;
+  }
+
+  return Object.freeze({
+    get renderer() { return activeRenderer; },
+    get sessionId() { return sessionId; },
+    get queuePending() { return queueRequest !== null; },
+    track,
+    runWhenReady,
+    setQueue,
+    updateOutput,
+    cancelStart() { waitingStart = null; },
+  });
 }
