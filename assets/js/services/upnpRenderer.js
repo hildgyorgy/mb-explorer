@@ -137,8 +137,8 @@ export function setBridgePlayback(target, playing) {
   return bridgeRequest(target, playing ? "play" : "pause", postOptions(), playing ? "Play" : "Pause");
 }
 
-export async function getRendererState(target) {
-  return (await bridgeRequest(target, "state", {}, "Renderer state")).json();
+export async function getRendererState(target, signal) {
+  return (await bridgeRequest(target, "state", { signal }, "Renderer state")).json();
 }
 
 export async function getRendererVolume(target) {

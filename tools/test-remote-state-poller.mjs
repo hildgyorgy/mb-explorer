@@ -9,13 +9,12 @@ globalThis.window = {
 };
 
 let session = 1;
-let reads = 0;
-let resolveRead;
+const reads = [];
 const seen = [];
 const poller = createRemoteStatePoller({
   canPoll: () => true,
   sessionId: () => session,
-  readState: () => { reads += 1; return new Promise((resolve) => { resolveRead = resolve; }); },
+  readState: (signal) => new Promise((resolve) => { reads.push({ signal, resolve }); }),
   onState: (state) => { seen.push(state); },
 });
 
@@ -23,17 +22,28 @@ poller.start();
 poller.start();
 const first = tick();
 await tick();
-assert.equal(reads, 1);
+assert.equal(reads.length, 1);
 session = 2;
-resolveRead("old");
+const second = tick();
+assert.equal(reads.length, 2, "A new session can poll while the previous read is unresolved");
+assert.equal(reads[0].signal.aborted, true);
+reads[0].resolve("old");
 await first;
 assert.deepEqual(seen, []);
-const second = tick();
-resolveRead("new");
+await tick();
+assert.equal(reads.length, 2, "An old completion cannot release the current in-flight read");
+reads[1].resolve("new");
 await second;
 assert.deepEqual(seen, ["new"]);
+const third = tick();
 poller.stop();
 poller.stop();
 assert.equal(cleared, 1);
+assert.equal(reads[2].signal.aborted, true);
+reads[2].resolve("stopped");
+await third;
+await tick();
+assert.equal(reads.length, 3);
+assert.deepEqual(seen, ["new"]);
 
 console.log("Remote state polling regressions passed.");

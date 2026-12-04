@@ -1,18 +1,24 @@
 export function createRemoteStatePoller({ canPoll, sessionId, readState, onState }) {
   let timer = null;
-  let inFlight = false;
+  let inFlight = null;
 
   async function poll() {
-    if (!canPoll() || inFlight) return;
-    const startedInSession = sessionId();
-    inFlight = true;
+    if (timer === null || !canPoll()) return;
+    const session = sessionId();
+    if (inFlight?.session === session) return;
+
+    inFlight?.controller.abort();
+    const request = { session, controller: new AbortController() };
+    inFlight = request;
     try {
-      const state = await readState();
-      if (startedInSession === sessionId()) onState(state);
+      const state = await readState(request.controller.signal);
+      if (inFlight === request && session === sessionId()) onState(state);
     } catch (error) {
-      console.debug("Remote renderer state unavailable:", error);
+      if (inFlight === request && session === sessionId()) {
+        console.debug("Remote renderer state unavailable:", error);
+      }
     } finally {
-      inFlight = false;
+      if (inFlight === request) inFlight = null;
     }
   }
 
@@ -25,6 +31,8 @@ export function createRemoteStatePoller({ canPoll, sessionId, readState, onState
     if (timer === null) return;
     window.clearInterval(timer);
     timer = null;
+    inFlight?.controller.abort();
+    inFlight = null;
   }
 
   return Object.freeze({ start, stop });

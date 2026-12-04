@@ -97,7 +97,7 @@ export function createRemotePlaybackCommands({ onPositionChange, onPlaybackChang
     get queuePending() { return queueRequest !== null; },
     get state() { return status.state; },
     get displayTime() { return status.displayTime; },
-    readState() { return getRendererState(activeRenderer); },
+    readState(signal) { return getRendererState(activeRenderer, signal); },
     updateStatus: status.update,
     setSeekPreview: status.setSeekPreview,
     resetStatus: status.reset,

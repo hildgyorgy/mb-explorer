@@ -41,7 +41,9 @@ globalThis.fetch = async (url, options) => {
 upnp.selectBridgeRenderer({ id: "new-renderer" }, "https://another.example.ts.net");
 await upnp.seekBridgeRenderer(activeRenderer, 42);
 assert.deepEqual(JSON.parse(requests[0].options.body), { seconds: 42 });
-assert.deepEqual(await upnp.getRendererState(activeRenderer), { CurrentTransportState: "PLAYING" });
+const controller = new AbortController();
+assert.deepEqual(await upnp.getRendererState(activeRenderer, controller.signal), { CurrentTransportState: "PLAYING" });
+assert.equal(requests[1].options.signal, controller.signal);
 await upnp.setBridgePlayback(activeRenderer, true);
 await upnp.setBridgePlayback(activeRenderer, false);
 assert.deepEqual(requests.map(({ url }) => url.href), [
