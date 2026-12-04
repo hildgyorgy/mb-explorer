@@ -10,6 +10,8 @@ import time
 SUPPORTED_EXTENSIONS = (".flac", ".m4a")
 INDEX_VERSION = 2
 REPORT_VERSION = 1
+# Browser File.lastModified has millisecond precision even in the nanosecond field.
+MODIFIED_NS_TOLERANCE = 1_000_000
 MBID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
@@ -468,12 +470,13 @@ def album_is_unchanged(album, folder_path, audio_files):
 
     for filename in audio_files:
         track = tracks_by_name[filename]
-        if "file_size" not in track or "modified_ns" not in track:
+        modified_ns = track.get("modified_ns")
+        if "file_size" not in track or type(modified_ns) is not int:
             return False
         file_stat = os.stat(os.path.join(folder_path, filename))
         if (
             track["file_size"] != file_stat.st_size
-            or track["modified_ns"] != file_stat.st_mtime_ns
+            or abs(modified_ns - file_stat.st_mtime_ns) > MODIFIED_NS_TOLERANCE
         ):
             return False
     return True
