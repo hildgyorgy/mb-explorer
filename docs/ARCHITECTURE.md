@@ -1,6 +1,6 @@
 # Architecture
 
-MusicBrainz Explorer 1.6.1 is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup; the detailed support page loads its own local stylesheet and module so it also works in the Bridge bundle. Both HTML pages enforce a meta Content Security Policy; see `docs/CSP.md` for its source allowances and limits.
+MusicBrainz Explorer is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup; the detailed support page loads its own local stylesheet and module so it also works in the Bridge bundle. Both HTML pages enforce a meta Content Security Policy; see `docs/CSP.md` for its source allowances and limits.
 
 ## Browser modules
 
@@ -57,4 +57,4 @@ When the browser exposes system media controls, play, pause and seek target the 
 
 The optional Bridge is a Python HTTP/UPnP service (`tools/upnp-bridge/musicards_upnp_bridge.py`) with a Swift macOS menu-bar wrapper. It serves a bundled copy of the static Explorer, discovers and controls UPnP renderers, manages queued playback and can proxy audio when needed. The hosted Explorer reaches it through a configured HTTPS/Tailscale Serve address; the bundled local Explorer can use loopback. UPnP output is limited to the Navidrome source on desktop.
 
-GitHub Pages publishes the repository root from `main`. The separate Bridge 0.2.6 DMG build uses `tools/upnp-bridge/macos/build_macos.sh` and `.github/workflows/bridge-macos.yml`; the build copies the current `index.html`, `support.html`, icons and `assets/` into the app. A public release requires Developer ID signing and Apple notarization. See `tools/upnp-bridge/README.md` for build and deployment details.
+GitHub Pages publishes the repository root from `main`. The Bridge DMG build uses `tools/upnp-bridge/macos/build_macos.sh` and `.github/workflows/bridge-macos.yml`. Both use `release_metadata.py` to read the versions from the webapp config and Bridge service and derive the bundle and release names. The build copies the current `index.html`, `support.html`, icons and `assets/` into the app. A public release requires Developer ID signing and Apple notarization. See `tools/upnp-bridge/README.md` for build and deployment details.

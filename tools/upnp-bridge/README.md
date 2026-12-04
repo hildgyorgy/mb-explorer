@@ -95,8 +95,8 @@ Environment variables:
 
 ## Build the macOS DMG
 
-The **Build macOS Bridge** GitHub Actions workflow builds Bridge 0.2.6 with
-Explorer 1.6.1 on an Apple Silicon runner. Every successful run uploads a DMG
+The **Build macOS Bridge** GitHub Actions workflow bundles the current Explorer
+on an Apple Silicon runner. Every successful run uploads a DMG
 artifact for inspection. To publish a signed and notarized release, restore
 these secrets in the existing `bridge-release` Actions environment before
 dispatching the workflow:
@@ -108,8 +108,13 @@ dispatching the workflow:
 - `APPLE_NOTARY_ISSUER`: issuer ID
 
 Without all five secrets, the workflow creates an ad-hoc signed test artifact
-and skips the public release. With them, it publishes the notarized DMG as
-`bridge-v0.2.6-explorer-v1.6.1`.
+and skips the public release. With them, it publishes the notarized DMG under
+`bridge-v<bridge-version>-explorer-v<explorer-version>`.
+
+The workflow and local macOS build take the Bridge version from `BRIDGE_VERSION`
+in `musicards_upnp_bridge.py` and the Explorer version from `APP_VERSION` in
+`assets/js/core/config.js`. Update the tagged download links in the webapp and
+documentation after the signed release is available.
 
 The build requires macOS, Xcode command-line tools and Python 3. It creates an
 isolated build environment and installs PyInstaller there.

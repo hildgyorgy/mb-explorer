@@ -37,8 +37,9 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configureStatusIcon()
 
         let menu = NSMenu()
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.5"
-        let versionMenuItem = NSMenuItem(title: "MusicBrainz Explorer Bridge v.\(version)", action: nil, keyEquivalent: "")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let versionTitle = version.map { "MusicBrainz Explorer Bridge v.\($0)" } ?? "MusicBrainz Explorer Bridge"
+        let versionMenuItem = NSMenuItem(title: versionTitle, action: nil, keyEquivalent: "")
         versionMenuItem.isEnabled = false
         menu.addItem(versionMenuItem)
         statusMenuItem = NSMenuItem(title: "starting…", action: nil, keyEquivalent: "")
