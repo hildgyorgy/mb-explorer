@@ -37,6 +37,10 @@ Navidrome uses the OpenSubsonic API. It stores connection details locally but do
 
 A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
 
+## Verification
+
+Run `bash tools/run-tests.sh` with Node.js 24 and Python 3 to check browser module syntax and run the JavaScript and Python regression suites. The Tests GitHub Actions workflow runs the same command on pushes and pull requests using Python 3.12.
+
 ## Bridge and deployment
 
 When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. While a stop or queue write is pending, the player keeps only the latest playback request and discards it if the output or library source changes. The next queue write waits for the previous one to settle.
