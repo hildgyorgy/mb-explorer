@@ -74,7 +74,7 @@ If multicast discovery does not find a known renderer, supply its local IP for
 direct SSDP discovery as well:
 
 ```sh
-MUSICARDS_RENDERER_IP=192.168.1.50 python3 musicards_upnp_bridge.py
+MUSICBRAINZ_EXPLORER_RENDERER_IP=192.168.1.50 python3 musicards_upnp_bridge.py
 ```
 
 The startup message shows `http://localhost:9181` for the default bind address.
@@ -83,15 +83,19 @@ to enter in a browser or the Explorer's Bridge URL field.
 
 Environment variables:
 
-- `MUSICARDS_BRIDGE_HOST` — listener address, default `0.0.0.0` because a
+- `MUSICBRAINZ_EXPLORER_BRIDGE_HOST` — listener address, default `0.0.0.0` because a
   renderer must fetch proxied audio from the bridge.
-- `MUSICARDS_BRIDGE_PORT` — HTTP port, default `9181`.
-- `MUSICARDS_RENDERER_IP` — optional private IPv4 address for direct renderer
+- `MUSICBRAINZ_EXPLORER_BRIDGE_PORT` — HTTP port, default `9181`.
+- `MUSICBRAINZ_EXPLORER_RENDERER_IP` — optional private IPv4 address for direct renderer
   discovery alongside multicast.
-- `MUSICARDS_ALLOWED_ORIGINS` — additional comma-separated browser origins.
-- `MUSICARDS_ALLOWED_HOSTS` — additional comma-separated Host names for custom
+- `MUSICBRAINZ_EXPLORER_ALLOWED_ORIGINS` — additional comma-separated browser origins.
+- `MUSICBRAINZ_EXPLORER_ALLOWED_HOSTS` — additional comma-separated Host names for custom
   local proxy setups. The default accepts loopback names and, from an allowed
   browser origin, Tailscale Serve `*.ts.net` names.
+- `MUSICBRAINZ_EXPLORER_SITE_ROOT` — optional path to the static Explorer files.
+
+Existing `MUSICARDS_*` names still work. When both prefixes are set for the
+same setting, `MUSICBRAINZ_EXPLORER_` takes precedence.
 
 ## Build the macOS DMG
 

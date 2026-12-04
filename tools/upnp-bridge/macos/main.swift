@@ -234,10 +234,10 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             process.executableURL = executable
             process.currentDirectoryURL = executable.deletingLastPathComponent()
             var environment = ProcessInfo.processInfo.environment
-            environment["MUSICARDS_BRIDGE_HOST"] = "0.0.0.0"
-            environment["MUSICARDS_BRIDGE_PORT"] = "9181"
-            environment["MUSICARDS_BRIDGE_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
-            environment["MUSICARDS_RENDERER_IP"] = UserDefaults.standard.string(forKey: "rendererIP") ?? ""
+            environment["MUSICBRAINZ_EXPLORER_BRIDGE_HOST"] = "0.0.0.0"
+            environment["MUSICBRAINZ_EXPLORER_BRIDGE_PORT"] = "9181"
+            environment["MUSICBRAINZ_EXPLORER_BRIDGE_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+            environment["MUSICBRAINZ_EXPLORER_RENDERER_IP"] = UserDefaults.standard.string(forKey: "rendererIP") ?? ""
             process.environment = environment
             process.standardOutput = logHandle
             process.standardError = logHandle

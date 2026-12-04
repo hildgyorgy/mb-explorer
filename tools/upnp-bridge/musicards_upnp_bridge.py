@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal local UPnP AVTransport bridge for MusiCards."""
+"""Minimal local UPnP AVTransport bridge for MusicBrainz Explorer."""
 
 import json
 import html
@@ -20,16 +20,22 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+
+def bridge_env(name, default=""):
+    return os.environ.get(f"MUSICBRAINZ_EXPLORER_{name}", os.environ.get(f"MUSICARDS_{name}", default))
+
+
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
 AVT_PREFIX = "urn:schemas-upnp-org:service:AVTransport:"
 RENDERING_PREFIX = "urn:schemas-upnp-org:service:RenderingControl:"
 BRIDGE_VERSION = "0.2.6"
-PORT = int(os.environ.get("MUSICARDS_BRIDGE_PORT", "9181"))
-HOST = os.environ.get("MUSICARDS_BRIDGE_HOST", "0.0.0.0")
-PARENT_PID = int(os.environ.get("MUSICARDS_BRIDGE_PARENT_PID", "0") or 0)
-RENDERER_IP = os.environ.get("MUSICARDS_RENDERER_IP", "").strip()
-SITE_ROOT = (Path(os.environ["MUSICARDS_SITE_ROOT"]).resolve()
-             if os.environ.get("MUSICARDS_SITE_ROOT") else
+PORT = int(bridge_env("BRIDGE_PORT", "9181"))
+HOST = bridge_env("BRIDGE_HOST", "0.0.0.0")
+PARENT_PID = int(bridge_env("BRIDGE_PARENT_PID", "0") or 0)
+RENDERER_IP = bridge_env("RENDERER_IP").strip()
+site_root_override = bridge_env("SITE_ROOT")
+SITE_ROOT = (Path(site_root_override).resolve()
+             if site_root_override else
              (Path(sys.executable).resolve().parent.parent / "site"
               if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent))
 SITE_TOP_LEVEL = {"index.html", "support.html", "site.webmanifest", "icon.png",
@@ -40,11 +46,11 @@ PROXY_TTL_SECONDS = 6 * 60 * 60
 DEFAULT_ALLOWED_ORIGINS = {"https://hildgyorgy.github.io"}
 ALLOWED_ORIGINS = DEFAULT_ALLOWED_ORIGINS | {
     origin.strip().rstrip("/")
-    for origin in os.environ.get("MUSICARDS_ALLOWED_ORIGINS", "").split(",")
+    for origin in bridge_env("ALLOWED_ORIGINS").split(",")
     if origin.strip()
 }
 ALLOWED_HOSTS = {host.strip().lower() for host in
-                 os.environ.get("MUSICARDS_ALLOWED_HOSTS", "").split(",")
+                 bridge_env("ALLOWED_HOSTS").split(",")
                  if host.strip()}
 
 
