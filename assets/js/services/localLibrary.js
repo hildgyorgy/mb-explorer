@@ -96,14 +96,6 @@ function mbidKey(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function normalizeRelativePath(file) {
-  const raw = String(file?.webkitRelativePath || file?.name || "");
-  const parts = raw.split("/").filter(Boolean);
-
-  // Folder inputs include the selected root folder as the first segment.
-  return parts.length > 1 ? parts.slice(1).join("/") : parts.join("/");
-}
-
 function storeSelectedFileMap(filesByPath) {
   selectedFilesByPath = new Map(filesByPath || []);
   return selectedFilesByPath.size;
@@ -188,8 +180,8 @@ function validateLibrary(data) {
   return data;
 }
 
-async function loadLibraryJson() {
-  const file = selectedFilesByPath.get("library.json");
+async function loadLibraryJson(filesByPath) {
+  const file = filesByPath.get("library.json");
   if (!file) throw new Error("No library.json found in the selected folder.");
 
   let data;
@@ -202,8 +194,8 @@ async function loadLibraryJson() {
   return validateLibrary(data);
 }
 
-async function loadLibraryReport() {
-  const file = selectedFilesByPath.get("library-report.json");
+async function loadLibraryReport(filesByPath) {
+  const file = filesByPath.get("library-report.json");
   if (!file) return null;
   try {
     return validateLocalLibraryReport(JSON.parse(await file.text()));
@@ -211,6 +203,29 @@ async function loadLibraryReport() {
     console.warn("Could not read library-report.json:", error);
     return null;
   }
+}
+
+async function connectLocalFolder(filesByPath, { activate, isCurrent }) {
+  let library = null;
+  let report = null;
+  let errorMessage = "";
+  try {
+    library = await loadLibraryJson(filesByPath);
+    if (!isCurrent()) return false;
+    report = await loadLibraryReport(filesByPath);
+  } catch (error) {
+    errorMessage = error?.message || "Could not read library.json.";
+  }
+  if (!isCurrent()) return false;
+
+  storeSelectedFileMap(filesByPath);
+  selectedLibrary = library;
+  localLibraryReport = report;
+  libraryError = errorMessage;
+  rebuildLocalIndex();
+  if (activate) setActiveLibrarySource("local");
+  notifyLibraryState();
+  return true;
 }
 
 function statusText() {
@@ -406,73 +421,73 @@ export function bindLocalLibraryPicker(root, reportView) {
   button.dataset.bound = "1";
   renderStatus(status);
   reportView.refresh();
+  let folderRequest = 0;
+  const beginFolderRequest = () => {
+    const request = ++folderRequest;
+    return () => request === folderRequest;
+  };
 
-  async function connectFileMap(filesByPath, { activate = true } = {}) {
-    if (activate) setActiveLibrarySource("local");
-    storeSelectedFileMap(filesByPath);
-    selectedLibrary = null;
-    localLibraryReport = null;
-    rebuildLocalIndex();
-    libraryError = "";
+  async function connectFileMap(filesByPath, isCurrent, { activate = true } = {}) {
+    if (!isCurrent()) return;
     status.classList.remove("err");
     status.textContent = "Reading library.json…";
-
-    try {
-      selectedLibrary = await loadLibraryJson();
-      localLibraryReport = await loadLibraryReport();
-      rebuildLocalIndex();
-    } catch (error) {
-      rebuildLocalIndex();
-      libraryError = error?.message || "Could not read library.json.";
-    }
-
+    if (!await connectLocalFolder(filesByPath, { activate, isCurrent }) || !isCurrent()) return;
     renderStatus(status);
     reportView.refresh();
-    notifyLibraryState();
   }
 
   button.addEventListener("click", async () => {
-    if (rememberedDirectoryHandle) {
+    const isCurrent = beginFolderRequest();
+    const savedHandle = rememberedDirectoryHandle;
+    if (savedHandle) {
       try {
-        const permission = await directoryPermission(rememberedDirectoryHandle, true);
+        const permission = await directoryPermission(savedHandle, true);
+        if (!isCurrent()) return;
         if (permission === "granted") {
           status.textContent = "Reading the saved Music folder…";
-          await connectFileMap(await collectDirectoryHandle(rememberedDirectoryHandle));
+          await connectFileMap(await collectDirectoryHandle(savedHandle), isCurrent);
           return;
         }
       } catch (error) {
         console.warn("Could not reopen the saved Music folder:", error);
       }
     }
+    if (!isCurrent()) return;
     if (typeof window.showDirectoryPicker === "function") {
       try {
-        rememberedDirectoryHandle = await window.showDirectoryPicker({
+        const handle = await window.showDirectoryPicker({
           id: "musicbrainz-explorer-music",
           mode: "read",
           startIn: "music",
         });
-        rememberFolderName(rememberedDirectoryHandle.name);
-        try { await saveDirectoryHandle(rememberedDirectoryHandle); } catch (error) { console.warn("Could not remember the Music folder:", error); }
+        if (!isCurrent()) return;
+        rememberedDirectoryHandle = handle;
+        rememberFolderName(handle.name);
+        try { await saveDirectoryHandle(handle); } catch (error) { console.warn("Could not remember the Music folder:", error); }
+        if (!isCurrent()) return;
         status.textContent = "Reading library.json…";
-        await connectFileMap(await collectDirectoryHandle(rememberedDirectoryHandle));
+        await connectFileMap(await collectDirectoryHandle(handle), isCurrent);
         return;
       } catch (error) {
-        if (error?.name === "AbortError") return;
+        if (error?.name === "AbortError") {
+          if (isCurrent()) renderStatus(status);
+          return;
+        }
         console.warn("Could not open the Music folder with persistent access:", error);
       }
     }
-    input.click();
+    if (isCurrent()) {
+      renderStatus(status);
+      input.click();
+    }
   });
 
   input.addEventListener("change", async () => {
+    if (!input.files?.length) return;
+    const isCurrent = beginFolderRequest();
     const firstRelativePath = String(input.files?.[0]?.webkitRelativePath || "");
     rememberFolderName(firstRelativePath.split("/").filter(Boolean)[0]);
-    const files = new Map();
-    for (const file of Array.from(input.files || [])) {
-      const path = normalizeRelativePath(file);
-      if (path) files.set(path, file);
-    }
-    await connectFileMap(files);
+    await connectFileMap(collectInputFiles(input.files), isCurrent);
   });
 
   async function createIndex(filesByPath, directoryHandle = null) {
@@ -519,6 +534,7 @@ export function bindLocalLibraryPicker(root, reportView) {
         }
       }
 
+      folderRequest += 1;
       storeSelectedFileMap(filesByPath);
       selectedLibrary = validateLibrary(result.library);
       rebuildLocalIndex();
@@ -561,18 +577,23 @@ export function bindLocalLibraryPicker(root, reportView) {
   });
 
   (async () => {
+    const isCurrent = beginFolderRequest();
     try {
-      rememberedDirectoryHandle = await loadDirectoryHandle();
-      if (!rememberedDirectoryHandle) return;
-      rememberFolderName(rememberedDirectoryHandle.name);
-      if (await directoryPermission(rememberedDirectoryHandle) === "granted") {
+      const handle = await loadDirectoryHandle();
+      if (!isCurrent() || !handle) return;
+      rememberedDirectoryHandle = handle;
+      rememberFolderName(handle.name);
+      const permission = await directoryPermission(handle);
+      if (!isCurrent()) return;
+      if (permission === "granted") {
         status.textContent = "Restoring the saved Music folder…";
-        await connectFileMap(await collectDirectoryHandle(rememberedDirectoryHandle), { activate: false });
+        await connectFileMap(await collectDirectoryHandle(handle), isCurrent, { activate: false });
       } else if (!selectedLibrary) {
         status.textContent = "Your previous Music folder is remembered. Select Connect Music Folder to restore access.";
       }
     } catch (error) {
       console.warn("Could not restore the saved Music folder:", error);
+      if (isCurrent()) renderStatus(status);
     }
   })();
 }
