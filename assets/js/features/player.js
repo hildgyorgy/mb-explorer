@@ -3,11 +3,12 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
+import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, stopBridgeRenderer, seekBridgeRenderer } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
+import { remoteItem, parseClock } from "./remotePlayback.js";
 
 const audio = new Audio();
 let objectUrl = "";
@@ -44,25 +45,6 @@ function remotePlaybackEnabled(entry) {
     !!entry?.localTrack?.playbackUrl;
 }
 
-function remoteItem(entry) {
-  const track = entry.localTrack?.track || {};
-  const album = entry.localTrack?.album || {};
-  const uri = entry.localTrack.playbackUrl;
-  const rendererUri = entry.localTrack.rendererPlaybackUrl || "";
-  return {
-    uri,
-    ...(rendererUri ? { rendererUri } : {}),
-    metadata: didlMetadata({
-      id: track.providerItemId || track.track_mbid || track.recording_mbid || uri,
-      title: entry.title || track.title || "Navidrome track",
-      artist: entry.artist || album.artist_name || track.artist || "",
-      album: album.album_name || track.album || "",
-      mime: track.contentType || "audio/flac",
-      duration: didlDuration(track.duration),
-    }, uri),
-  };
-}
-
 async function seekRemoteTrack(seconds) {
   const remote = activeRemoteRenderer;
   if (!remote || remoteQueuePending !== null || !Number.isFinite(seconds)) return;
@@ -76,15 +58,6 @@ async function seekRemoteTrack(seconds) {
     console.warn("Could not seek on remote renderer:", error);
   }
   if (sessionId === remoteSessionId) syncMiniPlayer();
-}
-
-function didlDuration(value) {
-  const seconds = Math.round(Number(value));
-  if (!Number.isFinite(seconds) || seconds <= 0) return "";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const remainder = seconds % 60;
-  return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
 function formatOutput(entry) {
@@ -397,12 +370,6 @@ function handlePlaybackContextChange() {
       (source !== activeLocalSource || (source === "navidrome" && selected?.mode === "bridge"))) {
     clearCurrentPlayback();
   }
-}
-
-function parseClock(value) {
-  const parts = String(value || "").split(":").map(Number);
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return 0;
-  return parts[0] * 3600 + parts[1] * 60 + parts[2];
 }
 
 async function playViewedIndex(index) {
