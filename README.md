@@ -172,6 +172,11 @@ The release header shows how many tracks are available locally, for example
 The app itself is hosted as static files on GitHub Pages. MusicBrainz metadata
 and cover art are requested from their respective public services.
 
+For Navidrome, use a dedicated account without administrator privileges. The
+Explorer saves a reusable login token in the browser so it can reconnect.
+Keep playback URLs private, since they carry the login token.
+[Navidrome setup and saved login](https://hildgyorgy.github.io/mb-explorer/support.html#navidrome-saved-login)
+
 ## Audio playback
 
 Playback uses the browser's native HTML audio pipeline. The Explorer requests

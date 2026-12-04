@@ -150,22 +150,34 @@
       <ol>
         <li>Select the pulsing logo, open <strong>Source</strong>, then choose <strong>Navidrome</strong>.</li>
         <li>Select <strong>Connect or configure</strong>.</li>
-        <li>Enter a display name, your username and password, and at least the remote/Tailscale HTTPS URL.</li>
+        <li>Enter your Navidrome username and password, and at least the remote/Tailscale HTTPS URL.</li>
         <li>For UPnP playback, optionally enter the server's local-network URL. The Bridge gives this address to the renderer for a direct Navidrome stream; if it is left blank, the Bridge relays the remote stream.</li>
         <li>Select <strong>Connect</strong> and wait while the Explorer reads the album catalogue.</li>
       </ol>
       <p>
-        The server profile and a reusable salted OpenSubsonic login token are remembered on this device; the
-        original password is not stored. If Navidrome was the selected source, the Explorer reconnects
-        automatically after reopening or reloading the page. When both addresses are configured, a blue
-        <strong>ACTIVE</strong> label shows which connection is currently in use. Opening the Navidrome settings
-        checks both routes again, so the active connection follows the network currently available.
+        If Navidrome was the selected source, Explorer reconnects automatically after reopening or reloading
+        the page. When both addresses are configured, the <strong>ACTIVE</strong> label shows which connection
+        is in use. Opening the Navidrome settings checks which route is reachable.
       </p>
       <p>
         The published Explorer uses HTTPS, so browsers cannot connect from it directly to a plain HTTP address
         on the local network. In that case catalogue and system-audio playback use the remote/Tailscale HTTPS
         address; the local address remains available to a UPnP renderer. Explorer opened from the Mac Bridge or
         another local HTTP host can use the local address directly.
+      </p>
+
+      <h3 id="navidrome-saved-login">Saved login and playback URLs</h3>
+      <p>
+        Explorer saves the server profile and a reusable OpenSubsonic token and salt in this browser.
+        Explorer does not save the original password. The saved token can authenticate as that Navidrome user,
+        so use a dedicated account without administrator privileges and give it access only to the libraries
+        you need. Keep playback URLs and logs containing them private. Stream URLs carry the token and salt,
+        including when the Bridge or a UPnP renderer fetches the stream.
+      </p>
+      <p>
+        <strong>Disconnect Navidrome</strong> ends the current session and keeps the saved login for later.
+        If someone else has obtained the token, change the account password in Navidrome and reconnect
+        Explorer with the new password.
       </p>
 
       <h3>Check MusicBrainz compatibility</h3>
@@ -188,8 +200,7 @@
         prevents one file from appearing on multiple media or hybrid SACD layers.
       </p>
       <p>
-        Use <strong>Disconnect Navidrome</strong> to end the session. You can return to a connected local folder at
-        any time from <strong>Source → Local</strong>.
+        You can return to a connected local folder at any time from <strong>Source → Local</strong>.
       </p>
     </section>
 
