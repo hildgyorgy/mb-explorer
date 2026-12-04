@@ -3,7 +3,7 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer, playRenderer, callRenderer, getRendererState, seekBridgeRenderer } from "../services/upnpRenderer.js";
+import { getRenderer } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
@@ -41,7 +41,7 @@ const mediaSession = createMediaSessionController({
 const remoteStatePoller = createRemoteStatePoller({
   canPoll: () => !!remoteCommands.renderer && currentIndex >= 0 && !remoteCommands.queuePending,
   sessionId: () => remoteCommands.sessionId,
-  readState: getRendererState,
+  readState: remoteCommands.readState,
   onState: applyRemoteState,
 });
 
@@ -52,11 +52,10 @@ function remotePlaybackEnabled(entry) {
 }
 
 async function seekRemoteTrack(seconds) {
-  const remote = remoteCommands.renderer;
-  if (!remote || remoteCommands.queuePending || !Number.isFinite(seconds)) return;
+  if (!remoteCommands.renderer || remoteCommands.queuePending || !Number.isFinite(seconds)) return;
   const sessionId = remoteCommands.sessionId;
   try {
-    await remoteCommands.track(seekBridgeRenderer(remote, seconds));
+    await remoteCommands.seek(seconds);
     if (sessionId === remoteCommands.sessionId) remoteStatus.setCurrentTime(seconds);
   } catch (error) {
     console.warn("Could not seek on remote renderer:", error);
@@ -65,10 +64,10 @@ async function seekRemoteTrack(seconds) {
 }
 
 async function setRemotePlayback(playing) {
-  if (remoteCommands.queuePending) return;
+  if (!remoteCommands.renderer || remoteCommands.queuePending) return;
   const sessionId = remoteCommands.sessionId;
   try {
-    await remoteCommands.track(playing ? playRenderer() : callRenderer("Pause"));
+    await remoteCommands.setPlaying(playing);
     if (sessionId === remoteCommands.sessionId) remoteStatus.setPlaying(playing);
   } catch (error) {
     console.warn("Could not control remote renderer:", error);
@@ -228,7 +227,7 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   syncPlayerUi();
   mediaSession.updateMetadata(entry, currentCoverImages);
   try {
-    await remoteCommands.track(playRenderer());
+    await remoteCommands.setPlaying(true);
     if (sessionId === remoteCommands.sessionId) remoteStatus.setPlaying(true);
   } catch (error) {
     console.warn("Could not start remote playback:", error);

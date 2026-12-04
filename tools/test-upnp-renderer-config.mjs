@@ -26,7 +26,7 @@ assert.throws(
 
 const remote = upnp.setBridgeUrl("https://umbrel.example.ts.net");
 assert.equal(upnp.getBridgeUrl(), remote);
-upnp.selectBridgeRenderer({ id: "uuid:avm", friendlyName: "AVM Audio" }, remote);
+const activeRenderer = upnp.selectBridgeRenderer({ id: "uuid:avm", friendlyName: "AVM Audio" }, remote);
 assert.deepEqual(upnp.getSavedRendererPreference(), {
   bridgeUrl: remote,
   id: "uuid:avm",
@@ -34,14 +34,22 @@ assert.deepEqual(upnp.getSavedRendererPreference(), {
 });
 const requests = [];
 globalThis.fetch = async (url, options) => {
-  requests.push({ path: new URL(url).pathname, options });
+  requests.push({ url: new URL(url), options });
   return { ok: true, json: async () => ({ CurrentTransportState: "PLAYING" }) };
 };
-await upnp.seekBridgeRenderer(upnp.getRenderer(), 42);
-assert.equal(requests[0].path, "/renderers/uuid%3Aavm/seek");
+// A selection change must not redirect requests for the active session.
+upnp.selectBridgeRenderer({ id: "new-renderer" }, "https://another.example.ts.net");
+await upnp.seekBridgeRenderer(activeRenderer, 42);
 assert.deepEqual(JSON.parse(requests[0].options.body), { seconds: 42 });
-assert.deepEqual(await upnp.getRendererState(), { CurrentTransportState: "PLAYING" });
-assert.equal(requests[1].path, "/renderers/uuid%3Aavm/state");
+assert.deepEqual(await upnp.getRendererState(activeRenderer), { CurrentTransportState: "PLAYING" });
+await upnp.setBridgePlayback(activeRenderer, true);
+await upnp.setBridgePlayback(activeRenderer, false);
+assert.deepEqual(requests.map(({ url }) => url.href), [
+  `${remote}/renderers/uuid%3Aavm/seek`,
+  `${remote}/renderers/uuid%3Aavm/state`,
+  `${remote}/renderers/uuid%3Aavm/play`,
+  `${remote}/renderers/uuid%3Aavm/pause`,
+]);
 upnp.disconnectRenderer();
 assert.equal(upnp.getSavedRendererPreference(), null);
 

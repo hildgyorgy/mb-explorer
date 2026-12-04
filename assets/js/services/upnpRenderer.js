@@ -121,13 +121,6 @@ function postOptions(body = {}) {
   };
 }
 
-export async function callRenderer(action) {
-  const actions = { Play: "play", Pause: "pause", Stop: "stop", Next: "next", Previous: "previous" };
-  const bridgeAction = actions[action];
-  if (!bridgeAction) throw new Error(`${action} is not supported by the bridge yet.`);
-  return (await bridgeRequest(renderer, bridgeAction, postOptions(), action)).json();
-}
-
 function escapeXml(value) {
   return String(value || "").replace(/[<>&'\"]/g, (character) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[character]));
 }
@@ -140,12 +133,12 @@ export function setBridgeQueue(target, items) {
   return bridgeRequest(target, "queue", postOptions({ items }), "Queue");
 }
 
-export async function playRenderer() {
-  await callRenderer("Play");
+export function setBridgePlayback(target, playing) {
+  return bridgeRequest(target, playing ? "play" : "pause", postOptions(), playing ? "Play" : "Pause");
 }
 
-export async function getRendererState() {
-  return (await bridgeRequest(renderer, "state", {}, "Renderer state")).json();
+export async function getRendererState(target) {
+  return (await bridgeRequest(target, "state", {}, "Renderer state")).json();
 }
 
 export async function getRendererVolume(target) {
