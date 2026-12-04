@@ -9,7 +9,7 @@ import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
-import { nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
+import { createRemotePlaybackStatus, nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserAudioSource } from "./browserAudioSource.js";
 import { createRemoteStatePoller } from "./remoteStatePoller.js";
 import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
@@ -17,6 +17,7 @@ import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
 const audio = new Audio();
 const browserAudio = createBrowserAudioSource(audio);
 const remoteCommands = createRemotePlaybackCommands();
+const remoteStatus = createRemotePlaybackStatus();
 let currentIndex = -1;
 let currentOut = null;
 let currentTracks = [];
@@ -24,17 +25,13 @@ let viewedTracks = [];
 let miniPlayer = null;
 let viewedCoverImages = null;
 let currentCoverImages = null;
-let remotePlaying = false;
 let remoteQueuePending = null;
 let bridgeManagesQueue = false;
-let remoteCurrentTime = 0;
-let remoteDuration = 0;
 let activeRemoteRenderer = null;
 let waitingRemoteStart = null;
 let activeLocalSource = null;
 let playRequestId = 0;
 let remoteSessionId = 0;
-let remoteSeekPreview = null;
 let volumeControl = null;
 const mediaSession = createMediaSessionController({
   onPlay: () => controlSystemPlayback(true),
@@ -70,7 +67,7 @@ async function seekRemoteTrack(seconds) {
   const sessionId = remoteSessionId;
   try {
     await remoteCommands.track(seekBridgeRenderer(remote, seconds));
-    if (sessionId === remoteSessionId) remoteCurrentTime = seconds;
+    if (sessionId === remoteSessionId) remoteStatus.setCurrentTime(seconds);
   } catch (error) {
     console.warn("Could not seek on remote renderer:", error);
   }
@@ -82,7 +79,7 @@ async function setRemotePlayback(playing) {
   const sessionId = remoteSessionId;
   try {
     await remoteCommands.track(playing ? playRenderer() : callRenderer("Pause"));
-    if (sessionId === remoteSessionId) remotePlaying = playing;
+    if (sessionId === remoteSessionId) remoteStatus.setPlaying(playing);
   } catch (error) {
     console.warn("Could not control remote renderer:", error);
   }
@@ -112,14 +109,14 @@ function ensureMiniPlayer() {
     },
     onSeekInput: (seconds) => {
       if (remotePlaybackEnabled(currentTracks[currentIndex])) {
-        remoteSeekPreview = seconds;
+        remoteStatus.setSeekPreview(seconds);
       } else {
         audio.currentTime = seconds;
       }
     },
     onSeekChange: (seconds) => {
       if (!remotePlaybackEnabled(currentTracks[currentIndex])) return;
-      remoteSeekPreview = null;
+      remoteStatus.setSeekPreview(null);
       seekRemoteTrack(seconds);
     },
   });
@@ -139,14 +136,14 @@ function syncMiniPlayer() {
     0
   );
   const renderer = remotePlaybackEnabled(entry) ? getRenderer() : null;
-  const playing = !!entry && (renderer ? remotePlaying : !audio.paused && !audio.ended);
+  const playing = !!entry && (renderer ? remoteStatus.state.playing : !audio.paused && !audio.ended);
   let currentTime = 0;
   let duration = 0;
   if (renderer) {
-    currentTime = remoteSeekPreview ?? remoteCurrentTime;
-    duration = remoteDuration;
+    currentTime = remoteStatus.displayTime;
+    duration = remoteStatus.state.duration;
     mediaSession.setPlaybackState(playing ? "playing" : "paused");
-    mediaSession.updatePositionState({ currentTime: remoteCurrentTime, duration });
+    mediaSession.updatePositionState(remoteStatus.state);
   } else if (entry) {
     currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
     duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -170,7 +167,7 @@ function syncPlayerUi() {
     const activeEntry = currentTracks[currentIndex];
     renderTrackPlaybackControls(currentOut, {
       isCurrentTrack: (index) => isSamePlaybackTrack(activeEntry, viewedTracks[index]),
-      playing: remotePlaybackEnabled(activeEntry) ? remotePlaying : !audio.paused && !audio.ended,
+      playing: remotePlaybackEnabled(activeEntry) ? remoteStatus.state.playing : !audio.paused && !audio.ended,
     });
   }
   syncMiniPlayer();
@@ -208,7 +205,7 @@ async function playIndex(index) {
     waitingRemoteStart = null;
     // A previous queue write may have moved the renderer off the current track.
     if (currentIndex === index && !previousQueue) {
-      return setRemotePlayback(!remotePlaying);
+      return setRemotePlayback(!remoteStatus.state.playing);
     }
     const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
     const sessionId = ++remoteSessionId;
@@ -231,16 +228,13 @@ async function playIndex(index) {
     if (sessionId !== remoteSessionId || requestId !== playRequestId) return;
     bridgeManagesQueue = queueResult?.bridgeManagesQueue === true;
     currentIndex = index;
-    remotePlaying = false;
-    remoteCurrentTime = 0;
-    remoteDuration = 0;
-    remoteSeekPreview = null;
+    remoteStatus.reset();
     remoteStatePoller.start();
     syncPlayerUi();
     mediaSession.updateMetadata(entry, currentCoverImages);
     try {
       await remoteCommands.track(playRenderer());
-      if (sessionId === remoteSessionId) remotePlaying = true;
+      if (sessionId === remoteSessionId) remoteStatus.setPlaying(true);
     }
     catch (error) { console.warn("Could not start remote playback:", error); }
     if (sessionId !== remoteSessionId) return;
@@ -268,11 +262,10 @@ async function playIndex(index) {
 
 async function applyRemoteState(state, isCurrent) {
   const remoteState = readRemoteState(state, currentTracks);
-  remotePlaying = remoteState.playing;
-  remoteCurrentTime = remoteState.currentTime;
-  remoteDuration = remoteState.duration;
   const remoteIndex = remoteState.index;
-  if (remoteIndex >= 0 && remoteIndex !== currentIndex) {
+  const trackChanged = remoteIndex >= 0 && remoteIndex !== currentIndex;
+  remoteStatus.update(remoteState, trackChanged);
+  if (trackChanged) {
     currentIndex = remoteIndex;
     if (!bridgeManagesQueue) {
       // Previously released Bridges still rely on the client at a transition.
@@ -285,7 +278,7 @@ async function applyRemoteState(state, isCurrent) {
       if (remoteState.stopped) {
         try {
           await remoteCommands.track(playRenderer());
-          if (isCurrent()) remotePlaying = true;
+          if (isCurrent()) remoteStatus.setPlaying(true);
         } catch (error) { console.debug("Could not resume remote queue:", error); }
         if (!isCurrent()) return;
       }
@@ -307,10 +300,7 @@ function handlePlaybackContextChange() {
     activeRemoteRenderer = null;
     remoteSessionId += 1;
     remoteStatePoller.stop();
-    remotePlaying = false;
-    remoteCurrentTime = 0;
-    remoteDuration = 0;
-    remoteSeekPreview = null;
+    remoteStatus.reset();
     clearCurrentPlayback();
     remoteCommands.stop(previous);
     return;
@@ -354,7 +344,7 @@ function playNextTrack() {
 function playPreviousTrack() {
   const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
   const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
-  if ((remote ? remoteCurrentTime : audio.currentTime) > 3) {
+  if ((remote ? remoteStatus.state.currentTime : audio.currentTime) > 3) {
     if (remote) seekRemoteTrack(0);
     else audio.currentTime = 0;
     return;

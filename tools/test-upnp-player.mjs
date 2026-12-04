@@ -54,6 +54,7 @@ const tracks = [1, 2, 3].map((id) => ({
   title: `Track ${id}`,
   localTrack: { playbackUrl: `https://music.example.test/track/${id}`, track: {} },
 }));
+let polledTrack = tracks[0];
 globalThis.fetch = async (url, options) => {
   const [, , target, action] = new URL(url).pathname.split("/");
   if (options?.method === "POST") {
@@ -64,7 +65,7 @@ globalThis.fetch = async (url, options) => {
     }
   }
   const result = url.endsWith("/state")
-    ? { CurrentURI: tracks[1].localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10", TrackDuration: "0:02:00" }
+    ? { CurrentURI: polledTrack.localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10", TrackDuration: "0:02:00" }
     : { bridgeManagesQueue: true };
   return { ok: true, json: async () => result };
 };
@@ -76,7 +77,15 @@ play.closest = () => null;
 bindTrackPlayback(release, tracks);
 const clickTrack = () => play.events.get("click")({ preventDefault() {}, stopPropagation() {} });
 await clickTrack();
+const progress = body.player.querySelector(".mini-player-progress");
+progress.value = "80";
+progress.events.get("input")();
 await poll();
+assert.equal(progress.value, "80");
+assert.equal(positionState.position, 10);
+polledTrack = tracks[1];
+await poll();
+assert.equal(progress.value, "10");
 assert.deepEqual(writes.map(([action]) => action), ["queue", "play"]);
 pendingResponses.set("seek", null);
 mediaActions.get("previoustrack")();
@@ -151,7 +160,6 @@ assert.equal(writes[beforeSkipping + 2]?.[1].current.uri, tracks[0].localTrack.p
 
 pendingResponses.delete("seek");
 const beforeSlider = writes.length;
-const progress = body.player.querySelector(".mini-player-progress");
 progress.value = "18.5";
 progress.events.get("input")();
 assert.equal(writes.length, beforeSlider);

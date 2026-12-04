@@ -57,3 +57,23 @@ export function readRemoteState(state, tracks) {
     index: tracks.findIndex((item) => item?.localTrack?.playbackUrl === uri),
   };
 }
+
+export function createRemotePlaybackStatus() {
+  let state = Object.freeze({ playing: false, currentTime: 0, duration: 0 });
+  let seekPreview = null;
+
+  function update({ playing, currentTime, duration }, trackChanged = false) {
+    state = Object.freeze({ playing, currentTime, duration });
+    if (trackChanged) seekPreview = null;
+  }
+
+  return {
+    get state() { return state; },
+    get displayTime() { return seekPreview ?? state.currentTime; },
+    update,
+    setPlaying(playing) { update({ ...state, playing }); },
+    setCurrentTime(currentTime) { update({ ...state, currentTime }); },
+    setSeekPreview(seconds) { seekPreview = seconds; },
+    reset() { update({ playing: false, currentTime: 0, duration: 0 }, true); },
+  };
+}

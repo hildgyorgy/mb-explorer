@@ -53,7 +53,7 @@ Run `bash tools/run-tests.sh` with Node.js 24 and Python 3 to check browser modu
 
 When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. While a stop or queue write is pending, the player keeps only the latest playback request and discards it if the output or library source changes. The next queue write waits for the previous one to settle.
 
-During UPnP playback, Previous and Next use the same track eligibility as the Bridge queue. Next leaves the current track selected at the end of that queue.
+During UPnP playback, Previous and Next use the same track eligibility as the Bridge queue. Next leaves the current track selected at the end of that queue. `remotePlayback.js` keeps the renderer position separate from the slider preview and discards the preview when the renderer advances to another track.
 
 When the browser exposes system media controls, play, pause and seek target the active output. UPnP playback state and position come from the renderer. Browser audio reports duration and playback rate changes even while paused. The player clears the reported position when the track changes or playback is cleared.
 
