@@ -31,6 +31,7 @@ let remoteDuration = 0;
 let activeRemoteRenderer = null;
 let waitingRemoteStart = null;
 let activeLocalSource = null;
+let playRequestId = 0;
 let remoteSessionId = 0;
 let remoteSeekPreview = null;
 let volumeControl = null;
@@ -208,6 +209,7 @@ function syncPlayerUi() {
 }
 
 function clearCurrentPlayback() {
+  playRequestId += 1;
   waitingRemoteStart = null;
   browserAudio.clear();
   currentIndex = -1;
@@ -222,6 +224,7 @@ async function playIndex(index) {
   const source = playbackSource(entry);
   if (!source) return;
 
+  const requestId = ++playRequestId;
   waitingRemoteStart = null;
   if (remotePlaybackEnabled(entry)) {
     // Keep only the latest request while the previous output is stopping.
@@ -275,28 +278,22 @@ async function playIndex(index) {
     return;
   }
 
-  if (currentIndex === index) {
-    try {
-      if (audio.paused) await audio.play();
-      else audio.pause();
-    } catch (error) {
-      console.warn("Could not resume local track:", error);
-      clearCurrentPlayback();
-    }
-    return;
+  const resuming = currentIndex === index;
+  if (!resuming) {
+    browserAudio.prepare();
+    currentIndex = index;
+    activeLocalSource = getActiveLibrarySource();
+    browserAudio.setSource(source);
+    syncPlayerUi();
+    mediaSession.updateMetadata(entry, currentCoverImages);
   }
 
-  browserAudio.prepare();
-  currentIndex = index;
-  activeLocalSource = getActiveLibrarySource();
-  browserAudio.setSource(source);
-  syncPlayerUi();
-  mediaSession.updateMetadata(entry, currentCoverImages);
-
   try {
-    await audio.play();
+    if (resuming && !audio.paused) audio.pause();
+    else await audio.play();
   } catch (error) {
-    console.warn("Could not play local track:", error);
+    if (requestId !== playRequestId) return;
+    console.warn(resuming ? "Could not resume local track:" : "Could not play local track:", error);
     clearCurrentPlayback();
   }
 }

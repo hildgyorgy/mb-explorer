@@ -29,6 +29,8 @@ Local indexing runs in the browser or through the standalone `generate_library.p
 
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
 
+A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
+
 ## Bridge and deployment
 
 When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP transport commands already sent by the player before stopping the previous renderer. While that stop is pending, the player keeps only the latest playback request and discards it if the output or library source changes again.
