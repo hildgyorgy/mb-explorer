@@ -151,14 +151,10 @@ function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease) {
 // ------------------------------------------------------------
 
 function buildLifeSpanYears(artist) {
-  const begin = artist?.["life-span"]?.begin || "";
-  const end = artist?.["life-span"]?.end || "";
-
-  const b = begin ? begin.slice(0, 4) : "";
-  const e = end ? end.slice(0, 4) : "";
-
-  if (b || e) return `${b}–${e}`;
-  return "";
+  const year = (date) => typeof date === "string" ? date.match(/^([0-9]{4})(?:-|$)/)?.[1] || "" : "";
+  const begin = year(artist?.["life-span"]?.begin);
+  const end = year(artist?.["life-span"]?.end);
+  return begin || end ? `${begin}–${end}` : "";
 }
 
 // ------------------------------------------------------------
@@ -174,14 +170,11 @@ function buildWikiHtml(wiki) {
     ? text.slice(0, MAX).trim() + "…"
     : text;
 
-  const wikiUrl =
-    wiki.url || `https://en.wikipedia.org/wiki/${encodeURIComponent(wiki.title || "")}`;
-
   return `
     <div class="ap-section ap-section--wiki">
       <div class="ap-wiki-text">
         ${escHtml(shortened)}
-        <a href="${escAttr(wikiUrl)}" target="_blank" rel="noreferrer noopener"
+        <a href="${escAttr(wiki.url)}" target="_blank" rel="noreferrer noopener"
            class="ap-wiki-link"> Read more on Wikipedia</a>
       </div>
     </div>

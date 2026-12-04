@@ -340,20 +340,29 @@ export async function loadArtistReleases(artistId) {
 // ------------------------------------------------------------
 
 const wikiCache = new Map();
+function wikidataEntityId(value) {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+        url.port || !["www.wikidata.org", "wikidata.org"].includes(url.hostname)) return null;
+    return url.pathname.match(/^\/(?:wiki|entity)\/(Q[1-9][0-9]*)\/?$/)?.[1] || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchWikipediaSummary(wikidataUrl) {
-  if (!wikidataUrl) return null;
-  if (wikiCache.has(wikidataUrl)) return wikiCache.get(wikidataUrl);
+  const qid = wikidataEntityId(wikidataUrl);
+  if (!qid) return null;
+  if (wikiCache.has(qid)) return wikiCache.get(qid);
 
   // Step 1: Wikidata entity → English Wikipedia title
-  const qid = String(wikidataUrl).split("/").pop();
-  if (!qid) return null;
-
   const wdData = await fetchJSON(
     `https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`
   );
 
   const title = wdData?.entities?.[qid]?.sitelinks?.enwiki?.title;
-  if (!title) return null;
+  if (typeof title !== "string" || !title.trim()) return null;
 
   // Step 2: Wikipedia summary API
   const encoded = encodeURIComponent(title.replaceAll(" ", "_"));
@@ -363,11 +372,11 @@ export async function fetchWikipediaSummary(wikidataUrl) {
 
   const result = {
     title,
-    extract: summary?.extract || "",
+    extract: typeof summary?.extract === "string" ? summary.extract : "",
     url: `https://en.wikipedia.org/wiki/${encoded}`,
   };
 
-  wikiCache.set(wikidataUrl, result);
+  wikiCache.set(qid, result);
   return result;
 }
 

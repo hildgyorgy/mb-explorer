@@ -15,6 +15,8 @@ The search thumbnail's inline error handler has been moved to an event listener.
 
 Release and credit links created from MusicBrainz metadata use `mbEntityUrl` to validate entity types and full MBIDs. Renderers keep escaping text and quoted attributes, and display plain labels for credits without valid link targets.
 
+The artist panel uses a validated Wikidata item reference to look up an English Wikipedia title. It builds the article link from that title and renders the summary as plain text.
+
 ## Network and media origins
 
 | Directive | Required sources and reason |
