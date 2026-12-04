@@ -9,9 +9,10 @@ import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } 
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
 import { remoteItem, readRemoteState } from "./remotePlayback.js";
+import { createBrowserAudioSource } from "./browserAudioSource.js";
 
 const audio = new Audio();
-let objectUrl = "";
+const browserAudio = createBrowserAudioSource(audio);
 let currentIndex = -1;
 let currentOut = null;
 let currentTracks = [];
@@ -174,12 +175,6 @@ function syncMiniPlayer() {
   time.dataset.currentTime = formatTime(currentTime);
 }
 
-function releaseObjectUrl() {
-  if (!objectUrl) return;
-  URL.revokeObjectURL(objectUrl);
-  objectUrl = "";
-}
-
 function syncPlayerUi() {
   if (currentOut) {
     const activeEntry = currentTracks[currentIndex];
@@ -204,10 +199,7 @@ function syncPlayerUi() {
 }
 
 function clearCurrentPlayback() {
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
-  releaseObjectUrl();
+  browserAudio.clear();
   currentIndex = -1;
   activeLocalSource = null;
   syncPlayerUi();
@@ -282,13 +274,10 @@ async function playIndex(index) {
     return;
   }
 
-  audio.pause();
-  releaseObjectUrl();
-
-  objectUrl = source.kind === "file" ? URL.createObjectURL(source.value) : "";
+  browserAudio.prepare();
   currentIndex = index;
   activeLocalSource = getActiveLibrarySource();
-  audio.src = source.kind === "file" ? objectUrl : source.value;
+  browserAudio.setSource(source);
   syncPlayerUi();
   mediaSession.updateMetadata(entry, currentCoverImages);
 
@@ -383,8 +372,7 @@ async function playViewedIndex(index) {
     return;
   }
 
-  audio.pause();
-  releaseObjectUrl();
+  browserAudio.prepare();
   currentTracks = [...viewedTracks];
   currentCoverImages = viewedCoverImages;
   currentIndex = -1;
