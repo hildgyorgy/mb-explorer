@@ -34,7 +34,7 @@ if [[ "$SIGN_IDENTITY" != "-" ]]; then
   PYINSTALLER_ARGS+=(--codesign-identity "$SIGN_IDENTITY")
 fi
 "$BUILD_DIR/venv/bin/pyinstaller" "${PYINSTALLER_ARGS[@]}" \
-  "$BRIDGE_DIR/musicards_upnp_bridge.py"
+  "$BRIDGE_DIR/upnp_bridge.py"
 
 mkdir -p "$APP_PATH/Contents/MacOS" "$APP_PATH/Contents/Resources/bridge"
 cp "$SCRIPT_DIR/Info.plist" "$APP_PATH/Contents/Info.plist"

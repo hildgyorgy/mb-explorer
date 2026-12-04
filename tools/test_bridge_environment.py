@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 
-BRIDGE = Path(__file__).parent / "upnp-bridge/musicards_upnp_bridge.py"
+BRIDGE = Path(__file__).parent / "upnp-bridge/upnp_bridge.py"
 SETTINGS = {
     "BRIDGE_PORT": "9421",
     "BRIDGE_HOST": "127.0.0.1",

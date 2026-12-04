@@ -25,7 +25,7 @@ def release_metadata(repo_root, arch):
     if arch not in {"arm64", "x86_64"}:
         raise ValueError(f"Unsupported macOS architecture: {arch}")
     explorer = read_version(repo_root / "assets/js/core/config.js", "export const APP_VERSION")
-    bridge = read_version(repo_root / "tools/upnp-bridge/musicards_upnp_bridge.py", "BRIDGE_VERSION")
+    bridge = read_version(repo_root / "tools/upnp-bridge/upnp_bridge.py", "BRIDGE_VERSION")
     filename = f"MusicBrainz-Explorer-Bridge-{bridge}-macOS-{arch}.dmg"
     return {
         "bridge_version": bridge,

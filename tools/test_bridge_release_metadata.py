@@ -16,7 +16,7 @@ class BridgeReleaseMetadataTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.explorer = self.root / "assets/js/core/config.js"
-        self.bridge = self.root / "tools/upnp-bridge/musicards_upnp_bridge.py"
+        self.bridge = self.root / "tools/upnp-bridge/upnp_bridge.py"
         for path in (self.explorer, self.bridge):
             path.parent.mkdir(parents=True)
 

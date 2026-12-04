@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "upnp-bridge"))
-import musicards_upnp_bridge as bridge
+import upnp_bridge as bridge
 
 
 class DiscoveryTests(unittest.TestCase):

@@ -65,7 +65,7 @@ notarized by Apple, and stapled. Running the build script without
 ## Run from source
 
 ```sh
-python3 musicards_upnp_bridge.py
+python3 upnp_bridge.py
 ```
 
 When running from this repository, open `http://127.0.0.1:9181/` for the local
@@ -77,7 +77,7 @@ If multicast discovery does not find a known renderer, supply its local IP for
 direct SSDP discovery as well:
 
 ```sh
-MUSICBRAINZ_EXPLORER_RENDERER_IP=192.168.1.50 python3 musicards_upnp_bridge.py
+MUSICBRAINZ_EXPLORER_RENDERER_IP=192.168.1.50 python3 upnp_bridge.py
 ```
 
 The startup message shows `http://localhost:9181` for the default bind address.
@@ -117,7 +117,7 @@ and skips the public release. With them, it publishes the notarized DMG under
 `bridge-v<bridge-version>-explorer-v<explorer-version>`.
 
 The workflow and local macOS build take the Bridge version from `BRIDGE_VERSION`
-in `musicards_upnp_bridge.py` and the Explorer version from `APP_VERSION` in
+in `upnp_bridge.py` and the Explorer version from `APP_VERSION` in
 `assets/js/core/config.js`. Update the tagged download links in the webapp and
 documentation after the signed release is available.
 
