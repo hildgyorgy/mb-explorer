@@ -41,7 +41,7 @@ The saved Navidrome profile includes a reusable salted token in localStorage. St
 
 Explorer currently uses username and salted token authentication. [Navidrome documents API-key support](https://www.navidrome.org/docs/developers/subsonic-api/#api-keys) on the server side. A future client implementation should detect the `apiKeyAuthentication` extension via `getOpenSubsonicExtensions`, since deployments can run different versions.
 
-A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
+Starting a track from a release captures that release's track list and cover for playback. Browsing to another release leaves the queue and its cover intact, even while the Bridge is preparing playback. A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
 
 ## Verification
 

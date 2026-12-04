@@ -26,6 +26,9 @@ globalThis.Audio = class {
 };
 const mediaActions = new Map();
 let positionState;
+globalThis.MediaMetadata = class {
+  constructor(metadata) { Object.assign(this, metadata); }
+};
 Object.defineProperty(globalThis.navigator, "mediaSession", {
   value: {
     setActionHandler: (action, callback) => mediaActions.set(action, callback),
@@ -227,5 +230,26 @@ assert.equal(positionState, undefined);
 polledTrack = tracks[2];
 await poll();
 assert.equal(positionState.position, 10);
+
+const queuedCover = { full: "https://covers.example.test/queued.jpg" };
+const viewedCover = { full: "https://covers.example.test/viewed.jpg" };
+bindTrackPlayback(release, mixedTracks, queuedCover);
+pendingResponses.set("queue", null);
+play.dataset.playTrack = "0";
+const startWhileBrowsing = clickTrack();
+await new Promise(setImmediate);
+const finishQueue = pendingResponses.get("queue");
+assert.equal(typeof finishQueue, "function");
+bindTrackPlayback(release, [tracks[1]], viewedCover);
+pendingResponses.delete("queue");
+finishQueue();
+await startWhileBrowsing;
+assert.equal(session.metadata.title, tracks[0].title);
+assert.equal(session.metadata.artwork[0].src, queuedCover.full);
+
+mediaActions.get("nexttrack")();
+await new Promise(setImmediate);
+assert.equal(session.metadata.title, tracks[2].title);
+assert.equal(session.metadata.artwork[0].src, queuedCover.full);
 
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

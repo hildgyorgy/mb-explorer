@@ -30,12 +30,9 @@ const remoteCommands = createRemotePlaybackCommands({
   onPlaybackChange: syncPlayerUi,
 });
 let currentIndex = -1;
-let currentOut = null;
-let currentTracks = [];
-let viewedTracks = [];
+let currentQueue = { tracks: [], coverImages: null };
+let viewedRelease = null;
 let miniPlayer = null;
-let viewedCoverImages = null;
-let currentCoverImages = null;
 let activeLocalSource = null;
 let playRequestId = 0;
 let volumeControl = null;
@@ -45,7 +42,7 @@ const mediaSession = createMediaSessionController({
   onPrevious: playPreviousTrack,
   onNext: playNextTrack,
   onSeek: (seconds) => {
-    if (remotePlaybackEnabled(currentTracks[currentIndex])) return remoteCommands.seek(seconds);
+    if (remotePlaybackEnabled(currentQueue.tracks[currentIndex])) return remoteCommands.seek(seconds);
     if (currentIndex >= 0) browserPlayback.seek(seconds);
   },
 });
@@ -64,7 +61,7 @@ function remotePlaybackEnabled(entry) {
 
 async function controlSystemPlayback(playing) {
   if (currentIndex < 0) return;
-  if (remotePlaybackEnabled(currentTracks[currentIndex])) return remoteCommands.setPlaying(playing);
+  if (remotePlaybackEnabled(currentQueue.tracks[currentIndex])) return remoteCommands.setPlaying(playing);
   try { await browserPlayback.setPlaying(playing); }
   catch (error) { console.warn("Could not control browser playback from the system media controls:", error); }
 }
@@ -76,19 +73,20 @@ function ensureMiniPlayer() {
     onPrevious: playPreviousTrack,
     onNext: playNextTrack,
     onToggle: () => {
-      if (playbackSource(currentTracks[currentIndex])) return playIndex(currentIndex);
-      const firstPlayableIndex = viewedTracks.findIndex((entry) => playbackSource(entry));
+      if (playbackSource(currentQueue.tracks[currentIndex])) return playIndex(currentIndex);
+      if (!viewedRelease) return;
+      const firstPlayableIndex = viewedRelease.tracks.findIndex((entry) => playbackSource(entry));
       if (firstPlayableIndex >= 0) return playViewedIndex(firstPlayableIndex);
     },
     onSeekInput: (seconds) => {
-      if (remotePlaybackEnabled(currentTracks[currentIndex])) {
+      if (remotePlaybackEnabled(currentQueue.tracks[currentIndex])) {
         remoteCommands.setSeekPreview(seconds);
       } else {
         browserPlayback.seek(seconds);
       }
     },
     onSeekChange: (seconds) => {
-      if (!remotePlaybackEnabled(currentTracks[currentIndex])) return;
+      if (!remotePlaybackEnabled(currentQueue.tracks[currentIndex])) return;
       remoteCommands.setSeekPreview(null);
       remoteCommands.seek(seconds);
     },
@@ -102,12 +100,12 @@ function ensureMiniPlayer() {
 
 function syncMiniPlayer() {
   const player = ensureMiniPlayer();
-  const currentEntry = currentTracks[currentIndex];
+  const currentEntry = currentQueue.tracks[currentIndex];
   const entry = playbackSource(currentEntry) ? currentEntry : null;
-  const playableTrackCount = viewedTracks.reduce(
+  const playableTrackCount = viewedRelease?.tracks.reduce(
     (count, item) => count + (playbackSource(item) ? 1 : 0),
     0
-  );
+  ) ?? 0;
   const renderer = remotePlaybackEnabled(entry) ? getRenderer() : null;
   const playing = !!entry && (renderer ? remoteCommands.state.playing : browserPlayback.playing);
   let currentTime = 0;
@@ -137,10 +135,11 @@ function syncMiniPlayer() {
 }
 
 function syncPlayerUi() {
-  if (currentOut) {
-    const activeEntry = currentTracks[currentIndex];
-    renderTrackPlaybackControls(currentOut, {
-      isCurrentTrack: (index) => isSamePlaybackTrack(activeEntry, viewedTracks[index]),
+  if (viewedRelease) {
+    const { out, tracks } = viewedRelease;
+    const activeEntry = currentQueue.tracks[currentIndex];
+    renderTrackPlaybackControls(out, {
+      isCurrentTrack: (index) => isSamePlaybackTrack(activeEntry, tracks[index]),
       playing: remotePlaybackEnabled(activeEntry) ? remoteCommands.state.playing : browserPlayback.playing,
     });
   }
@@ -159,7 +158,7 @@ function clearCurrentPlayback() {
 }
 
 async function playIndex(index) {
-  const entry = currentTracks[index];
+  const entry = currentQueue.tracks[index];
   const source = playbackSource(entry);
   if (!source) return;
 
@@ -176,7 +175,7 @@ async function playIndex(index) {
       currentIndex = index;
       activeLocalSource = getActiveLibrarySource();
       syncPlayerUi();
-      mediaSession.updateMetadata(entry, currentCoverImages);
+      mediaSession.updateMetadata(entry, currentQueue.coverImages);
     }
     if (resuming) await browserPlayback.toggle();
     else await browserPlayback.setPlaying(true);
@@ -192,7 +191,7 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   if (currentIndex === index && !waitedForQueue) {
     return remoteCommands.setPlaying(!remoteCommands.state.playing);
   }
-  const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
+  const queue = remoteQueue(currentQueue.tracks, index, remotePlaybackEnabled);
   if (activeLocalSource) {
     activeLocalSource = null;
     browserPlayback.clear();
@@ -210,18 +209,19 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   remoteCommands.resetStatus();
   remoteStatePoller.start();
   syncPlayerUi();
-  mediaSession.updateMetadata(entry, currentCoverImages);
+  mediaSession.updateMetadata(entry, currentQueue.coverImages);
   return remoteCommands.setPlaying(true);
 }
 
 function applyRemoteState(state) {
-  const remoteState = readRemoteState(state, currentTracks);
+  const { tracks, coverImages } = currentQueue;
+  const remoteState = readRemoteState(state, tracks);
   const remoteIndex = remoteState.index;
   const trackChanged = remoteIndex >= 0 && remoteIndex !== currentIndex;
   remoteCommands.updateStatus(remoteState, trackChanged);
   if (trackChanged) {
     currentIndex = remoteIndex;
-    mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
+    mediaSession.updateMetadata(tracks[remoteIndex], coverImages);
   }
   syncPlayerUi();
 }
@@ -243,27 +243,28 @@ function handlePlaybackContextChange() {
 }
 
 async function playViewedIndex(index) {
-  const entry = viewedTracks[index];
-  const source = playbackSource(entry);
-  if (!source) return;
+  if (!viewedRelease) return;
+  const { tracks, coverImages } = viewedRelease;
+  const entry = tracks[index];
+  if (!playbackSource(entry)) return;
 
-  const activeEntry = currentTracks[currentIndex];
+  const activeEntry = currentQueue.tracks[currentIndex];
   if (isSamePlaybackTrack(activeEntry, entry)) {
     await playIndex(currentIndex);
     return;
   }
 
-  currentTracks = [...viewedTracks];
-  currentCoverImages = viewedCoverImages;
+  currentQueue = { tracks: [...tracks], coverImages };
   currentIndex = -1;
   await playIndex(index);
 }
 
 function playNextTrack() {
-  const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
+  const { tracks } = currentQueue;
+  const remote = remotePlaybackEnabled(tracks[currentIndex]);
   const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
-  for (let index = currentIndex + 1; index < currentTracks.length; index += 1) {
-    if (isPlayable(currentTracks[index])) {
+  for (let index = currentIndex + 1; index < tracks.length; index += 1) {
+    if (isPlayable(tracks[index])) {
       playIndex(index);
       return;
     }
@@ -273,7 +274,8 @@ function playNextTrack() {
 }
 
 function playPreviousTrack() {
-  const remote = remotePlaybackEnabled(currentTracks[currentIndex]);
+  const { tracks } = currentQueue;
+  const remote = remotePlaybackEnabled(tracks[currentIndex]);
   const isPlayable = remote ? remotePlaybackEnabled : playbackSource;
   if ((remote ? remoteCommands.state.currentTime : browserPlayback.position.currentTime) > 3) {
     if (remote) remoteCommands.seek(0);
@@ -281,7 +283,7 @@ function playPreviousTrack() {
     return;
   }
   for (let index = currentIndex - 1; index >= 0; index -= 1) {
-    if (isPlayable(currentTracks[index])) {
+    if (isPlayable(tracks[index])) {
       playIndex(index);
       return;
     }
@@ -295,20 +297,12 @@ onLibrarySourceChange(handlePlaybackContextChange);
 window.addEventListener("playback-output-change", handlePlaybackContextChange);
 
 export function bindTrackPlayback(out, flatTracks, coverImages = null) {
-  currentOut = out;
-  viewedTracks = flatTracks;
-  viewedCoverImages = coverImages || null;
-
-  // First-ever play on a freshly loaded page: nothing is queued yet, so the
-  // playing queue's cover should track what's on screen until playback starts.
-  if (currentIndex < 0) currentCoverImages = viewedCoverImages;
-
+  viewedRelease = { out, tracks: flatTracks, coverImages };
   bindTrackPlaybackControls(out, playViewedIndex);
   syncPlayerUi();
 }
 
 export function leaveTrackPlaybackView() {
-  currentOut = null;
-  viewedTracks = [];
+  viewedRelease = null;
   syncMiniPlayer();
 }
