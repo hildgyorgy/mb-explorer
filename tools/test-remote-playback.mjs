@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseClock, readRemoteState, remoteItem } from "../assets/js/features/remotePlayback.js";
+import { nextRemoteItem, parseClock, readRemoteState, remoteItem, remoteQueue } from "../assets/js/features/remotePlayback.js";
 
 const entry = {
   title: "A & B",
@@ -18,6 +18,14 @@ assert.match(item.metadata, /duration="0:02:05"/);
 assert.match(item.metadata, /https:\/\/music\.example\/track\?a=1&amp;b=2/);
 assert.equal(parseClock("1:02:03"), 3723);
 assert.equal(parseClock("bad"), 0);
+const later = { localTrack: { playbackUrl: "https://music.example/later", track: {} } };
+const tracks = [entry, { title: "Unavailable" }, later];
+const isPlayable = (track) => !!track?.localTrack?.playbackUrl;
+const queue = remoteQueue(tracks, 0, isPlayable);
+assert.deepEqual(queue.items.map((queued) => queued.uri), [entry.localTrack.playbackUrl, later.localTrack.playbackUrl]);
+assert.equal(queue.current.uri, entry.localTrack.playbackUrl);
+assert.equal(queue.next.uri, later.localTrack.playbackUrl);
+assert.equal(nextRemoteItem(tracks, 2, isPlayable), null);
 assert.deepEqual(readRemoteState({
   CurrentURI: entry.localTrack.playbackUrl,
   CurrentTransportState: "PLAYING",

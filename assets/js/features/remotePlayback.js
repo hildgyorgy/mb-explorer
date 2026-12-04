@@ -28,6 +28,19 @@ export function remoteItem(entry) {
   };
 }
 
+export function nextRemoteItem(tracks, index, isPlayable) {
+  const entry = tracks.slice(index + 1).find(isPlayable);
+  return entry ? remoteItem(entry) : null;
+}
+
+export function remoteQueue(tracks, index, isPlayable) {
+  return {
+    current: remoteItem(tracks[index]),
+    next: nextRemoteItem(tracks, index, isPlayable),
+    items: tracks.slice(index).filter(isPlayable).map(remoteItem),
+  };
+}
+
 export function parseClock(value) {
   const parts = String(value || "").split(":").map(Number);
   if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return 0;

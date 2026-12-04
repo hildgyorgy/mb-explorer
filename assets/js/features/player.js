@@ -8,7 +8,7 @@ import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
-import { remoteItem, readRemoteState } from "./remotePlayback.js";
+import { nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserAudioSource } from "./browserAudioSource.js";
 
 const audio = new Audio();
@@ -223,13 +223,12 @@ async function playIndex(index) {
       syncPlayerUi();
       return;
     }
-    const nextEntry = currentTracks.slice(index + 1).find((item) => remotePlaybackEnabled(item));
-    const remoteItems = currentTracks.slice(index).filter((item) => remotePlaybackEnabled(item)).map(remoteItem);
+    const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
     const sessionId = ++remoteSessionId;
     activeRemoteRenderer = { ...getRenderer() };
     remoteQueuePending = sessionId;
     audio.pause();
-    const queueRequest = setCurrentAndNext(remoteItem(entry), nextEntry ? remoteItem(nextEntry) : null, remoteItems);
+    const queueRequest = setCurrentAndNext(queue.current, queue.next, queue.items);
     remoteCommandInFlight = queueRequest.catch(() => {});
     let queueResult;
     try {
@@ -307,9 +306,9 @@ function startRemoteStatePolling() {
         currentIndex = remoteIndex;
         if (!bridgeManagesQueue) {
           // Previously released Bridges still rely on the client at a transition.
-          const nextEntry = currentTracks.slice(remoteIndex + 1).find((item) => remotePlaybackEnabled(item));
-          if (nextEntry) {
-            const nextRequest = setNext(remoteItem(nextEntry));
+          const nextItem = nextRemoteItem(currentTracks, remoteIndex, remotePlaybackEnabled);
+          if (nextItem) {
+            const nextRequest = setNext(nextItem);
             remoteCommandInFlight = nextRequest.catch(() => {});
             try { await nextRequest; }
             catch (error) { console.debug("Could not prepare the next remote track:", error); }
