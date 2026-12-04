@@ -6,6 +6,7 @@ import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySo
 import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, getRendererVolume, setRendererVolume, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, ICONS } from "../ui/miniPlayer.js";
+import { createMediaSessionController } from "./mediaSession.js";
 
 const audio = new Audio();
 let objectUrl = "";
@@ -31,6 +32,11 @@ let remoteCommandInFlight = Promise.resolve();
 let remoteSeekPreview = null;
 let volumeRequestId = 0;
 let volumeLevel = null;
+const mediaSession = createMediaSessionController(audio, {
+  getCurrentIndex: () => currentIndex,
+  onPrevious: playPreviousLocalTrack,
+  onNext: playNextLocalTrack,
+});
 
 function remotePlaybackEnabled(entry) {
   return getActiveLibrarySource() === "navidrome" &&
@@ -195,106 +201,6 @@ function formatOutput(entry) {
     return `UPNP • ${getRenderer()?.friendlyName || "Renderer"}`;
   }
   return "SYSTEM AUDIO";
-}
-
-/* ============================================================
-   Media Session — surfaces now-playing info to the OS
-   (Control Center, lock screen, AirPlay receivers, etc.)
-   ============================================================ */
-
-function mediaSessionSupported() {
-  return "mediaSession" in navigator;
-}
-
-function buildArtwork(coverImages) {
-  const thumb = coverImages?.thumb || "";
-  const large = coverImages?.large || coverImages?.full || "";
-  const full = coverImages?.full || "";
-  const artwork = [];
-  const sources = new Set();
-
-  const addArtwork = (src, sizes = "") => {
-    if (!src || sources.has(src)) return;
-    sources.add(src);
-    artwork.push({
-      src,
-      ...(sizes ? { sizes, type: "image/jpeg" } : {}),
-    });
-  };
-
-  // Cover Art Archive's deprecated small/large aliases are 250 and 500 px.
-  // When an API fallback points at the original image, omit the size hint.
-  if (thumb !== large && thumb !== full) addArtwork(thumb, "250x250");
-  if (large !== full) addArtwork(large, "500x500");
-  addArtwork(full);
-  if (!artwork.length) addArtwork(large || thumb);
-
-  return artwork;
-}
-
-function updateMediaSessionMetadata(entry) {
-  if (!mediaSessionSupported() || typeof MediaMetadata !== "function") return;
-
-  const title = entry?.title || entry?.localTrack?.track?.title || entry?.localTrack?.file?.name || "";
-  const artist = entry?.artist || entry?.localTrack?.album?.artist_name || "";
-  const album = entry?.localTrack?.album?.album_name || "";
-
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title,
-    artist,
-    album,
-    artwork: buildArtwork(currentCoverImages),
-  });
-}
-
-function updateMediaSessionPlaybackState(state) {
-  if (!mediaSessionSupported()) return;
-  navigator.mediaSession.playbackState = state;
-}
-
-function updateMediaSessionPositionState() {
-  if (!mediaSessionSupported() || !("setPositionState" in navigator.mediaSession)) return;
-
-  const duration = audio.duration;
-  if (!Number.isFinite(duration) || duration <= 0) return;
-
-  try {
-    navigator.mediaSession.setPositionState({
-      duration,
-      playbackRate: audio.playbackRate || 1,
-      position: Math.min(audio.currentTime, duration),
-    });
-  } catch (error) {
-    // Some browsers reject calls made while metadata/duration is still settling — safe to ignore.
-  }
-}
-
-function bindMediaSessionActionsOnce() {
-  if (!mediaSessionSupported() || bindMediaSessionActionsOnce.bound) return;
-  bindMediaSessionActionsOnce.bound = true;
-
-  const register = (action, handler) => {
-    try {
-      navigator.mediaSession.setActionHandler(action, handler);
-    } catch (error) {
-      console.debug(`Media Session action is not supported: ${action}`, error);
-    }
-  };
-
-  register("play", () => {
-    if (currentIndex < 0 || !audio.src) return;
-    audio.play().catch((error) => {
-      console.warn("Could not resume from the system media controls:", error);
-    });
-  });
-  register("pause", () => {
-    if (currentIndex >= 0) audio.pause();
-  });
-  register("previoustrack", playPreviousLocalTrack);
-  register("nexttrack", playNextLocalTrack);
-  register("seekto", (event) => {
-    if (Number.isFinite(event.seekTime)) audio.currentTime = event.seekTime;
-  });
 }
 
 function ensureMiniPlayer() {
@@ -483,8 +389,8 @@ function clearCurrentPlayback() {
   currentIndex = -1;
   activeLocalSource = null;
   syncPlayerUi();
-  updateMediaSessionPlaybackState("none");
-  if (mediaSessionSupported()) navigator.mediaSession.metadata = null;
+  mediaSession.setPlaybackState("none");
+  mediaSession.clearMetadata();
 }
 
 async function playIndex(index) {
@@ -530,7 +436,7 @@ async function playIndex(index) {
     remoteSeekPreview = null;
     startRemoteStatePolling();
     syncPlayerUi();
-    updateMediaSessionMetadata(entry);
+    mediaSession.updateMetadata(entry, currentCoverImages);
     try {
       const playRequest = playRenderer();
       remoteCommandInFlight = playRequest.catch(() => {});
@@ -562,7 +468,7 @@ async function playIndex(index) {
   activeLocalSource = getActiveLibrarySource();
   audio.src = source.kind === "file" ? objectUrl : source.value;
   syncPlayerUi();
-  updateMediaSessionMetadata(entry);
+  mediaSession.updateMetadata(entry, currentCoverImages);
 
   try {
     await audio.play();
@@ -608,7 +514,7 @@ function startRemoteStatePolling() {
             if (sessionId !== remoteSessionId) return;
           }
         }
-        updateMediaSessionMetadata(currentTracks[remoteIndex]);
+        mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
       }
       syncPlayerUi();
     } catch (error) { console.debug("Remote renderer state unavailable:", error); }
@@ -699,24 +605,24 @@ function playPreviousLocalTrack() {
 
 audio.addEventListener("play", () => {
   syncPlayerUi();
-  updateMediaSessionPlaybackState("playing");
+  mediaSession.setPlaybackState("playing");
 });
 audio.addEventListener("pause", () => {
   syncPlayerUi();
-  updateMediaSessionPlaybackState(currentIndex >= 0 ? "paused" : "none");
+  mediaSession.setPlaybackState(currentIndex >= 0 ? "paused" : "none");
 });
 audio.addEventListener("ended", playNextLocalTrack);
 audio.addEventListener("timeupdate", () => {
   syncMiniPlayer();
-  updateMediaSessionPositionState();
+  mediaSession.updatePositionState();
 });
 audio.addEventListener("durationchange", syncMiniPlayer);
 audio.addEventListener("loadedmetadata", () => {
   syncMiniPlayer();
-  updateMediaSessionPositionState();
+  mediaSession.updatePositionState();
 });
 
-bindMediaSessionActionsOnce();
+mediaSession.bindActions();
 onLibrarySourceChange(handlePlaybackContextChange);
 window.addEventListener("playback-output-change", handlePlaybackContextChange);
 
