@@ -5,7 +5,7 @@
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
 import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, seekBridgeRenderer } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
-import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
+import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
 import { nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
@@ -71,13 +71,6 @@ async function seekRemoteTrack(seconds) {
   if (sessionId === remoteSessionId) syncMiniPlayer();
 }
 
-function formatOutput(entry) {
-  if (remotePlaybackEnabled(entry)) {
-    return `UPNP • ${getRenderer()?.friendlyName || "Renderer"}`;
-  }
-  return "SYSTEM AUDIO";
-}
-
 function ensureMiniPlayer() {
   if (miniPlayer?.isConnected) return miniPlayer;
 
@@ -117,72 +110,35 @@ function ensureMiniPlayer() {
 
 function syncMiniPlayer() {
   const player = ensureMiniPlayer();
-  const entry = currentTracks[currentIndex];
-  const hasTrack = currentIndex >= 0 && !!playbackSource(entry);
+  const currentEntry = currentTracks[currentIndex];
+  const entry = playbackSource(currentEntry) ? currentEntry : null;
   const playableTrackCount = viewedTracks.reduce(
     (count, item) => count + (playbackSource(item) ? 1 : 0),
     0
   );
-  const hasPlayableTracks = playableTrackCount > 0;
-  const shouldShowPlayer = hasTrack || hasPlayableTracks;
-
-  player.hidden = !shouldShowPlayer;
-  document.body.classList.toggle("has-mini-player", shouldShowPlayer);
-  if (!shouldShowPlayer) {
-    volumeControl.close();
-    return;
+  const renderer = remotePlaybackEnabled(entry) ? getRenderer() : null;
+  const playing = !!entry && (renderer ? remotePlaying : !audio.paused && !audio.ended);
+  let currentTime = 0;
+  let duration = 0;
+  if (renderer) {
+    currentTime = remoteSeekPreview ?? remoteCurrentTime;
+    duration = remoteDuration;
+  } else if (entry) {
+    currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    duration = Number.isFinite(audio.duration) ? audio.duration : 0;
   }
 
-  const volumeAvailable = hasTrack && remotePlaybackEnabled(entry) && !!getRenderer()?.renderingControlUrl;
-  volumeControl.setAvailable(volumeAvailable);
-
-  const isPlaying = hasTrack && (remotePlaybackEnabled(entry) ? remotePlaying : (!audio.paused && !audio.ended));
-  const toggle = player.querySelector(".mini-player-toggle");
-  toggle.innerHTML = isPlaying ? ICONS.pause : ICONS.play;
-  toggle.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
-
-  const previous = player.querySelector('[data-player-action="previous"]');
-  const next = player.querySelector('[data-player-action="next"]');
-  previous.disabled = !hasTrack;
-  next.disabled = !hasTrack;
-
-  const progress = player.querySelector(".mini-player-progress");
-  progress.disabled = !hasTrack;
-
-  if (!hasTrack) {
-    player.querySelector(".mini-player-title").textContent = "Ready to play";
-    player.querySelector(".mini-player-artist").textContent =
-      `${playableTrackCount.toLocaleString()} available ${playableTrackCount === 1 ? "track" : "tracks"}`;
-    player.querySelector(".mini-player-quality").textContent = "";
-    player.querySelector(".mini-player-output").textContent = "";
-    progress.max = "0";
-    progress.value = "0";
-    progress.style.setProperty("--player-progress", "0%");
-    const time = player.querySelector(".mini-player-time");
-    time.textContent = "0:00 / 0:00";
-    time.dataset.currentTime = "0:00";
-    return;
-  }
-
-  player.querySelector(".mini-player-title").textContent =
-    entry.title || entry.localTrack.track?.title || entry.localTrack.file?.name || "";
-  player.querySelector(".mini-player-artist").textContent =
-    formatArtistAlbum(entry);
-  player.querySelector(".mini-player-quality").textContent =
-    formatSource(entry.localTrack.track, getActiveLibrarySource());
-  player.querySelector(".mini-player-output").textContent = formatOutput(entry);
-
-  const duration = remotePlaybackEnabled(entry) ? remoteDuration : (Number.isFinite(audio.duration) ? audio.duration : 0);
-  const currentTime = remotePlaybackEnabled(entry) ? (remoteSeekPreview ?? remoteCurrentTime) : (Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
-  progress.max = String(duration);
-  progress.value = String(Math.min(currentTime, duration || currentTime));
-  progress.style.setProperty(
-    "--player-progress",
-    duration ? `${(currentTime / duration) * 100}%` : "0%"
-  );
-  const time = player.querySelector(".mini-player-time");
-  time.textContent = `${formatTime(currentTime)} / ${formatTime(duration)}`;
-  time.dataset.currentTime = formatTime(currentTime);
+  renderMiniPlayer(player, {
+    entry,
+    playableTrackCount,
+    playing,
+    source: getActiveLibrarySource(),
+    rendererName: renderer ? renderer.friendlyName || "Renderer" : null,
+    currentTime,
+    duration,
+  });
+  if (!entry && playableTrackCount === 0) volumeControl.close();
+  else volumeControl.setAvailable(!!renderer?.renderingControlUrl);
 }
 
 function syncPlayerUi() {

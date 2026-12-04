@@ -1,4 +1,4 @@
-export const ICONS = {
+const ICONS = {
   previous: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M18 6l-8 6 8 6V6z"/></svg>`,
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`,
   pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg>`,
@@ -90,4 +90,44 @@ export function createMiniPlayer() {
       <span class="mini-player-output"></span>
     </div>`;
   return miniPlayer;
+}
+
+export function renderMiniPlayer(player, { entry, playableTrackCount, playing, source, rendererName, currentTime, duration }) {
+  const hasTrack = !!entry;
+  const visible = hasTrack || playableTrackCount > 0;
+  player.hidden = !visible;
+  document.body.classList.toggle("has-mini-player", visible);
+  if (!visible) return;
+
+  const toggle = player.querySelector(".mini-player-toggle");
+  toggle.innerHTML = playing ? ICONS.pause : ICONS.play;
+  toggle.setAttribute("aria-label", playing ? "Pause" : "Play");
+  player.querySelector('[data-player-action="previous"]').disabled = !hasTrack;
+  player.querySelector('[data-player-action="next"]').disabled = !hasTrack;
+
+  const title = player.querySelector(".mini-player-title");
+  const artist = player.querySelector(".mini-player-artist");
+  const quality = player.querySelector(".mini-player-quality");
+  const output = player.querySelector(".mini-player-output");
+  if (entry) {
+    title.textContent = entry.title || entry.localTrack.track?.title || entry.localTrack.file?.name || "";
+    artist.textContent = formatArtistAlbum(entry);
+    quality.textContent = formatSource(entry.localTrack.track, source);
+    output.textContent = rendererName ? `UPNP • ${rendererName}` : "SYSTEM AUDIO";
+  } else {
+    title.textContent = "Ready to play";
+    artist.textContent = `${playableTrackCount.toLocaleString()} available ${playableTrackCount === 1 ? "track" : "tracks"}`;
+    quality.textContent = "";
+    output.textContent = "";
+  }
+
+  const progress = player.querySelector(".mini-player-progress");
+  progress.disabled = !hasTrack;
+  progress.max = String(duration);
+  progress.value = String(Math.min(currentTime, duration || currentTime));
+  progress.style.setProperty("--player-progress", duration ? `${(currentTime / duration) * 100}%` : "0%");
+  const time = player.querySelector(".mini-player-time");
+  const elapsed = formatTime(currentTime);
+  time.textContent = `${elapsed} / ${formatTime(duration)}`;
+  time.dataset.currentTime = elapsed;
 }
