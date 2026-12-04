@@ -13,6 +13,7 @@ import { renderReleasePage } from "./features/releasePage.js";
 
 import { createMobileHeaderController } from "./ui/mobileHeader.js";
 import { bindLocalLibraryPicker } from "./services/localLibrary.js";
+import { bindLocalLibraryReport } from "./ui/localLibraryReport.js";
 import { leaveTrackPlaybackView } from "./features/player.js";
 import { bindNavidromePicker } from "./ui/navidromePicker.js";
 import { bindPlaybackSetup } from "./ui/playbackSetup.js";
@@ -81,7 +82,7 @@ export const App = Object.freeze({
     const emptyStateHtml = document.getElementById("emptyState")?.outerHTML || "";
 
     const bindHomeActions = () => {
-      bindLocalLibraryPicker(document);
+      bindLocalLibraryPicker(document, bindLocalLibraryReport(document));
       bindNavidromePicker(document);
       bindPlaybackSetup(document);
       bindReleaseLayoutControls(document);

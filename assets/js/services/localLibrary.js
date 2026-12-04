@@ -213,56 +213,6 @@ async function loadLibraryReport() {
   }
 }
 
-function albumReportName(album) {
-  const artist = String(album?.artist || "").trim();
-  const title = String(album?.title || "").trim();
-  return [artist, title].filter(Boolean).join(" — ") || "Unknown album metadata";
-}
-
-function renderLocalLibraryReport(root) {
-  const dialog = root.getElementById("localInventoryDialog");
-  if (!dialog || !localLibraryReport) return false;
-  const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-  const categories = [
-    ["ready", "localReadyAlbums", "localReadyCount"],
-    ["partial", "localPartialAlbums", "localPartialCount"],
-    ["untagged", "localUntaggedAlbums", "localUntaggedCount"],
-    ["incomplete", "localIncompleteAlbums", "localIncompleteCount"],
-  ];
-
-  for (const [category, listId, countId] of categories) {
-    const albums = localLibraryReport.albums
-      .filter((album) => album.category === category)
-      .sort((a, b) => collator.compare(a.artist || "", b.artist || "") ||
-        collator.compare(a.title || "", b.title || ""));
-    const list = root.getElementById(listId);
-    root.getElementById(countId).textContent = String(albums.length);
-    list.replaceChildren();
-    for (const album of albums) {
-      const item = root.createElement("li");
-      const name = albumReportName(album);
-      if (album.mbid) {
-        const link = root.createElement("a");
-        link.href = `https://musicbrainz.org/release/${album.mbid}`;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = name;
-        item.append(link);
-      } else {
-        item.append(name);
-      }
-      if (album.issues?.length) {
-        const issues = root.createElement("small");
-        issues.className = "library-inventory-issues";
-        issues.textContent = album.issues.join("; ");
-        item.append(issues);
-      }
-      list.append(item);
-    }
-  }
-  return true;
-}
-
 function statusText() {
   if (libraryError) return libraryError;
   if (!selectedLibrary) {
@@ -297,6 +247,10 @@ export function getLocalFile(relativePath) {
 
 export function getLocalLibrary() {
   return selectedLibrary;
+}
+
+export function getLocalLibraryReport() {
+  return localLibraryReport;
 }
 
 export function getLocalLibrarySummary() {
@@ -441,26 +395,17 @@ export function searchLocalLibrary(query, limit = 50) {
     });
 }
 
-export function bindLocalLibraryPicker(root = document) {
+export function bindLocalLibraryPicker(root, reportView) {
   const button = root.getElementById("openMusicFolder");
   const indexButton = root.getElementById("createLibraryIndex");
   const input = root.getElementById("musicFolderInput");
   const indexInput = root.getElementById("indexMusicFolderInput");
   const status = root.getElementById("musicFolderStatus");
-  const reportButton = root.getElementById("showLocalInventory");
-  const reportDialog = root.getElementById("localInventoryDialog");
 
   if (!button || !indexButton || !input || !indexInput || !status || button.dataset.bound === "1") return;
   button.dataset.bound = "1";
   renderStatus(status);
-  if (reportButton) reportButton.hidden = !localLibraryReport;
-
-  const showReport = () => {
-    if (!renderLocalLibraryReport(root)) return;
-    reportButton?.closest("dialog")?.close();
-    reportDialog?.showModal();
-  };
-  reportButton?.addEventListener("click", showReport);
+  reportView.refresh();
 
   async function connectFileMap(filesByPath, { activate = true } = {}) {
     if (activate) setActiveLibrarySource("local");
@@ -482,7 +427,7 @@ export function bindLocalLibraryPicker(root = document) {
     }
 
     renderStatus(status);
-    if (reportButton) reportButton.hidden = !localLibraryReport;
+    reportView.refresh();
     notifyLibraryState();
   }
 
@@ -542,7 +487,7 @@ export function bindLocalLibraryPicker(root = document) {
       const json = `${JSON.stringify(result.library, null, 4)}\n`;
       const reportJson = `${JSON.stringify(result.report, null, 4)}\n`;
       localLibraryReport = result.report;
-      if (reportButton) reportButton.hidden = false;
+      reportView.refresh();
       const reused = result.reusedAlbumCount
         ? ` ${result.reusedAlbumCount.toLocaleString()} unchanged albums reused.`
         : "";
@@ -551,7 +496,7 @@ export function bindLocalLibraryPicker(root = document) {
 
       if (!approved) {
         status.textContent = `Index created but not saved.\n${summary}`;
-        showReport();
+        reportView.show();
         return;
       }
 
@@ -580,7 +525,7 @@ export function bindLocalLibraryPicker(root = document) {
       setActiveLibrarySource("local");
       notifyLibraryState();
       if (result.warnings.length) console.warn("Library index warnings:", result.warnings);
-      showReport();
+      reportView.show();
     } catch (error) {
       if (error?.name === "AbortError") return;
       libraryError = error?.message || "Could not create library.json.";
