@@ -1,6 +1,6 @@
 # Current status
 
-Implementation reviewed at `0f1e4b8` (2026-12-04). Explorer 1.6.1 is published on GitHub Pages and as a source release. Bridge 0.2.6 with bundled Explorer 1.6.1 is published as an Apple Silicon DMG. The release description says it is Developer ID signed and Apple notarized.
+Explorer 1.7.0 and Bridge 0.2.7 were released from `07ab4de` (2026-12-04). Explorer is available on GitHub Pages and as a source release. The Apple Silicon DMG bundles Explorer 1.7.0. It was signed with Developer ID, notarized by Apple and checked locally before publication.
 
 ## Working features
 
@@ -14,7 +14,7 @@ Implementation reviewed at `0f1e4b8` (2026-12-04). Explorer 1.6.1 is published o
 
 - The local index model expects one folder per MusicBrainz release and correctly tagged files. Only FLAC and M4A are indexed. Persistent folder access depends on browser support and permission policy.
 - The hosted app is static. Local music is not uploaded; UPnP needs the separate Bridge and a reachable browser-to-Bridge address.
-- The Bridge 0.2.6 + Explorer 1.6.1 GitHub release exists, but the workflow run at that commit was cancelled before any job step. The end-to-end signed Actions release path is therefore unverified. The release method cannot be inferred from the repository alone.
+- Bridge 0.2.7 was built and notarized locally. The end-to-end signed Actions release path remains unverified. The `bridge-release` environment had no signing secrets at release time.
 
 ## Next session
 
