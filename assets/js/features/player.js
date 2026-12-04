@@ -3,10 +3,11 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, getRendererVolume, setRendererVolume, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
+import { getRenderer, setCurrentAndNext, setNext, playRenderer, callRenderer, getRendererState, stopBridgeRenderer, seekBridgeRenderer, didlMetadata } from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
-import { createMiniPlayer, ICONS, volumePercent, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
+import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
+import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
 
 const audio = new Audio();
 let objectUrl = "";
@@ -30,8 +31,7 @@ let remoteSessionId = 0;
 let pendingRemoteStop = Promise.resolve();
 let remoteCommandInFlight = Promise.resolve();
 let remoteSeekPreview = null;
-let volumeRequestId = 0;
-let volumeLevel = null;
+let volumeControl = null;
 const mediaSession = createMediaSessionController(audio, {
   getCurrentIndex: () => currentIndex,
   onPrevious: playPreviousLocalTrack,
@@ -87,55 +87,6 @@ function didlDuration(value) {
   return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
-function closeRendererVolume() {
-  volumeRequestId += 1;
-  volumeLevel = null;
-  const control = miniPlayer?.querySelector(".mini-player-volume");
-  if (!control) return;
-  control.querySelector(".mini-player-volume-popover").hidden = true;
-  control.querySelector(".mini-player-volume-button").setAttribute("aria-expanded", "false");
-}
-
-async function openRendererVolume() {
-  const target = getRenderer();
-  if (target?.mode !== "bridge" || !target.renderingControlUrl) return;
-  const control = miniPlayer.querySelector(".mini-player-volume");
-  const slider = control.querySelector(".mini-player-volume-range");
-  const status = control.querySelector(".mini-player-volume-status");
-  const popover = control.querySelector(".mini-player-volume-popover");
-  const requestId = ++volumeRequestId;
-  popover.hidden = false;
-  control.querySelector(".mini-player-volume-button").setAttribute("aria-expanded", "true");
-  slider.disabled = true;
-  control.querySelector(".mini-player-volume-value").textContent = "—";
-  status.textContent = "Loading volume…";
-  try {
-    const result = await getRendererVolume(target);
-    if (requestId !== volumeRequestId) return;
-    const minimum = Number(result.min);
-    const maximum = Number(result.max);
-    const current = Number(result.volume);
-    if (!Number.isInteger(minimum) || !Number.isInteger(maximum) ||
-        !Number.isInteger(current) || minimum >= maximum) {
-      throw new Error("Invalid volume response");
-    }
-    slider.min = String(minimum);
-    slider.max = String(maximum);
-    slider.value = String(Math.max(minimum, Math.min(maximum, current)));
-    volumeLevel = Number(slider.value);
-    slider.disabled = false;
-    control.querySelector(".mini-player-volume-value").textContent =
-      `${volumePercent(volumeLevel, minimum, maximum)}%`;
-    control.querySelector(".mini-player-volume-button").title = "UPnP volume";
-    status.textContent = "";
-  } catch (error) {
-    if (requestId !== volumeRequestId) return;
-    control.querySelector(".mini-player-volume-button").title = "UPnP volume unavailable";
-    status.textContent = "Volume unavailable";
-    console.warn("Could not read UPnP volume:", error);
-  }
-}
-
 function formatOutput(entry) {
   if (remotePlaybackEnabled(entry)) {
     return `UPNP • ${getRenderer()?.friendlyName || "Renderer"}`;
@@ -174,47 +125,7 @@ function ensureMiniPlayer() {
     seekRemoteTrack(nextTime);
   });
 
-  const volumeControl = miniPlayer.querySelector(".mini-player-volume");
-  volumeControl.querySelector(".mini-player-volume-button").addEventListener("click", () => {
-    const popover = volumeControl.querySelector(".mini-player-volume-popover");
-    if (popover.hidden) openRendererVolume();
-    else closeRendererVolume();
-  });
-  const volumeSlider = volumeControl.querySelector(".mini-player-volume-range");
-  volumeSlider.addEventListener("input", () => {
-    volumeControl.querySelector(".mini-player-volume-value").textContent =
-      `${volumePercent(Number(volumeSlider.value), Number(volumeSlider.min), Number(volumeSlider.max))}%`;
-  });
-  volumeSlider.addEventListener("change", async () => {
-    const target = getRenderer();
-    if (target?.mode !== "bridge" || !target.renderingControlUrl) return;
-    const requested = Number(volumeSlider.value);
-    const previous = volumeLevel;
-    const requestId = volumeRequestId;
-    const status = volumeControl.querySelector(".mini-player-volume-status");
-    volumeSlider.disabled = true;
-    try {
-      await setRendererVolume(target, requested);
-      if (requestId !== volumeRequestId) return;
-      volumeLevel = requested;
-      status.textContent = "";
-    } catch (error) {
-      if (requestId !== volumeRequestId) return;
-      if (previous !== null) volumeSlider.value = String(previous);
-      volumeControl.querySelector(".mini-player-volume-value").textContent =
-        `${volumePercent(Number(volumeSlider.value), Number(volumeSlider.min), Number(volumeSlider.max))}%`;
-      status.textContent = "Volume change failed";
-      console.warn("Could not change UPnP volume:", error);
-    } finally {
-      if (requestId === volumeRequestId) volumeSlider.disabled = false;
-    }
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (!volumeControl.contains(event.target)) closeRendererVolume();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeRendererVolume();
-  });
+  volumeControl = bindMiniPlayerVolume(miniPlayer);
 
   document.body.appendChild(miniPlayer);
   return miniPlayer;
@@ -234,14 +145,12 @@ function syncMiniPlayer() {
   player.hidden = !shouldShowPlayer;
   document.body.classList.toggle("has-mini-player", shouldShowPlayer);
   if (!shouldShowPlayer) {
-    closeRendererVolume();
+    volumeControl.close();
     return;
   }
 
-  const volumeControl = player.querySelector(".mini-player-volume");
   const volumeAvailable = hasTrack && remotePlaybackEnabled(entry) && !!getRenderer()?.renderingControlUrl;
-  if (!volumeAvailable && !volumeControl.hidden) closeRendererVolume();
-  volumeControl.hidden = !volumeAvailable;
+  volumeControl.setAvailable(volumeAvailable);
 
   const isPlaying = hasTrack && (remotePlaybackEnabled(entry) ? remotePlaying : (!audio.paused && !audio.ended));
   const toggle = player.querySelector(".mini-player-toggle");
