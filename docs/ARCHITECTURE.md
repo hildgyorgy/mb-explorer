@@ -27,7 +27,7 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory; when supported, it stores the authorized directory handle in IndexedDB and a folder label in localStorage. Music files and indexes are not uploaded by the app.
 
-The local folder connection publishes the file registry, index and report together. Selecting another folder invalidates publication from a pending read, automatic restore or index build. If the user already approved a save, the requested files can still finish writing while the new folder becomes active.
+Connecting a local folder or applying a newly saved index publishes the file registry, report and playback lookups together. Selecting another folder invalidates publication from a pending read, automatic restore or index build. If the user already approved a save, the requested files can still finish writing while the new folder becomes active.
 
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
 

@@ -42,7 +42,7 @@ const root = {
     return nodes.get(id);
   },
 };
-const { bindLocalLibraryPicker, getLocalFile, getLocalLibrary, getLocalLibraryReport } =
+const { bindLocalLibraryPicker, getLocalFile, getLocalLibrary, getLocalLibraryReport, getLocalTrack } =
   await import("../assets/js/services/localLibrary.js");
 bindLocalLibraryPicker(root, { refresh() {}, show() {} });
 await new Promise(setImmediate);
@@ -108,9 +108,21 @@ await new Promise(setImmediate);
 assert.deepEqual(written, [[]]);
 assert.equal(typeof finishSave, "function");
 
+const releaseId = "32dd9da1-f858-4f1b-b7df-35b839e2f9ed";
+const recordingId = "11111111-1111-4111-8111-111111111111";
+const releaseTrackId = "22222222-2222-4222-8222-222222222222";
 choose({
-  "library.json": async () => '[{"album_name":"Newest","tracks":[]}]',
+  "library.json": async () => JSON.stringify([{
+    album_name: "Newest",
+    album_mbid: releaseId,
+    tracks: [
+      { filename: "fallback.flac", track_mbid: recordingId },
+      { filename: "exact.flac", track_mbid: recordingId, release_track_mbid: releaseTrackId },
+    ],
+  }]),
   "library-report.json": async () => '{"report_version":1,"albums":[{"title":"Newest"}]}',
+  "fallback.flac": async () => "",
+  "exact.flac": async () => "",
 });
 await new Promise(setImmediate);
 finishSave();
@@ -118,6 +130,7 @@ await new Promise(setImmediate);
 assert.deepEqual(downloads, ["library-report.json"]);
 assert.equal(getLocalLibrary()[0].album_name, "Newest");
 assert.equal(getLocalLibraryReport().albums[0].title, "Newest");
+assert.equal(getLocalTrack(releaseId, recordingId, releaseTrackId).file, getLocalFile("exact.flac"));
 assert.equal(root.getElementById("createLibraryIndex").disabled, false);
 assert.equal(updates, 2);
 
@@ -144,4 +157,23 @@ assert.deepEqual(directoryFiles, new Map([
   ["library-report.json", newest.report],
 ]));
 
-console.log("Local folder selection supersedes pending reads, restore, and index activation.");
+indexInput.files = [{ name: "notes.txt", webkitRelativePath: "Indexed/notes.txt" }];
+indexInput.dispatchEvent(new Event("change"));
+await new Promise(setImmediate);
+assert.equal(written.length, 2);
+finishSave();
+await new Promise(setImmediate);
+assert.equal(updates, 3);
+assert.deepEqual(getLocalLibrary(), []);
+assert.deepEqual(getLocalLibraryReport().albums, []);
+assert.equal(getLocalTrack(releaseId, recordingId, releaseTrackId), null);
+
+choose({
+  "library.json": async () => JSON.stringify([{ album_mbid: releaseId, tracks: [null] }]),
+});
+await new Promise(setImmediate);
+assert.equal(updates, 4);
+assert.equal(getLocalLibrary(), null);
+assert.match(root.getElementById("musicFolderStatus").textContent, /not a valid track entry/);
+
+console.log("Local folder races, index activation, track lookup, and invalid index handling passed.");

@@ -92,25 +92,20 @@ function mbidKey(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function storeSelectedFileMap(filesByPath) {
-  selectedFilesByPath = new Map(filesByPath || []);
-  return selectedFilesByPath.size;
-}
-
 function relativeTrackPath(album, track) {
   const folderPath = album?.folder_path === "." ? "" : album?.folder_path;
   return [folderPath, track?.filename].filter(Boolean).join("/");
 }
 
-function rebuildLocalIndex() {
-  localAlbumsByMbid = new Map();
-  localTracksByRelease = new Map();
+function buildLocalLookups(library, filesByPath) {
+  const albumsByMbid = new Map();
+  const tracksByRelease = new Map();
 
-  for (const album of selectedLibrary || []) {
+  for (const album of library || []) {
     const releaseKey = mbidKey(album.album_mbid);
     if (!releaseKey) continue;
 
-    localAlbumsByMbid.set(releaseKey, album);
+    albumsByMbid.set(releaseKey, album);
     const tracksByRecording = new Map();
     const tracksByReleaseTrack = new Map();
 
@@ -121,7 +116,7 @@ function rebuildLocalIndex() {
         album,
         track,
         relativePath,
-        file: getLocalFile(relativePath),
+        file: filesByPath.get(relativePath) || null,
       };
 
       const releaseTrackKey = mbidKey(track.release_track_mbid);
@@ -134,8 +129,21 @@ function rebuildLocalIndex() {
       }
     }
 
-    localTracksByRelease.set(releaseKey, { tracksByReleaseTrack, tracksByRecording });
+    tracksByRelease.set(releaseKey, { tracksByReleaseTrack, tracksByRecording });
   }
+  return { albumsByMbid, tracksByRelease };
+}
+
+function publishLocalFolder(filesByPath, { library, report, errorMessage = "", activate = true }) {
+  const { albumsByMbid, tracksByRelease } = buildLocalLookups(library, filesByPath);
+  selectedFilesByPath = new Map(filesByPath);
+  selectedLibrary = library;
+  localLibraryReport = report;
+  localAlbumsByMbid = albumsByMbid;
+  localTracksByRelease = tracksByRelease;
+  libraryError = errorMessage;
+  if (activate) setActiveLibrarySource("local");
+  notifyLibraryState();
 }
 
 function detectedAlbumFolderCount() {
@@ -166,11 +174,14 @@ function validateLibrary(data) {
     throw new Error("library.json must contain an array of albums.");
   }
 
-  const invalidAlbum = data.find(
+  const invalidAlbum = data.some(
     (album) => !album || typeof album !== "object" || !Array.isArray(album.tracks)
   );
   if (invalidAlbum) {
     throw new Error("At least one album in library.json has no valid tracks list.");
+  }
+  if (data.some((album) => album.tracks.some((track) => !track || typeof track !== "object" || Array.isArray(track)))) {
+    throw new Error("At least one track in library.json is not a valid track entry.");
   }
 
   return data;
@@ -214,13 +225,7 @@ async function connectLocalFolder(filesByPath, { activate, isCurrent }) {
   }
   if (!isCurrent()) return false;
 
-  storeSelectedFileMap(filesByPath);
-  selectedLibrary = library;
-  localLibraryReport = report;
-  libraryError = errorMessage;
-  rebuildLocalIndex();
-  if (activate) setActiveLibrarySource("local");
-  notifyLibraryState();
+  publishLocalFolder(filesByPath, { library, report, errorMessage, activate });
   return true;
 }
 
@@ -523,11 +528,7 @@ export function bindLocalLibraryPicker(root, reportView) {
         status.textContent = `Place the downloaded library.json and library-report.json files in the selected Music folder.\n${summary}`;
       }
 
-      storeSelectedFileMap(filesByPath);
-      selectedLibrary = validateLibrary(result.library);
-      rebuildLocalIndex();
-      setActiveLibrarySource("local");
-      notifyLibraryState();
+      publishLocalFolder(filesByPath, { library: validateLibrary(result.library), report: result.report });
       if (result.warnings.length) console.warn("Library index warnings:", result.warnings);
       reportView.show();
     } catch (error) {
