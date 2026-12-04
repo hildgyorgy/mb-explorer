@@ -7,14 +7,17 @@ export function createBrowserAudioSource(audio) {
     objectUrl = "";
   }
 
-  function prepare() {
-    audio.pause();
-    releaseObjectUrl();
-  }
-
   function setSource(source) {
-    objectUrl = source.kind === "file" ? URL.createObjectURL(source.value) : "";
-    audio.src = source.kind === "file" ? objectUrl : source.value;
+    const nextObjectUrl = source.kind === "file" ? URL.createObjectURL(source.value) : "";
+    try {
+      audio.pause();
+      audio.src = nextObjectUrl || source.value;
+    } catch (error) {
+      if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl);
+      throw error;
+    }
+    releaseObjectUrl();
+    objectUrl = nextObjectUrl;
   }
 
   function clear() {
@@ -24,5 +27,5 @@ export function createBrowserAudioSource(audio) {
     releaseObjectUrl();
   }
 
-  return Object.freeze({ prepare, setSource, clear });
+  return Object.freeze({ setSource, clear });
 }

@@ -213,7 +213,10 @@ async function playIndex(index) {
     const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
     const sessionId = ++remoteSessionId;
     activeRemoteRenderer = { ...getRenderer() };
-    audio.pause();
+    if (activeLocalSource) {
+      activeLocalSource = null;
+      browserAudio.clear();
+    }
     const queueRequest = remoteCommands.track(setCurrentAndNext(queue.current, queue.next, queue.items));
     remoteQueuePending = queueRequest;
     let queueResult;
@@ -227,7 +230,6 @@ async function playIndex(index) {
     }
     if (sessionId !== remoteSessionId || requestId !== playRequestId) return;
     bridgeManagesQueue = queueResult?.bridgeManagesQueue === true;
-    activeLocalSource = null;
     currentIndex = index;
     remotePlaying = false;
     remoteCurrentTime = 0;
@@ -247,16 +249,14 @@ async function playIndex(index) {
   }
 
   const resuming = currentIndex === index;
-  if (!resuming) {
-    browserAudio.prepare();
-    currentIndex = index;
-    activeLocalSource = getActiveLibrarySource();
-    browserAudio.setSource(source);
-    syncPlayerUi();
-    mediaSession.updateMetadata(entry, currentCoverImages);
-  }
-
   try {
+    if (!resuming) {
+      browserAudio.setSource(source);
+      currentIndex = index;
+      activeLocalSource = getActiveLibrarySource();
+      syncPlayerUi();
+      mediaSession.updateMetadata(entry, currentCoverImages);
+    }
     if (resuming && !audio.paused) audio.pause();
     else await audio.play();
   } catch (error) {
@@ -332,7 +332,6 @@ async function playViewedIndex(index) {
     return;
   }
 
-  browserAudio.prepare();
   currentTracks = [...viewedTracks];
   currentCoverImages = viewedCoverImages;
   currentIndex = -1;
