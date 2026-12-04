@@ -1,6 +1,8 @@
 # Architecture
 
-MusicBrainz Explorer is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup; the detailed support page loads its own local stylesheet and module so it also works in the Bridge bundle. Both HTML pages enforce a meta Content Security Policy; see `docs/CSP.md` for its source allowances and limits.
+MusicBrainz Explorer is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup. Both HTML pages enforce a meta Content Security Policy; see `docs/CSP.md` for its source allowances and limits.
+
+[App Support's shared stylesheet](https://github.com/hildgyorgy/app-support/blob/main/assets/css/style.css) is the source for the support design. After editing it in App Support, copy it verbatim to `assets/support.css` in Explorer. With both repositories checked out next to each other, run `cp ../app-support/assets/css/style.css assets/support.css` from the Explorer root. Guide-specific rules live in `assets/support-guide.css`. Both versions of the guide load the two local files, including the copy bundled with the Bridge.
 
 ## Browser modules
 

@@ -1,0 +1,65 @@
+.back-link {
+  display: inline-block;
+  margin-top: 22px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.note {
+  margin: 18px 0;
+  padding: 15px 17px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+details {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+details:first-of-type {
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details p {
+  margin: 10px 0 2px;
+  color: var(--secondary);
+}
+
+.contact {
+  margin-top: 42px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.contact h2 {
+  margin-top: 0;
+  color: var(--text);
+}
+
+.contact-link {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 10px 17px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--code);
+  font-weight: 650;
+}
+
+.wrap-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
