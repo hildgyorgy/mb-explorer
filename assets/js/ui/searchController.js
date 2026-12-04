@@ -90,7 +90,7 @@ export function setActiveResult(i) {
 /* SearchController: csak UI + keresés + választás.
  * A tényleges “load MBID” műveletet kívülről injektáljuk: onGoByMbid(mbid)
  */
-export function createSearchController({ onGoByMbid, onGoFallback }) {
+export function createSearchController({ onGoByMbid }) {
   let omni = null;
   let goBtn = null;
   let resEl = null;
@@ -159,22 +159,10 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
   }
 
   async function goByInput() {
-    if (!omni) return;
     const val = getInputValue();
-    const mbid = extractMBID(val);
-
-    if (mbid) {
-      await onGoByMbid(mbid);
-      return;
-    }
-
-    const pick = pickActiveOrFirst();
-    if (pick) {
-      await onGoByMbid(pick);
-      return;
-    }
-
-    if (onGoFallback) await onGoFallback();
+    if (!val) return;
+    const mbid = extractMBID(val) || pickActiveOrFirst();
+    if (mbid) await onGoByMbid(mbid);
   }
 
   function bindUIOnce() {
@@ -286,5 +274,15 @@ export function createSearchController({ onGoByMbid, onGoFallback }) {
     bindUIOnce();
   }
 
-  return Object.freeze({ init });
+  function reset() {
+    closeSearch();
+    setSearchState({ items: [], active: 0 });
+    resEl?.replaceChildren();
+    if (omni) {
+      omni.value = "";
+      omni.classList.remove("is-loaded");
+    }
+  }
+
+  return Object.freeze({ init, reset });
 }

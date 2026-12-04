@@ -12,7 +12,12 @@ const field = {
   listeners: {},
   addEventListener(name, listener) { this.listeners[name] = listener; },
 };
-const results = { addEventListener() {}, querySelectorAll() { return []; } };
+const results = {
+  addEventListener() {},
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+  replaceChildren() { this.innerHTML = ""; },
+};
 globalThis.document = {
   getElementById(id) { return { omni: field, results }[id]; },
   addEventListener() {},
@@ -24,7 +29,8 @@ globalThis.fetch = (url) => new Promise((resolve) => {
 });
 
 const openedReleases = [];
-createSearchController({ onGoByMbid: (mbid) => openedReleases.push(mbid) }).init();
+const search = createSearchController({ onGoByMbid: (mbid) => openedReleases.push(mbid) });
+search.init();
 
 function type(value) {
   field.value = value;
@@ -130,5 +136,24 @@ await waitForRequests(7);
 requests[6].resolve(unavailable);
 await delay(0);
 assert.match(results.innerHTML, /MusicBrainz is busy/);
+
+type("deutsche");
+await searchDelay();
+await press("Enter");
+assert.deepEqual(openedReleases, ["release-id"]);
+search.reset();
+await press("Enter");
+assert.deepEqual(openedReleases, ["release-id"]);
+assert.deepEqual(STATE.search.items, []);
+
+type("pending home reset");
+await waitForRequests(8);
+search.reset();
+requests[7].resolve(release("Late release"));
+await delay(0);
+assert.equal(field.value, "");
+assert.equal(results.hidden, true);
+assert.equal(results.innerHTML, "");
+assert.deepEqual(STATE.search.items, []);
 
 console.log("Search timing regressions passed.");

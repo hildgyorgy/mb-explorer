@@ -21,12 +21,8 @@ import { applyReleaseLayout, bindReleaseLayoutControls } from "./ui/releaseLayou
 import { layoutSync } from "./ui/layout.js";
 
 // ------------------------------
-// Loading / navigation
+// Dialog bindings
 // ------------------------------
-
-async function goFallback() {
-  // Reserved fallback hook for empty searches.
-}
 
 function closeDialogAnimated(dialog, onClosed) {
   if (!dialog?.open || dialog.classList.contains("is-closing")) return;
@@ -167,17 +163,14 @@ export const App = Object.freeze({
       return loaded;
     };
 
-    const Search = createSearchController({
-      onGoByMbid: goByMbidWrapped,
-      onGoFallback: goFallback,
-    });
+    const Search = createSearchController({ onGoByMbid: goByMbidWrapped });
     Search.init();
 
     const homeLink = document.getElementById("homeLink");
     homeLink?.addEventListener("click", () => {
       Nav.cancel();
+      Search.reset();
       const out = document.getElementById("out");
-      const omni = document.getElementById("omni");
 
       leaveTrackPlaybackView();
 
@@ -185,11 +178,6 @@ export const App = Object.freeze({
         out.innerHTML = emptyStateHtml;
         bindHomeActions();
         layoutSync(out);
-      }
-
-      if (omni) {
-        omni.value = "";
-        omni.classList.remove("is-loaded");
       }
 
       history.replaceState({}, "", window.location.pathname);
