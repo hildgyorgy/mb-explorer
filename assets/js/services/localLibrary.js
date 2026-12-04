@@ -7,11 +7,7 @@ import {
   chooseWritableMusicFolder,
   collectDirectoryHandle,
   collectInputFiles,
-  downloadIndex,
-  downloadReport,
-  saveIndexToDirectory,
-  saveReportToDirectory,
-  saveIndexWithFilePicker,
+  saveLibraryIndexFiles,
 } from "./browserIndexer.js";
 import { validateLocalLibraryReport } from "./localLibraryReport.mjs";
 import { setActiveLibrarySource } from "../core/librarySource.js";
@@ -490,17 +486,16 @@ export function bindLocalLibraryPicker(root, reportView) {
     await connectFileMap(collectInputFiles(input.files), isCurrent);
   });
 
-  async function createIndex(filesByPath, directoryHandle = null) {
+  async function createIndex(filesByPath, isCurrent, directoryHandle = null) {
     libraryError = "";
     status.classList.remove("err");
     indexButton.disabled = true;
 
     try {
       const result = await buildLibraryIndex(filesByPath, (current, total) => {
-        status.textContent = `Indexing ${current.toLocaleString()} of ${total.toLocaleString()} audio files…`;
+        if (isCurrent()) status.textContent = `Indexing ${current.toLocaleString()} of ${total.toLocaleString()} audio files…`;
       });
-      const json = `${JSON.stringify(result.library, null, 4)}\n`;
-      const reportJson = `${JSON.stringify(result.report, null, 4)}\n`;
+      if (!isCurrent()) return;
       localLibraryReport = result.report;
       reportView.refresh();
       const reused = result.reusedAlbumCount
@@ -515,26 +510,19 @@ export function bindLocalLibraryPicker(root, reportView) {
         return;
       }
 
-      if (directoryHandle) {
+      const savedTo = await saveLibraryIndexFiles(result, directoryHandle);
+      if (!isCurrent()) return;
+      if (savedTo === "directory") {
         rememberedDirectoryHandle = directoryHandle;
         rememberFolderName(directoryHandle.name);
-        try { await saveDirectoryHandle(directoryHandle); } catch (error) { console.warn("Could not remember the Music folder:", error); }
-        await saveIndexToDirectory(directoryHandle, json);
-        await saveReportToDirectory(directoryHandle, reportJson);
+        saveDirectoryHandle(directoryHandle).catch((error) => console.warn("Could not remember the Music folder:", error));
         status.textContent = `library.json and library-report.json saved in the selected Music folder.\n${summary}`;
+      } else if (savedTo === "picker") {
+        status.textContent = `library.json saved and library-report.json downloaded. Keep both in the selected Music folder.\n${summary}`;
       } else {
-        const savedWithPicker = await saveIndexWithFilePicker(json);
-        if (savedWithPicker) {
-          downloadReport(reportJson);
-          status.textContent = `library.json saved and library-report.json downloaded. Keep both in the selected Music folder.\n${summary}`;
-        } else {
-          downloadIndex(json);
-          downloadReport(reportJson);
-          status.textContent = `Place the downloaded library.json and library-report.json files in the selected Music folder.\n${summary}`;
-        }
+        status.textContent = `Place the downloaded library.json and library-report.json files in the selected Music folder.\n${summary}`;
       }
 
-      folderRequest += 1;
       storeSelectedFileMap(filesByPath);
       selectedLibrary = validateLibrary(result.library);
       rebuildLocalIndex();
@@ -543,8 +531,10 @@ export function bindLocalLibraryPicker(root, reportView) {
       if (result.warnings.length) console.warn("Library index warnings:", result.warnings);
       reportView.show();
     } catch (error) {
-      if (error?.name === "AbortError") return;
-      libraryError = error?.message || "Could not create library.json.";
+      if (!isCurrent()) return;
+      if (error?.name !== "AbortError") {
+        libraryError = error?.message || "Could not create library.json.";
+      }
       renderStatus(status);
     } finally {
       indexButton.disabled = false;
@@ -553,26 +543,30 @@ export function bindLocalLibraryPicker(root, reportView) {
   }
 
   indexButton.addEventListener("click", async () => {
+    if (indexButton.disabled) return;
     if (typeof window.showDirectoryPicker !== "function") {
       indexInput.click();
       return;
     }
+    const isCurrent = beginFolderRequest();
     try {
       const selection = await chooseWritableMusicFolder();
-      if (selection) await createIndex(selection.filesByPath, selection.directoryHandle);
+      if (isCurrent() && selection) await createIndex(selection.filesByPath, isCurrent, selection.directoryHandle);
     } catch (error) {
+      if (!isCurrent()) return;
       if (error?.name !== "AbortError") {
         libraryError = error?.message || "Could not open the Music folder.";
-        renderStatus(status);
       }
+      renderStatus(status);
     }
   });
 
   indexInput.addEventListener("change", async () => {
-    if (indexInput.files?.length) {
+    if (indexInput.files?.length && !indexButton.disabled) {
+      const isCurrent = beginFolderRequest();
       const firstRelativePath = String(indexInput.files[0]?.webkitRelativePath || "");
       rememberFolderName(firstRelativePath.split("/").filter(Boolean)[0]);
-      await createIndex(collectInputFiles(indexInput.files));
+      await createIndex(collectInputFiles(indexInput.files), isCurrent);
     }
   });
 

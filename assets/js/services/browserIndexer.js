@@ -561,12 +561,19 @@ export function collectInputFiles(fileList) {
   return files;
 }
 
-export async function saveIndexToDirectory(directoryHandle, json) {
-  await saveJsonToDirectory(directoryHandle, "library.json", json);
-}
+export async function saveLibraryIndexFiles({ library, report }, directoryHandle) {
+  const json = `${JSON.stringify(library, null, 4)}\n`;
+  const reportJson = `${JSON.stringify(report, null, 4)}\n`;
+  if (directoryHandle) {
+    await saveJsonToDirectory(directoryHandle, "library.json", json);
+    await saveJsonToDirectory(directoryHandle, "library-report.json", reportJson);
+    return "directory";
+  }
 
-export async function saveReportToDirectory(directoryHandle, json) {
-  await saveJsonToDirectory(directoryHandle, "library-report.json", json);
+  const savedWithPicker = await saveIndexWithFilePicker(json);
+  if (!savedWithPicker) downloadJson(json, "library.json");
+  downloadJson(reportJson, "library-report.json");
+  return savedWithPicker ? "picker" : "download";
 }
 
 async function saveJsonToDirectory(directoryHandle, filename, json) {
@@ -576,7 +583,7 @@ async function saveJsonToDirectory(directoryHandle, filename, json) {
   await writable.close();
 }
 
-export async function saveIndexWithFilePicker(json) {
+async function saveIndexWithFilePicker(json) {
   if (typeof window.showSaveFilePicker !== "function") return false;
   const fileHandle = await window.showSaveFilePicker({
     id: "musicbrainz-explorer-library-index",
@@ -590,14 +597,6 @@ export async function saveIndexWithFilePicker(json) {
   await writable.write(json);
   await writable.close();
   return true;
-}
-
-export function downloadIndex(json) {
-  downloadJson(json, "library.json");
-}
-
-export function downloadReport(json) {
-  downloadJson(json, "library-report.json");
 }
 
 function downloadJson(json, filename) {

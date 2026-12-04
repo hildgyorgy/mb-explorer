@@ -84,4 +84,64 @@ assert.equal(getLocalLibraryReport().albums[0].title, "Chosen");
 assert.equal(getLocalFile("song.flac").name, "song.flac");
 assert.match(root.getElementById("musicFolderStatus").textContent, /^Connected/);
 
-console.log("Local folder selection supersedes pending folder reads and restore.");
+let finishSave;
+const written = [];
+const downloads = [];
+globalThis.document = {
+  createElement() { return { click() { downloads.push(this.download); } }; },
+};
+window.confirm = () => true;
+window.showSaveFilePicker = async () => ({
+  createWritable: async () => ({
+    write(json) {
+      written.push(JSON.parse(json));
+      return new Promise((resolve) => { finishSave = resolve; });
+    },
+    close() {},
+  }),
+});
+
+const indexInput = root.getElementById("indexMusicFolderInput");
+indexInput.files = [{ name: "notes.txt", webkitRelativePath: "Indexed/notes.txt" }];
+indexInput.dispatchEvent(new Event("change"));
+await new Promise(setImmediate);
+assert.deepEqual(written, [[]]);
+assert.equal(typeof finishSave, "function");
+
+choose({
+  "library.json": async () => '[{"album_name":"Newest","tracks":[]}]',
+  "library-report.json": async () => '{"report_version":1,"albums":[{"title":"Newest"}]}',
+});
+await new Promise(setImmediate);
+finishSave();
+await new Promise(setImmediate);
+assert.deepEqual(downloads, ["library-report.json"]);
+assert.equal(getLocalLibrary()[0].album_name, "Newest");
+assert.equal(getLocalLibraryReport().albums[0].title, "Newest");
+assert.equal(root.getElementById("createLibraryIndex").disabled, false);
+assert.equal(updates, 2);
+
+const { saveLibraryIndexFiles } = await import("../assets/js/services/browserIndexer.js");
+const directoryFiles = new Map();
+const destination = {
+  async getFileHandle(name, options) {
+    assert.equal(options.create, true);
+    return {
+      async createWritable() {
+        let contents;
+        return {
+          async write(json) { contents = JSON.parse(json); },
+          async close() { directoryFiles.set(name, contents); },
+        };
+      },
+    };
+  },
+};
+const newest = { library: getLocalLibrary(), report: getLocalLibraryReport() };
+assert.equal(await saveLibraryIndexFiles(newest, destination), "directory");
+assert.deepEqual(directoryFiles, new Map([
+  ["library.json", newest.library],
+  ["library-report.json", newest.report],
+]));
+
+console.log("Local folder selection supersedes pending reads, restore, and index activation.");
