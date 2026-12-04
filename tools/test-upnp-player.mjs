@@ -17,12 +17,19 @@ class Element {
   setAttribute() {}
 }
 
-globalThis.Audio = class {
+let audio;
+globalThis.Audio = class extends EventTarget {
   currentTime = 0;
-  pause() {}
-  removeAttribute() {}
+  paused = true;
+  constructor() { super(); audio = this; }
+  pause() { this.paused = true; }
+  play() {
+    this.paused = false;
+    this.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  }
+  removeAttribute(name) { delete this[name]; }
   load() {}
-  addEventListener() {}
 };
 const mediaActions = new Map();
 let positionState;
@@ -64,9 +71,9 @@ globalThis.fetch = async (url, options) => {
   if (options?.method === "POST") {
     writes.push([action, JSON.parse(options.body)]);
     targets.push(target);
-    if (pendingResponses.has(action)) {
-      await new Promise((resolve) => pendingResponses.set(action, resolve));
-    }
+  }
+  if (pendingResponses.has(action)) {
+    await new Promise((resolve) => pendingResponses.set(action, resolve));
   }
   const result = url.endsWith("/state")
     ? { CurrentURI: polledTrack.localTrack.playbackUrl, CurrentTransportState: transportState, RelTime: "0:00:10", TrackDuration: "0:02:00" }
@@ -152,7 +159,7 @@ await Promise.all([firstQueue, supersededQueue, latestQueue]);
 assert.deepEqual(writes.slice(beforeQueueRace).map(([action]) => action), ["queue", "queue", "play"]);
 assert.equal(writes[beforeQueueRace + 1][1].items[0].uri, tracks[2].localTrack.playbackUrl);
 
-const mixedTracks = [tracks[0], { localTrack: { file: new Blob() } }, tracks[2]];
+const mixedTracks = [tracks[0], { title: "Browser-only track", localTrack: { file: new Blob() } }, tracks[2]];
 bindTrackPlayback(release, mixedTracks);
 play.dataset.playTrack = "0";
 await clickTrack();
@@ -251,5 +258,40 @@ mediaActions.get("nexttrack")();
 await new Promise(setImmediate);
 assert.equal(session.metadata.title, tracks[2].title);
 assert.equal(session.metadata.artwork[0].src, queuedCover.full);
+
+bindTrackPlayback(release, mixedTracks, queuedCover);
+pendingResponses.set("state", null);
+const previousPoll = poll();
+const finishPreviousPoll = pendingResponses.get("state");
+assert.equal(typeof finishPreviousPoll, "function");
+pendingResponses.set("stop", null);
+const beforeBrowserHandoff = writes.length;
+play.dataset.playTrack = "1";
+const startInBrowser = clickTrack();
+assert.match(audio.src, /^blob:/, "Browser audio starts directly from the click");
+await startInBrowser;
+assert.equal(session.metadata.title, mixedTracks[1].title);
+await new Promise(setImmediate);
+assert.deepEqual(writes.slice(beforeBrowserHandoff).map(([action]) => action), ["stop"]);
+assert.equal(targets.at(-1), "last-renderer");
+
+pendingResponses.delete("state");
+finishPreviousPoll();
+await previousPoll;
+selectBridgeRenderer({ id: "last-renderer" });
+assert.equal(session.metadata.title, mixedTracks[1].title);
+assert.equal(audio.paused, false);
+
+play.dataset.playTrack = "2";
+const resumeOnBridge = clickTrack();
+await new Promise(setImmediate);
+assert.deepEqual(writes.slice(beforeBrowserHandoff).map(([action]) => action), ["stop"]);
+const finishHandoffStop = pendingResponses.get("stop");
+pendingResponses.delete("stop");
+finishHandoffStop();
+await resumeOnBridge;
+assert.deepEqual(writes.slice(beforeBrowserHandoff).map(([action]) => action), ["stop", "queue", "play"]);
+assert.equal(audio.src, undefined);
+assert.equal(session.metadata.title, tracks[2].title);
 
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

@@ -167,8 +167,8 @@ async function playIndex(index) {
     return remoteCommands.runWhenReady(getRenderer(), (renderer, waitedForQueue) =>
       playRemoteIndex(index, entry, requestId, renderer, waitedForQueue));
   }
-  remoteCommands.cancelStart();
-  const resuming = currentIndex === index;
+  if (remoteCommands.updateOutput(null)) remoteStatePoller.stop();
+  const resuming = currentIndex === index && !!activeLocalSource;
   try {
     if (!resuming) {
       browserPlayback.setSource(source);
@@ -237,7 +237,7 @@ function handlePlaybackContextChange() {
   }
   if (remoteCommands.renderer) return;
   if (currentIndex >= 0 && activeLocalSource &&
-      (source !== activeLocalSource || (source === "navidrome" && selected?.mode === "bridge"))) {
+      (source !== activeLocalSource || remotePlaybackEnabled(currentQueue.tracks[currentIndex]))) {
     clearCurrentPlayback();
   }
 }
