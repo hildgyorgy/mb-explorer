@@ -22,7 +22,7 @@ The artist panel uses a validated Wikidata item reference to look up an English 
 | Directive | Required sources and reason |
 | --- | --- |
 | `connect-src` | `'self'`; MusicBrainz, Cover Art Archive, Wikidata, and English Wikipedia APIs; configured Navidrome and Bridge HTTP(S) endpoints. Since the latter have user-selected hosts, a static policy needs HTTP(S) scheme allowances unless connection configuration is redesigned. |
-| `img-src` | `'self'`; cover image URLs returned by Cover Art Archive, search thumbnails, and Wikipedia images. Cover Art Archive responses may point to a separate image host; verify the actual redirect/response hosts before narrowing this directive. |
+| `img-src` | `'self'`; Cover Art Archive images and search thumbnails. The release gallery and Versions normalize artwork URLs to HTTPS before rendering. Cover Art Archive can redirect to a separate image host; verify redirect hosts before narrowing the policy. |
 | `media-src` | `blob:` for browser-selected files and HTTP(S) for Navidrome streams. |
 | `script-src` / `style-src` | `'self'` after the support page and lightbox cleanup. No external runtime scripts or styles are required. |
 

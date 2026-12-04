@@ -4,9 +4,9 @@
    ============================================================ */
 
 import { STATE } from "../core/state.js";
-import { escHtml } from "../core/util.js";
+import { escAttr, escHtml } from "../core/util.js";
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { fetchJSON, loadReleaseVersions } from "../services/api.js";
+import { loadReleaseCoverGallery, loadReleaseVersions } from "../services/api.js";
 import { isLocalReleasePlayable } from "../services/localLibrary.js";
 import {
   getNavidromeAlbum,
@@ -71,23 +71,6 @@ function formatMedia(media) {
     .join(" + ");
 }
 
-// Fetch front cover thumb for one release (best effort)
-async function fetchThumb(releaseId) {
-  try {
-    const ca = await fetchJSON(`https://coverartarchive.org/release/${releaseId}`);
-    const front = ca?.images?.find((i) => i.front) || ca?.images?.[0];
-    if (!front) return null;
-    const thumb =
-      front.thumbnails?.small ||
-      front.thumbnails?.[120] ||
-      front.thumbnails?.large ||
-      front.image;
-    return thumb ? String(thumb).replace(/^http:/, "https:") : null;
-  } catch {
-    return null;
-  }
-}
-
 // Sort releases oldest → newest
 function sortByDate(releases) {
   return [...releases].sort((a, b) => {
@@ -98,8 +81,8 @@ function sortByDate(releases) {
 }
 
 // Render one version card (cover + metadata)
-function renderVersionCard(rel, thumbUrl, isCurrent) {
-  const id = escHtml(rel.id);
+function renderVersionCard(rel, isCurrent) {
+  const id = escAttr(rel.id);
   const fmt = escHtml(formatMedia(rel.media));
   const date = escHtml(rel.date || "–");
   const country = escHtml(rel.country || "–");
@@ -110,14 +93,10 @@ function renderVersionCard(rel, thumbUrl, isCurrent) {
   const barcode = escHtml(rel.barcode || "–");
   const note = escHtml(rel.disambiguation || "–");
 
-  const imgHtml = thumbUrl
-    ? `<img src="${escHtml(thumbUrl)}" alt="cover" class="ver-thumb${isCurrent ? " ver-thumb--current" : ""}" loading="lazy">`
-    : `<div class="ver-thumb ver-thumb--empty${isCurrent ? " ver-thumb--current" : ""}"></div>`;
-
   return `
     <div class="ver-card${isCurrent ? " ver-card--current" : ""}" data-rel-id="${id}">
       <div class="ver-art">
-        ${imgHtml}
+        <div class="ver-thumb ver-thumb--empty${isCurrent ? " ver-thumb--current" : ""}"></div>
         <span class="ver-playable" role="img" title="Playable from your library" aria-label="Playable from your library" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
         </span>
@@ -166,63 +145,37 @@ export async function buildVersionsView(onNavigate) {
     isCurrent: rel.id === currentId,
   }));
 
-  const renderAll = (thumbMap) => {
-    const html = cards
-      .map(({ rel, isCurrent }) =>
-        renderVersionCard(rel, thumbMap.get(rel.id) || null, isCurrent)
-      )
-      .join("");
-    view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="ver-list">${html}</div>`;
-    refreshVersionAvailability(view);
+  const html = cards.map(({ rel, isCurrent }) => renderVersionCard(rel, isCurrent)).join("");
+  view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="ver-list">${html}</div>`;
+  refreshVersionAvailability(view);
 
-    // Bind click handlers
-    view.querySelectorAll(".ver-card:not(.ver-card--current)").forEach((card) => {
+  const cardsById = new Map();
+  view.querySelectorAll(".ver-card[data-rel-id]").forEach((card) => {
+    const id = card.dataset.relId;
+    cardsById.set(id, card);
+    if (!card.classList.contains("ver-card--current")) {
       card.addEventListener("click", () => {
-        const relId = card.dataset.relId;
-        if (relId && typeof onNavigate === "function") onNavigate(relId);
+        if (id && typeof onNavigate === "function") onNavigate(id);
       });
-    });
-  };
+    }
+  });
 
-  // First pass: render without covers
-  renderAll(new Map());
-
-  // Second pass: fetch covers and update incrementally
-  const thumbMap = new Map();
+  // Reuse the current release artwork and fetch other thumbnails one at a time.
   for (const { rel, isCurrent } of cards) {
-    // Current release already has cover from the main load — reuse STATE
-    if (isCurrent && STATE.cover?.gallery?.[0]) {
-      const existing = STATE.cover.gallery.find((c) => c.front) || STATE.cover.gallery[0];
-      if (existing?.thumb) {
-        thumbMap.set(rel.id, existing.thumb);
-        const img = view.querySelector(`[data-rel-id="${rel.id}"] .ver-thumb`);
-        if (img && img.tagName === "IMG") img.src = existing.thumb;
-        else if (img) {
-          img.outerHTML = `<img src="${escHtml(existing.thumb)}" alt="cover" class="ver-thumb ver-thumb--current" loading="lazy">`;
-        }
-        continue;
-      }
+    const gallery = STATE.cover.gallery;
+    const existing = isCurrent ? (gallery.find((cover) => cover.front) || gallery[0]) : null;
+    const thumb = existing?.thumb || (await loadReleaseCoverGallery(rel.id)).front?.thumb;
+    const placeholder = cardsById.get(rel.id)?.querySelector(".ver-thumb");
+    if (thumb && placeholder) {
+      const image = document.createElement("img");
+      image.src = thumb;
+      image.alt = "cover";
+      image.className = `ver-thumb${isCurrent ? " ver-thumb--current" : ""}`;
+      image.loading = "lazy";
+      placeholder.replaceWith(image);
     }
 
-    const thumb = await fetchThumb(rel.id);
-    if (thumb) {
-      thumbMap.set(rel.id, thumb);
-      const card = view.querySelector(`[data-rel-id="${rel.id}"]`);
-      if (card) {
-        const placeholder = card.querySelector(".ver-thumb");
-        if (placeholder) {
-          const isCur = card.classList.contains("ver-card--current");
-          const newImg = document.createElement("img");
-          newImg.src = thumb;
-          newImg.alt = "cover";
-          newImg.className = `ver-thumb${isCur ? " ver-thumb--current" : ""}`;
-          newImg.loading = "lazy";
-          placeholder.replaceWith(newImg);
-        }
-      }
-    }
-
-    // Small gap to be polite to CAA
-    await new Promise((r) => setTimeout(r, 300));
+    // Leave a gap between requests to the Cover Art Archive.
+    if (!existing?.thumb) await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }

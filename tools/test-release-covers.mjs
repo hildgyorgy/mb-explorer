@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { loadRelease, loadReleaseCoverGallery } from "../assets/js/services/api.js";
+
+const releaseId = "1c061b9c-0acb-4bb5-b66c-3a25da078fb9";
+const release = { id: releaseId, title: "Test release" };
+let coverResponse = { images: [
+  null,
+  { front: true, image: "file:///example.jpg" },
+  { image: "https://cover.example/back.jpg", back: true },
+  {
+    front: true,
+    image: "http://cover.example/front.jpg",
+    thumbnails: { 250: "//covers.example/front-250.jpg", 500: "http://cover.example/front-500.jpg" },
+    comment: " Front cover ",
+  },
+  {
+    image: "https://user:password@cover.example/insert.jpg",
+    thumbnails: { large: "https://[", 1200: "https://cover.example/insert-1200.jpg" },
+  },
+  {
+    thumbnails: { 250: "relative.jpg", 500: "https://cover.example/booklet-500.jpg" },
+  },
+] };
+globalThis.fetch = async (input) => {
+  const url = new URL(input);
+  return {
+    ok: true,
+    json: async () => url.hostname === "coverartarchive.org" ? coverResponse : release,
+  };
+};
+
+const view = await loadRelease(releaseId);
+assert.equal(view.rel, release);
+assert.equal(view.cover, "https://cover.example/front-500.jpg");
+assert.deepEqual(view.covers.map(({ full, large, thumb }) => [full, large, thumb]), [
+  ["https://cover.example/back.jpg", "https://cover.example/back.jpg", "https://cover.example/back.jpg"],
+  ["https://cover.example/front.jpg", "https://cover.example/front-500.jpg", "https://covers.example/front-250.jpg"],
+  ["https://cover.example/insert-1200.jpg", "https://cover.example/insert-1200.jpg", "https://cover.example/insert-1200.jpg"],
+  ["", "https://cover.example/booklet-500.jpg", "https://cover.example/booklet-500.jpg"],
+]);
+assert.equal(view.covers[1].comment, "Front cover");
+const { front } = await loadReleaseCoverGallery(releaseId);
+assert.equal(front.thumb, "https://covers.example/front-250.jpg");
+
+coverResponse = { images: [{ image: "file:///example.jpg" }] };
+assert.deepEqual(await loadReleaseCoverGallery(releaseId), { covers: [], front: null });
+console.log("Cover Art Archive URL normalization and fallback regressions passed.");

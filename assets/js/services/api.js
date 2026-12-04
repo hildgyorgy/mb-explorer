@@ -88,11 +88,64 @@ export async function loadWork(workId) {
   );
 }
 
-function forceHttps(url) {
-  const s = String(url || "").trim();
-  if (!s) return "";
-  if (s.startsWith("//")) return "https:" + s;
-  return s.replace(/^http:\/\//i, "https://");
+function coverImageUrl(value) {
+  if (typeof value !== "string") return "";
+  const candidate = value.trim();
+  if (!/^(?:https?:)?\/\//i.test(candidate)) return "";
+  try {
+    const url = new URL(candidate.startsWith("//") ? `https:${candidate}` : candidate);
+    if (url.username || url.password) return "";
+    url.protocol = "https:";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function firstCoverImageUrl(...variants) {
+  for (const variant of variants) {
+    const url = coverImageUrl(variant);
+    if (url) return url;
+  }
+  return "";
+}
+
+export async function loadReleaseCoverGallery(mbid) {
+  let covers = [];
+  try {
+    const ca = await fetchJSON(`${COVER_API}/release/${mbid}`);
+    const images = Array.isArray(ca?.images) ? ca.images : [];
+    covers = images
+      .map((image, index) => {
+        if (!image || typeof image !== "object") return null;
+        const sizes = image.thumbnails;
+        const full = firstCoverImageUrl(image.image, sizes?.[1200]);
+        const large = firstCoverImageUrl(sizes?.[500], sizes?.large) || full;
+        const thumb = firstCoverImageUrl(sizes?.[250], sizes?.small, sizes?.[120]) || large;
+        if (!full && !large && !thumb) return null;
+
+        const parts = [];
+        if (image.front) parts.push("front");
+        if (image.back) parts.push("back");
+        const alt = parts.length ? `Cover (${parts.join(", ")})` : `Cover ${index + 1}`;
+
+        return {
+          full,
+          large,
+          thumb,
+          front: !!image.front,
+          back: !!image.back,
+          comment: typeof image.comment === "string" ? image.comment.trim() : "",
+          alt,
+        };
+      })
+      .filter(Boolean);
+  } catch {
+    covers = [];
+  }
+
+  const front = covers.find((c) => c.front) || covers[0] || null;
+  return { covers, front };
 }
 
 export async function loadRelease(mbid) {
@@ -101,38 +154,7 @@ export async function loadRelease(mbid) {
     `?fmt=json&inc=recordings+artists+labels+release-groups+artist-credits+recording-rels+work-rels+annotation+release-rels+artist-rels+label-rels+url-rels`;
 
   const rel = await fetchJSON(relUrl);
-
-  // Cover Art Archive: collect ALL images
-  let covers = [];
-  try {
-    const ca = await fetchJSON(`${COVER_API}/release/${mbid}`);
-    covers = (ca?.images || [])
-      .map((img, i) => {
-        const full = forceHttps(img.image || "");
-        const large = forceHttps(img.thumbnails?.large || img.thumbnails?.[500] || img.thumbnails?.[250] || full);
-        const thumb = forceHttps(img.thumbnails?.small || img.thumbnails?.[120] || large || full);
-
-        const parts = [];
-        if (img.front) parts.push("front");
-        if (img.back) parts.push("back");
-        const alt = parts.length ? `Cover (${parts.join(", ")})` : `Cover ${i + 1}`;
-
-        return {
-          full,
-          large,
-          thumb,
-          front: !!img.front,
-          back: !!img.back,
-          comment: String(img.comment || "").trim(),
-          alt,
-        };
-      })
-      .filter((x) => x.full || x.large || x.thumb);
-  } catch {
-    covers = [];
-  }
-
-  const front = covers.find((c) => c.front) || covers[0] || null;
+  const { covers, front } = await loadReleaseCoverGallery(mbid);
   const cover = front ? (front.large || front.full || front.thumb) : null;
 
   return { rel, cover, covers };
