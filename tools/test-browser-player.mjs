@@ -29,7 +29,7 @@ globalThis.Audio = class {
   load() {}
 };
 const body = new Element();
-body.appendChild = (element) => { element.isConnected = true; };
+body.appendChild = (element) => { body.player = element; element.isConnected = true; };
 globalThis.document = { body, createElement: () => new Element(), addEventListener() {} };
 globalThis.window = new EventTarget();
 
@@ -43,7 +43,9 @@ function clickTrack(index) {
   return button.click({ preventDefault() {}, stopPropagation() {} });
 }
 
-const first = clickTrack(0);
+const toggle = body.player.querySelector('[data-player-action="toggle"]');
+const first = toggle.click();
+assert.equal(audio.src, urls[0]);
 const second = clickTrack(1);
 starts[1].resolve();
 await second;
@@ -51,9 +53,13 @@ starts[0].reject(new DOMException("Playback interrupted by a new load", "AbortEr
 await first;
 assert.equal(audio.src, urls[1]);
 assert.equal(audio.paused, false);
+const progress = body.player.querySelector(".mini-player-progress");
+progress.value = "12.5";
+progress.input();
+assert.equal(audio.currentTime, 12.5);
 
-await clickTrack(1);
-const resume = clickTrack(1);
+await toggle.click();
+const resume = toggle.click();
 const warn = console.warn;
 try {
   console.warn = () => {};

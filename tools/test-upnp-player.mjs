@@ -29,7 +29,7 @@ Object.defineProperty(globalThis.navigator, "mediaSession", {
   value: { setActionHandler: (action, callback) => mediaActions.set(action, callback) },
 });
 const body = new Element();
-body.appendChild = (element) => { element.isConnected = true; };
+body.appendChild = (element) => { body.player = element; element.isConnected = true; };
 globalThis.document = { body, createElement: () => new Element(), addEventListener() {} };
 let poll;
 globalThis.window = Object.assign(new EventTarget(), {
@@ -144,5 +144,15 @@ assert.equal(writes.length, beforeSkipping + 2);
 mediaActions.get("previoustrack")();
 await new Promise(setImmediate);
 assert.equal(writes[beforeSkipping + 2]?.[1].current.uri, tracks[0].localTrack.playbackUrl);
+
+pendingResponses.delete("seek");
+const beforeSlider = writes.length;
+const progress = body.player.querySelector(".mini-player-progress");
+progress.value = "18.5";
+progress.events.get("input")();
+assert.equal(writes.length, beforeSlider);
+progress.events.get("change")();
+await new Promise(setImmediate);
+assert.deepEqual(writes.slice(beforeSlider), [["seek", { seconds: 18.5 }]]);
 
 console.log("UPnP queue ownership, track navigation, rapid selection, and output switching regressions passed.");

@@ -74,32 +74,26 @@ async function seekRemoteTrack(seconds) {
 function ensureMiniPlayer() {
   if (miniPlayer?.isConnected) return miniPlayer;
 
-  miniPlayer = createMiniPlayer();
-
-  miniPlayer.addEventListener("click", async (event) => {
-    const action = event.target.closest("[data-player-action]")?.dataset.playerAction;
-    if (action === "previous") playPreviousTrack();
-    if (action === "next") playNextTrack();
-    if (action === "toggle") {
-      if (playbackSource(currentTracks[currentIndex])) await playIndex(currentIndex);
-      else {
-        const firstPlayableIndex = viewedTracks.findIndex((entry) => playbackSource(entry));
-        if (firstPlayableIndex >= 0) await playViewedIndex(firstPlayableIndex);
+  miniPlayer = createMiniPlayer({
+    onPrevious: playPreviousTrack,
+    onNext: playNextTrack,
+    onToggle: () => {
+      if (playbackSource(currentTracks[currentIndex])) return playIndex(currentIndex);
+      const firstPlayableIndex = viewedTracks.findIndex((entry) => playbackSource(entry));
+      if (firstPlayableIndex >= 0) return playViewedIndex(firstPlayableIndex);
+    },
+    onSeekInput: (seconds) => {
+      if (remotePlaybackEnabled(currentTracks[currentIndex])) {
+        remoteSeekPreview = seconds;
+      } else {
+        audio.currentTime = seconds;
       }
-    }
-  });
-
-  miniPlayer.querySelector(".mini-player-progress").addEventListener("input", (event) => {
-    const nextTime = Number(event.target.value);
-    if (!Number.isFinite(nextTime)) return;
-    if (remotePlaybackEnabled(currentTracks[currentIndex])) remoteSeekPreview = nextTime;
-    else audio.currentTime = nextTime;
-  });
-  miniPlayer.querySelector(".mini-player-progress").addEventListener("change", (event) => {
-    if (!remotePlaybackEnabled(currentTracks[currentIndex])) return;
-    const nextTime = Number(event.target.value);
-    remoteSeekPreview = null;
-    seekRemoteTrack(nextTime);
+    },
+    onSeekChange: (seconds) => {
+      if (!remotePlaybackEnabled(currentTracks[currentIndex])) return;
+      remoteSeekPreview = null;
+      seekRemoteTrack(seconds);
+    },
   });
 
   volumeControl = bindMiniPlayerVolume(miniPlayer);

@@ -60,7 +60,7 @@ export function formatArtistAlbum(entry) {
   return [artist, album].filter(Boolean).join(": ");
 }
 
-export function createMiniPlayer() {
+export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, onSeekChange }) {
   const miniPlayer = document.createElement("section");
   miniPlayer.className = "mini-player";
   miniPlayer.setAttribute("aria-label", "Now playing");
@@ -89,6 +89,19 @@ export function createMiniPlayer() {
       <span class="mini-player-artist"></span>
       <span class="mini-player-output"></span>
     </div>`;
+  miniPlayer.querySelector('[data-player-action="previous"]').addEventListener("click", onPrevious);
+  miniPlayer.querySelector('[data-player-action="next"]').addEventListener("click", onNext);
+  miniPlayer.querySelector('[data-player-action="toggle"]').addEventListener("click", onToggle);
+
+  const progress = miniPlayer.querySelector(".mini-player-progress");
+  function bindSeekEvent(eventName, handler) {
+    progress.addEventListener(eventName, () => {
+      const seconds = Number(progress.value);
+      if (Number.isFinite(seconds)) handler(seconds);
+    });
+  }
+  bindSeekEvent("input", onSeekInput);
+  bindSeekEvent("change", onSeekChange);
   return miniPlayer;
 }
 
