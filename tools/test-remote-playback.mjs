@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseClock, remoteItem } from "../assets/js/features/remotePlayback.js";
+import { parseClock, readRemoteState, remoteItem } from "../assets/js/features/remotePlayback.js";
 
 const entry = {
   title: "A & B",
@@ -18,5 +18,13 @@ assert.match(item.metadata, /duration="0:02:05"/);
 assert.match(item.metadata, /https:\/\/music\.example\/track\?a=1&amp;b=2/);
 assert.equal(parseClock("1:02:03"), 3723);
 assert.equal(parseClock("bad"), 0);
+assert.deepEqual(readRemoteState({
+  CurrentURI: entry.localTrack.playbackUrl,
+  CurrentTransportState: "PLAYING",
+  RelTime: "0:00:10",
+  TrackDuration: "0:02:05",
+}, [entry]), { playing: true, stopped: false, currentTime: 10, duration: 125, index: 0 });
+assert.deepEqual(readRemoteState({ CurrentTransportState: "STOPPED" }, [entry]),
+  { playing: false, stopped: true, currentTime: 0, duration: 0, index: -1 });
 
 console.log("Remote playback item and clock regressions passed.");

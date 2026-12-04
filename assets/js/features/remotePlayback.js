@@ -33,3 +33,14 @@ export function parseClock(value) {
   if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return 0;
   return parts[0] * 3600 + parts[1] * 60 + parts[2];
 }
+
+export function readRemoteState(state, tracks) {
+  const uri = state.CurrentURI || "";
+  return {
+    playing: state.CurrentTransportState === "PLAYING",
+    stopped: state.CurrentTransportState === "STOPPED",
+    currentTime: parseClock(state.RelTime),
+    duration: parseClock(state.TrackDuration),
+    index: tracks.findIndex((item) => item?.localTrack?.playbackUrl === uri),
+  };
+}

@@ -8,7 +8,7 @@ import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, ICONS, formatTime, formatSource, formatArtistAlbum } from "../ui/miniPlayer.js";
 import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
-import { remoteItem, parseClock } from "./remotePlayback.js";
+import { remoteItem, readRemoteState } from "./remotePlayback.js";
 
 const audio = new Audio();
 let objectUrl = "";
@@ -309,11 +309,11 @@ function startRemoteStatePolling() {
     try {
       const state = await getRendererState();
       if (sessionId !== remoteSessionId) return;
-      remotePlaying = state.CurrentTransportState === "PLAYING";
-      remoteCurrentTime = parseClock(state.RelTime);
-      remoteDuration = parseClock(state.TrackDuration);
-      const remoteUri = state.CurrentURI || "";
-      const remoteIndex = currentTracks.findIndex((item) => item?.localTrack?.playbackUrl === remoteUri);
+      const remoteState = readRemoteState(state, currentTracks);
+      remotePlaying = remoteState.playing;
+      remoteCurrentTime = remoteState.currentTime;
+      remoteDuration = remoteState.duration;
+      const remoteIndex = remoteState.index;
       if (remoteIndex >= 0 && remoteIndex !== currentIndex) {
         currentIndex = remoteIndex;
         if (!bridgeManagesQueue) {
@@ -326,7 +326,7 @@ function startRemoteStatePolling() {
             catch (error) { console.debug("Could not prepare the next remote track:", error); }
             if (sessionId !== remoteSessionId) return;
           }
-          if (state.CurrentTransportState === "STOPPED") {
+          if (remoteState.stopped) {
             try {
               const playRequest = playRenderer();
               remoteCommandInFlight = playRequest.catch(() => {});
