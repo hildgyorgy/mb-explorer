@@ -1,51 +1,55 @@
-import { escHtml } from "./util.js";
+import { escAttr, escHtml, extractMBID } from "./util.js";
+
+const ENTITY_TYPES = new Set([
+  "area", "artist", "event", "instrument", "label", "place",
+  "recording", "release", "release-group", "series", "work",
+]);
+
+function isEntityId(id) {
+  return typeof id === "string" && extractMBID(id) === id;
+}
+
+export function mbEntityUrl(type, id) {
+  if (!ENTITY_TYPES.has(type) || !isEntityId(id)) return "";
+  return `https://musicbrainz.org/${type}/${id}`;
+}
+
+function mbEntityLink(type, id, label) {
+  const name = escHtml(label);
+  const href = mbEntityUrl(type, id);
+  return href ? `<a href="${escAttr(href)}" target="_blank" rel="noreferrer">${name}</a>` : name;
+}
 
 export function mbArtistLink(artist) {
-  if (!artist?.id) return "";
-  const name = artist.name || artist["name"] || "(unknown)";
-  return `<a href="https://musicbrainz.org/artist/${artist.id}" target="_blank" rel="noreferrer">${escHtml(
-    name
-  )}</a>`;
+  if (!artist) return "";
+  return mbEntityLink("artist", artist.id, artist.name || "(unknown)");
 }
 
 export function mbPlaceLink(place) {
-  if (!place?.id) return "";
-  const name = place.name || "(place)";
-  return `<a href="https://musicbrainz.org/place/${place.id}" target="_blank" rel="noreferrer">${escHtml(
-    name
-  )}</a>`;
+  if (!place) return "";
+  return mbEntityLink("place", place.id, place.name || "(place)");
 }
 
 export function mbRecordingLink(rec) {
-  if (!rec?.id) return escHtml(rec?.title || "(recording)");
-  const title = escHtml(rec?.title || "(recording)");
-  return `<a href="https://musicbrainz.org/recording/${rec.id}" target="_blank" rel="noreferrer">${title}</a>`;
+  return mbEntityLink("recording", rec?.id, rec?.title || "(recording)");
 }
 
-export function artistCreditToLinks(ac) {
-  if (!Array.isArray(ac) || !ac.length) return "";
-  return ac
-    .map((x) => {
-      const a = x?.artist || null;
-      const name = x?.name || a?.name || "(unknown)";
-      const link = a?.id
-        ? `<a href="https://musicbrainz.org/artist/${a.id}" target="_blank" rel="noreferrer">${escHtml(
-            name
-          )}</a>`
-        : escHtml(name);
-      return link + escHtml(x?.joinphrase || "");
-    })
-    .join("");
+export function artistCreditToLinks(credits) {
+  if (!Array.isArray(credits)) return "";
+  return credits.map((credit) => {
+    const artist = credit?.artist;
+    const name = credit?.name || artist?.name || "(unknown)";
+    return mbEntityLink("artist", artist?.id, name) + escHtml(credit?.joinphrase || "");
+  }).join("");
 }
 
 export function mbWorkUrl(work) {
-  if (!work?.id) return "";
-  return `https://musicbrainz.org/work/${work.id}`;
+  return mbEntityUrl("work", work?.id);
 }
 
 export function artistPanelLink(artist) {
-  if (!artist?.id) return escHtml(artist?.name || "(unknown)");
-  const name = escHtml(artist.name || "(unknown)");
-  return `<a href="#" class="artist-panel-link" data-artist-id="${artist.id}"
-             aria-label="Show ${name} details">${name}</a>`;
+  const name = artist?.name || "(unknown)";
+  if (!isEntityId(artist?.id)) return escHtml(name);
+  return `<a href="#" class="artist-panel-link" data-artist-id="${escAttr(artist.id)}"
+             aria-label="${escAttr(`Show ${name} details`)}">${escHtml(name)}</a>`;
 }

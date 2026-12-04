@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
-import { artistCreditToLinks } from "../assets/js/core/mbLinks.js";
+import { artistCreditToLinks, artistPanelLink, mbRecordingLink } from "../assets/js/core/mbLinks.js";
 import { pickStreamingLinksFromRelease } from "../assets/js/core/streamingLinks.js";
+import { renderHeader, renderReleaseLevelCredits } from "../assets/js/ui/render.js";
 
 const credit = artistCreditToLinks([{ name: "Artist", joinphrase: '<img src=x onerror="alert(1)">' }]);
 assert.ok(!credit.includes("<img"));
 assert.ok(credit.includes("&lt;img"));
+
+const mbid = "1c061b9c-0acb-4bb5-b66c-3a25da078fb9";
+const malformedId = `${mbid}/other`;
+assert.equal(mbRecordingLink({ id: malformedId, title: "Test <recording>" }), "Test &lt;recording&gt;");
+assert.equal(artistPanelLink({ id: malformedId, name: "Artist & guest" }), "Artist &amp; guest");
+const panelLink = artistPanelLink({ id: mbid, name: 'Artist "Alias"' });
+assert.ok(panelLink.includes(`data-artist-id="${mbid}"`));
+assert.ok(panelLink.includes('aria-label="Show Artist &quot;Alias&quot; details"'));
+const header = renderHeader({ title: "Release <title>", releaseId: mbid, label: "Label <name>", labelId: malformedId });
+assert.ok(header.includes(`href="https://musicbrainz.org/release/${mbid}"`));
+assert.ok(header.includes("Release &lt;title&gt;"));
+assert.ok(header.includes("Label &lt;name&gt;"));
+assert.ok(!header.includes("musicbrainz.org/label/"));
+const credits = renderReleaseLevelCredits({ relations: [
+  { type: "recorded at", target_type: "place", place: { id: mbid, name: "Studio" } },
+  { type: "performed by", target_type: "unknown", target: { id: mbid, name: "Guest <artist>" } },
+] });
+assert.ok(credits.includes(`href="https://musicbrainz.org/place/${mbid}"`));
+assert.ok(credits.includes('<span class="rlc-value">Guest &lt;artist&gt;</span>'));
 
 const relations = [
   "https://evil.example/?next=spotify.com",

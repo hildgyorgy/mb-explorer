@@ -13,6 +13,8 @@ The app is served both by GitHub Pages and by the local Bridge. Both `index.html
 
 The search thumbnail's inline error handler has been moved to an event listener. Keep event handlers out of generated HTML.
 
+Release and credit links created from MusicBrainz metadata use `mbEntityUrl` to validate entity types and full MBIDs. Renderers keep escaping text and quoted attributes, and display plain labels for credits without valid link targets.
+
 ## Network and media origins
 
 | Directive | Required sources and reason |

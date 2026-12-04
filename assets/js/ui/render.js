@@ -1,11 +1,12 @@
 import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel } from "../core/util.js";
 import { ICON_SPOTIFY, ICON_APPLE_MUSIC, ICON_TIDAL, ICON_QOBUZ, ICON_DISCOGS } from "./icons.js";
 import { buildTrackRows } from "../core/classicalTitle.js";
+import { mbEntityUrl } from "../core/mbLinks.js";
 
 export function renderHeader({
   title,
   cover,
-  mbLink,
+  releaseId,
   artist,
   date,
   country,
@@ -19,9 +20,11 @@ export function renderHeader({
   localTrackCount,
   totalTrackCount,
 }) {
-    const labelHtml = label
-    ? labelId
-      ? `<a href="https://musicbrainz.org/label/${escAttr(labelId)}" target="_blank" rel="noreferrer noopener">${escHtml(label)}</a>`
+  const mbLink = mbEntityUrl("release", releaseId);
+  const labelUrl = mbEntityUrl("label", labelId);
+  const labelHtml = label
+    ? labelUrl
+      ? `<a href="${escAttr(labelUrl)}" target="_blank" rel="noreferrer noopener">${escHtml(label)}</a>`
       : escHtml(label)
     : "<span class='muted'>(n/a)</span>";
   return `
@@ -77,7 +80,7 @@ export function renderHeader({
       <div class="header-tabs tabs" id="tabs">
         <button class="tab pill is-active" data-view="tracks">Tracklist</button>
         <button class="tab pill" data-view="versions">Versions</button>
-        <a class="tab pill mb-link" href="${mbLink}" target="_blank" rel="noreferrer">MusicBrainz</a>
+        ${mbLink ? `<a class="tab pill mb-link" href="${escAttr(mbLink)}" target="_blank" rel="noreferrer">MusicBrainz</a>` : ""}
       </div>
     </section>
   `;
@@ -175,10 +178,7 @@ function getReleaseRelationTarget(rel) {
     null;
 
   const label = target?.name || target?.title || target?.id || "";
-  const mbid = target?.id || "";
-  const url = mbid && targetType
-    ? `https://musicbrainz.org/${targetType}/${mbid}`
-    : "";
+  const url = mbEntityUrl(targetType, target?.id);
 
   return { label, url };
 }

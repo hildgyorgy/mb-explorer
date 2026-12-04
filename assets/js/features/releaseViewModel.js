@@ -18,7 +18,6 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
   const releaseNotes = String(rel.disambiguation || "").trim();
 
   const annotation = (rel.annotation || "").trim();
-  const mbLink = `https://musicbrainz.org/release/${rel.id}`;
   const streaming = pickStreamingLinksFromRelease(rel);
 
   const gallery = Array.isArray(covers) ? covers : [];
@@ -96,7 +95,7 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
   const localRelease = !!localAlbum;
   return {
     header: {
-      title, cover, mbLink, artist, date, country, label, labelId, catno,
+      title, cover, releaseId: rel.id, artist, date, country, label, labelId, catno,
       barcode, releaseNotes, streaming, localRelease, localTrackCount,
       totalTrackCount: flatTracks.length,
     },

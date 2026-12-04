@@ -8,6 +8,7 @@ import {
   loadArtistReleases,
 } from "../services/api.js";
 import { escHtml, escAttr } from "../core/util.js";
+import { mbEntityUrl } from "../core/mbLinks.js";
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
 import { isLocalReleasePlayable } from "../services/localLibrary.js";
 import {
@@ -114,7 +115,7 @@ function createPanelShell() {
 function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease) {
   const name = escHtml(artist?.name || "(unknown)");
   const years = buildLifeSpanYears(artist);
-  const mbUrl = `https://musicbrainz.org/artist/${artist?.id || ""}`;
+  const mbUrl = mbEntityUrl("artist", artist?.id);
   const wikiHtml = buildWikiHtml(wiki);
   const discoHtml = buildDiscographyHtml(releaseGroups);
 
@@ -122,9 +123,9 @@ function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease) {
     <span class="ap-name">
       <span class="ap-name-text">${name}${years ? ` <span class="ap-years">(${years})</span>` : ""}</span>
     </span>
-    <a href="${escAttr(mbUrl)}" target="_blank" rel="noreferrer noopener" class="ap-mb-btn pill">
+    ${mbUrl ? `<a href="${escAttr(mbUrl)}" target="_blank" rel="noreferrer noopener" class="ap-mb-btn pill">
       MusicBrainz
-    </a>
+    </a>` : ""}
     <button class="ap-close" type="button" aria-label="Close artist panel">✕</button>
   `;
 

@@ -291,18 +291,16 @@ async function renderWorkHierarchyBlock(work) {
     `;
   }
 
-  const [l1, l2, l3] = await getWorkHierarchyLines(work);
+  const link = mbWorkUrl(work);
+  const [l1, l2, l3] = link ? await getWorkHierarchyLines(work) : ["", "", ""];
 
   const a = String(l1 || "").trim();
   const b = String(l2 || "").trim();
   const c = String(l3 || "").trim();
 
-  const link = mbWorkUrl(work);
   const leaf = (c || b || a).trim();
-
-  const linkHtml = `<a href="${link}" target="_blank" rel="noreferrer">${escHtml(
-    leaf || work.title || "(work)"
-  )}</a>`;
+  const title = escHtml(leaf || work.title || "(work)");
+  const linkHtml = link ? `<a href="${escAttr(link)}" target="_blank" rel="noreferrer">${title}</a>` : title;
 
   let html = "";
   if (a && a !== leaf) html += `<div>${escHtml(a)}</div>`;

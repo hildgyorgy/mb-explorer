@@ -1,4 +1,5 @@
 import { getLocalLibraryReport } from "../services/localLibrary.js";
+import { mbEntityUrl } from "../core/mbLinks.js";
 
 function albumReportName(album) {
   const artist = String(album?.artist || "").trim();
@@ -26,9 +27,10 @@ function renderLocalLibraryReport(root, report) {
     for (const album of albums) {
       const item = root.createElement("li");
       const name = albumReportName(album);
-      if (album.mbid) {
+      const url = mbEntityUrl("release", album.mbid);
+      if (url) {
         const link = root.createElement("a");
-        link.href = `https://musicbrainz.org/release/${album.mbid}`;
+        link.href = url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.textContent = name;
