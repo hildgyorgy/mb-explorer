@@ -97,7 +97,8 @@ Environment variables:
 
 The **Build macOS Bridge** GitHub Actions workflow bundles the current Explorer
 on an Apple Silicon runner. Every successful run uploads a DMG
-artifact for inspection. To publish a signed and notarized release, restore
+artifact for inspection. Checkout and artifact upload are pinned to full
+upstream commit SHAs. To publish a signed and notarized release, restore
 these secrets in the existing `bridge-release` Actions environment before
 dispatching the workflow:
 
