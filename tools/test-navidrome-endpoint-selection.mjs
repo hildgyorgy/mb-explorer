@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 const storage = new Map();
+let allowStorageWrites = true;
 globalThis.localStorage = {
   getItem: (key) => storage.get(key) ?? null,
-  setItem: (key, value) => storage.set(key, String(value)),
+  setItem(key, value) {
+    if (!allowStorageWrites) throw new DOMException("Storage is full", "QuotaExceededError");
+    storage.set(key, String(value));
+  },
   removeItem: (key) => storage.delete(key),
 };
 globalThis.CustomEvent = class CustomEvent {
@@ -228,16 +232,37 @@ async function connectWith(fetchImplementation) {
   await connectNavidrome({ ...savedSettings, userPassword: "secret" });
   const savedToken = requests[0].token;
   assert.ok(savedToken);
+  const profileKey = "musicbrainz-explorer.navidrome.profile";
+  const legacyKey = "musicards.navidrome.profile";
+  const savedProfile = storage.get(profileKey);
+  assert.ok(savedProfile);
+  storage.delete(profileKey);
+  storage.set(legacyKey, savedProfile);
+
+  allowStorageWrites = false;
+  assert.equal(getSavedNavidromeSettings().canRestore, true);
+  requests.length = 0;
+  await connectNavidrome(savedSettings);
+  assert.ok(requests.every(({ token }) => token === savedToken));
+  assert.equal(storage.get(legacyKey), savedProfile);
+  assert.equal(storage.has(profileKey), false);
+
+  allowStorageWrites = true;
   assert.deepEqual(getSavedNavidromeSettings(), {
     serverUrl: "https://music.example.com/",
     homeServerUrl: "http://server.local:4533/",
     username: "listener",
     canRestore: true,
   });
+  assert.equal(storage.get(profileKey), savedProfile);
+  assert.equal(storage.has(legacyKey), false);
+  storage.set(legacyKey, JSON.stringify({ username: "outdated" }));
+  assert.equal(getSavedNavidromeSettings().username, savedSettings.username);
   requests.length = 0;
   await connectNavidrome({ ...savedSettings, serverUrl: "https://music.example.com/" });
   assert.ok(requests.length > 0);
   assert.ok(requests.every(({ token, redirect }) => token === savedToken && redirect === "error"));
+  assert.equal(storage.has(legacyKey), false);
   requests.length = 0;
   for (const change of [
     { serverUrl: "https://another.example.com" },

@@ -5,9 +5,9 @@ import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
 import {
   createNavidromeClient, createNavidromeLogin, normalizeBaseUrl, normalizeHomeBaseUrl,
 } from "./navidromeClient.js";
+import { loadNavidromeProfile, saveNavidromeProfile } from "./navidromeProfile.js";
 
 const PAGE_SIZE = 500;
-const SAVED_PROFILE_KEY = "musicards.navidrome.profile";
 
 let profile = null;
 let client = null;
@@ -42,15 +42,6 @@ function canonicalMbid(value) {
     : "";
 }
 
-function savedConnection() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SAVED_PROFILE_KEY) || "null");
-    return saved && typeof saved === "object" ? saved : null;
-  } catch (error) {
-    return null;
-  }
-}
-
 function request(name, params = {}) {
   return client.request(profile.baseUrl, name, params);
 }
@@ -70,16 +61,14 @@ function refreshMappedPlaybackUrls() {
 }
 
 function persistActiveEndpoint() {
-  const saved = savedConnection();
+  const saved = loadNavidromeProfile();
   if (!saved || !profile) return;
-  try {
-    localStorage.setItem(SAVED_PROFILE_KEY, JSON.stringify({
-      ...saved,
-      baseUrl: profile.baseUrl.toString(),
-      remoteBaseUrl: profile.remoteBaseUrl.toString(),
-      homeBaseUrl: profile.homeBaseUrl?.toString() || "",
-    }));
-  } catch (error) { /* storage may be unavailable */ }
+  saveNavidromeProfile({
+    ...saved,
+    baseUrl: profile.baseUrl.toString(),
+    remoteBaseUrl: profile.remoteBaseUrl.toString(),
+    homeBaseUrl: profile.homeBaseUrl?.toString() || "",
+  });
 }
 
 function albumFormat(album) {
@@ -222,7 +211,7 @@ export function getNavidromeStatus() {
 }
 
 export function getNavidromeSummary() {
-  const remembered = savedConnection();
+  const remembered = loadNavidromeProfile();
   return {
     connected: !!profile,
     remembered: !!remembered,
@@ -237,7 +226,7 @@ export function getNavidromeSummary() {
 }
 
 export function getSavedNavidromeSettings() {
-  const saved = savedConnection();
+  const saved = loadNavidromeProfile();
   if (!saved) return null;
   return {
     serverUrl: saved.remoteBaseUrl || saved.baseUrl || "",
@@ -290,7 +279,7 @@ export async function connectNavidrome({
   name, serverUrl, homeServerUrl = "", username, userPassword = "", preserveSavedHomeUrl = false,
 }) {
   const remoteBaseUrl = normalizeBaseUrl(serverUrl);
-  const saved = !userPassword || preserveSavedHomeUrl ? savedConnection() : null;
+  const saved = !userPassword || preserveSavedHomeUrl ? loadNavidromeProfile() : null;
   if (preserveSavedHomeUrl) {
     const savedServerUrl = saved?.remoteBaseUrl || saved?.baseUrl;
     homeServerUrl = savedServerUrl && normalizeBaseUrl(savedServerUrl).href === remoteBaseUrl.href
@@ -337,16 +326,14 @@ export async function connectNavidrome({
       if (albums.length < PAGE_SIZE) break;
     }
     catalog = [...albumsByRelease.values()];
-    try {
-      localStorage.setItem(SAVED_PROFILE_KEY, JSON.stringify({
-        name: nextProfile.name,
-        baseUrl: nextProfile.baseUrl.toString(),
-        remoteBaseUrl: nextProfile.remoteBaseUrl.toString(),
-        homeBaseUrl: nextProfile.homeBaseUrl?.toString() || "",
-        username: nextProfile.username,
-        ...login,
-      }));
-    } catch (error) { /* storage may be unavailable */ }
+    saveNavidromeProfile({
+      name: nextProfile.name,
+      baseUrl: nextProfile.baseUrl.toString(),
+      remoteBaseUrl: nextProfile.remoteBaseUrl.toString(),
+      homeBaseUrl: nextProfile.homeBaseUrl?.toString() || "",
+      username: nextProfile.username,
+      ...login,
+    });
     setActiveLibrarySource("navidrome");
     notifyLibraryState();
     return { profile, albumCount: catalog.length, totalAlbumCount: albumInventory.length };

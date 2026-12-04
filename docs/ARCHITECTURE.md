@@ -10,7 +10,7 @@ MusicBrainz Explorer 1.6.1 is a static browser app served from the repository ro
 | `services/api.js` | MusicBrainz release, recording, work and artist requests; Cover Art Archive requests; release search query construction and caching. |
 | `services/navigation.js` | Release loading, `?mbid=` URL state and search-field state. |
 | `services/localLibrary.js`, `browserIndexer.js`, `localLibraryReport.mjs` | Browser-authorized folder access, FLAC/M4A tag indexing, local lookup and compatibility report data. `ui/localLibraryReport.js` renders the report dialog. |
-| `services/navidrome.js`, `navidromeClient.js`, `navidromeMatching.mjs` | `navidrome.js` owns the active connection, saved login and catalogue. `navidromeClient.js` validates URLs, chooses the endpoint and sends OpenSubsonic requests with credentials bound to that connection. `navidromeMatching.mjs` matches tracks and `ui/navidromePicker.js` binds the settings and report dialogs. |
+| Navidrome | `services/navidrome.js` owns the active connection and catalogue. `navidromeClient.js` validates URLs, chooses the endpoint and sends OpenSubsonic requests. `navidromeProfile.js` stores the reusable login, `navidromeMatching.mjs` matches tracks, and `ui/navidromePicker.js` binds the settings and report dialogs. |
 | `services/upnpRenderer.js` | Bridge discovery and renderer control, including queued playback, seek and volume requests. Browser code does not send SOAP directly to renderers. |
 | `features/` | Release and track rendering, artist discography, versions and playback; `playbackTrack.js` defines source and current-track identity, `browserAudioSource.js` replaces or clears the browser audio source and releases temporary file URLs, `remotePlayback.js` prepares UPnP queue items and interprets renderer state, `remoteStatePoller.js` manages stale and overlapping state requests, and `mediaSession.js` handles system media controls. |
 | `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs and responsive controls. `miniPlayer.js` and `trackPlaybackControls.js` render playback state and pass control actions to `player.js`. `miniPlayerVolume.js` handles the UPnP volume popover. |
@@ -36,6 +36,8 @@ Both indexers require matching file names and sizes and allow up to one millisec
 `tools/test-indexer-parity.mjs` compares the browser and Python indexers against the same FLAC and M4A metadata fixtures, including report categories and index reuse in both directions.
 
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
+
+The saved Navidrome profile migrates from `musicards.navidrome.profile` to `musicbrainz-explorer.navidrome.profile` on first read. The legacy entry is removed after the replacement is stored.
 
 A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
 
