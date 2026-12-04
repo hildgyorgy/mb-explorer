@@ -19,7 +19,7 @@ Use the latest Bridge with the current hosted Explorer or the Explorer bundled
 with that Bridge.
 
 Download the Apple Silicon Mac app from the
-[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.2.6-explorer-v1.6.1).
+[latest Bridge release](https://github.com/hildgyorgy/mb-explorer/releases/latest).
 The [Bridge setup guide](https://hildgyorgy.github.io/mb-explorer/support.html#upnp-bridge)
 covers installation and both playback setups, including the hosted Explorer
 with Tailscale Serve.
@@ -57,10 +57,6 @@ network. With a Home network URL the renderer fetches audio directly from
 Navidrome; otherwise the bridge relays it. The Mac must remain awake while the renderer is playing. The menu-bar
 item can open the Explorer, show the diagnostic log, stop or start the bridge,
 or quit the app.
-
-The public 0.2.5 DMG is signed with a **Developer ID Application** certificate,
-notarized by Apple, and stapled. Running the build script without
-`CODESIGN_IDENTITY` creates an ad-hoc signed DMG for local testing only.
 
 ## Run from source
 
@@ -118,8 +114,11 @@ and skips the public release. With them, it publishes the notarized DMG under
 
 The workflow and local macOS build take the Bridge version from `BRIDGE_VERSION`
 in `upnp_bridge.py` and the Explorer version from `APP_VERSION` in
-`assets/js/core/config.js`. Update the tagged download links in the webapp and
-documentation after the signed release is available.
+`assets/js/core/config.js`. The Bridge download links follow GitHub's
+`releases/latest` URL. The workflow marks the notarized Bridge release as
+**Latest**. Use **Set as latest release** when publishing a Bridge DMG manually.
+Publish source-only Explorer releases with `gh release create --latest=false`
+to keep the Bridge at that download URL.
 
 The build requires macOS, Xcode command-line tools and Python 3. It creates an
 isolated build environment and installs PyInstaller there.
