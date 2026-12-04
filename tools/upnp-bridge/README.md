@@ -97,9 +97,6 @@ Environment variables:
   browser origin, Tailscale Serve `*.ts.net` names.
 - `MUSICBRAINZ_EXPLORER_SITE_ROOT` — optional path to the static Explorer files.
 
-Existing `MUSICARDS_*` names still work. When both prefixes are set for the
-same setting, `MUSICBRAINZ_EXPLORER_` takes precedence.
-
 ## Build the macOS DMG
 
 The **Build macOS Bridge** GitHub Actions workflow bundles the current Explorer

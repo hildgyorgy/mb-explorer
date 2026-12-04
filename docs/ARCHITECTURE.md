@@ -37,7 +37,7 @@ Both indexers require matching file names and sizes and allow up to one millisec
 
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
 
-The saved Navidrome profile includes a reusable salted token in localStorage. Stream URLs carry the token and salt. Disconnect clears the active session and leaves the saved profile intact. The profile migrates from `musicards.navidrome.profile` to `musicbrainz-explorer.navidrome.profile` on first read. The legacy entry is removed after the replacement is stored.
+The saved Navidrome profile includes a reusable salted token in localStorage. Stream URLs carry the token and salt. Disconnect clears the active session and leaves the saved profile intact.
 
 Explorer currently uses username and salted token authentication. [Navidrome documents API-key support](https://www.navidrome.org/docs/developers/subsonic-api/#api-keys) on the server side. A future client implementation should detect the `apiKeyAuthentication` extension via `getOpenSubsonicExtensions`, since deployments can run different versions.
 

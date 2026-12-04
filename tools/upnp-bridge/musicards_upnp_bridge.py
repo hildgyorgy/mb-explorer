@@ -22,7 +22,7 @@ from pathlib import Path
 
 
 def bridge_env(name, default=""):
-    return os.environ.get(f"MUSICBRAINZ_EXPLORER_{name}", os.environ.get(f"MUSICARDS_{name}", default))
+    return os.environ.get(f"MUSICBRAINZ_EXPLORER_{name}", default)
 
 
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
