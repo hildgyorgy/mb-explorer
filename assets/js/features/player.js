@@ -10,6 +10,7 @@ import { createMediaSessionController } from "./mediaSession.js";
 import { bindMiniPlayerVolume } from "../ui/miniPlayerVolume.js";
 import { nextRemoteItem, readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserAudioSource } from "./browserAudioSource.js";
+import { createRemoteStatePoller } from "./remoteStatePoller.js";
 
 const audio = new Audio();
 const browserAudio = createBrowserAudioSource(audio);
@@ -21,8 +22,6 @@ let miniPlayer = null;
 let viewedCoverImages = null;
 let currentCoverImages = null;
 let remotePlaying = false;
-let remoteStateTimer = null;
-let remotePollInFlight = false;
 let remoteQueuePending = null;
 let bridgeManagesQueue = false;
 let remoteCurrentTime = 0;
@@ -38,6 +37,12 @@ const mediaSession = createMediaSessionController(audio, {
   getCurrentIndex: () => currentIndex,
   onPrevious: playPreviousLocalTrack,
   onNext: playNextLocalTrack,
+});
+const remoteStatePoller = createRemoteStatePoller({
+  canPoll: () => !!activeRemoteRenderer && currentIndex >= 0 && remoteQueuePending === null,
+  sessionId: () => remoteSessionId,
+  readState: getRendererState,
+  onState: applyRemoteState,
 });
 
 function remotePlaybackEnabled(entry) {
@@ -247,7 +252,7 @@ async function playIndex(index) {
     remoteCurrentTime = 0;
     remoteDuration = 0;
     remoteSeekPreview = null;
-    startRemoteStatePolling();
+    remoteStatePoller.start();
     syncPlayerUi();
     mediaSession.updateMetadata(entry, currentCoverImages);
     try {
@@ -288,48 +293,37 @@ async function playIndex(index) {
   }
 }
 
-function startRemoteStatePolling() {
-  if (remoteStateTimer) return;
-  remoteStateTimer = window.setInterval(async () => {
-    if (!activeRemoteRenderer || currentIndex < 0 || remoteQueuePending !== null || remotePollInFlight) return;
-    const sessionId = remoteSessionId;
-    remotePollInFlight = true;
-    try {
-      const state = await getRendererState();
-      if (sessionId !== remoteSessionId) return;
-      const remoteState = readRemoteState(state, currentTracks);
-      remotePlaying = remoteState.playing;
-      remoteCurrentTime = remoteState.currentTime;
-      remoteDuration = remoteState.duration;
-      const remoteIndex = remoteState.index;
-      if (remoteIndex >= 0 && remoteIndex !== currentIndex) {
-        currentIndex = remoteIndex;
-        if (!bridgeManagesQueue) {
-          // Previously released Bridges still rely on the client at a transition.
-          const nextItem = nextRemoteItem(currentTracks, remoteIndex, remotePlaybackEnabled);
-          if (nextItem) {
-            const nextRequest = setNext(nextItem);
-            remoteCommandInFlight = nextRequest.catch(() => {});
-            try { await nextRequest; }
-            catch (error) { console.debug("Could not prepare the next remote track:", error); }
-            if (sessionId !== remoteSessionId) return;
-          }
-          if (remoteState.stopped) {
-            try {
-              const playRequest = playRenderer();
-              remoteCommandInFlight = playRequest.catch(() => {});
-              await playRequest;
-              if (sessionId === remoteSessionId) remotePlaying = true;
-            } catch (error) { console.debug("Could not resume remote queue:", error); }
-            if (sessionId !== remoteSessionId) return;
-          }
-        }
-        mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
+async function applyRemoteState(state, isCurrent) {
+  const remoteState = readRemoteState(state, currentTracks);
+  remotePlaying = remoteState.playing;
+  remoteCurrentTime = remoteState.currentTime;
+  remoteDuration = remoteState.duration;
+  const remoteIndex = remoteState.index;
+  if (remoteIndex >= 0 && remoteIndex !== currentIndex) {
+    currentIndex = remoteIndex;
+    if (!bridgeManagesQueue) {
+      // Previously released Bridges still rely on the client at a transition.
+      const nextItem = nextRemoteItem(currentTracks, remoteIndex, remotePlaybackEnabled);
+      if (nextItem) {
+        const nextRequest = setNext(nextItem);
+        remoteCommandInFlight = nextRequest.catch(() => {});
+        try { await nextRequest; }
+        catch (error) { console.debug("Could not prepare the next remote track:", error); }
+        if (!isCurrent()) return;
       }
-      syncPlayerUi();
-    } catch (error) { console.debug("Remote renderer state unavailable:", error); }
-    finally { remotePollInFlight = false; }
-  }, 1000);
+      if (remoteState.stopped) {
+        try {
+          const playRequest = playRenderer();
+          remoteCommandInFlight = playRequest.catch(() => {});
+          await playRequest;
+          if (isCurrent()) remotePlaying = true;
+        } catch (error) { console.debug("Could not resume remote queue:", error); }
+        if (!isCurrent()) return;
+      }
+    }
+    mediaSession.updateMetadata(currentTracks[remoteIndex], currentCoverImages);
+  }
+  syncPlayerUi();
 }
 
 function handlePlaybackContextChange() {
@@ -342,8 +336,7 @@ function handlePlaybackContextChange() {
     if (sameRenderer) return;
     activeRemoteRenderer = null;
     remoteSessionId += 1;
-    window.clearInterval(remoteStateTimer);
-    remoteStateTimer = null;
+    remoteStatePoller.stop();
     remotePlaying = false;
     remoteCurrentTime = 0;
     remoteDuration = 0;
