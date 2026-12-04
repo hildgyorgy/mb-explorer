@@ -18,6 +18,7 @@ globalThis.window = {
 const {
   connectNavidrome,
   getNavidromeAlbum,
+  getSavedNavidromeSettings,
   refreshNavidromeEndpoint,
   searchNavidromeLibrary,
 } = await import("../assets/js/services/navidrome.js");
@@ -225,6 +226,12 @@ async function connectWith(fetchImplementation) {
   await connectNavidrome({ ...savedSettings, userPassword: "secret" });
   const savedToken = requests[0].token;
   assert.ok(savedToken);
+  assert.deepEqual(getSavedNavidromeSettings(), {
+    serverUrl: "https://music.example.com/",
+    homeServerUrl: "http://server.local:4533/",
+    username: "listener",
+    canRestore: true,
+  });
   requests.length = 0;
   await connectNavidrome({ ...savedSettings, serverUrl: "https://music.example.com/" });
   assert.ok(requests.length > 0);
@@ -239,6 +246,23 @@ async function connectWith(fetchImplementation) {
     await assert.rejects(connectNavidrome({ ...savedSettings, ...change }), /Re-enter your Navidrome password/);
   }
   assert.equal(requests.length, 0);
+
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: "iPhone" } });
+  try {
+    const phoneSettings = { serverUrl: savedSettings.serverUrl, username: savedSettings.username, preserveSavedHomeUrl: true };
+    const restored = await connectNavidrome(phoneSettings);
+    assert.equal(restored.profile.activeEndpoint, "remote");
+    assert.equal(restored.profile.homeBaseUrl.href, "http://server.local:4533/");
+    assert.ok(requests.every(({ url, token }) => url.startsWith("https://music.example.com/") && token === savedToken));
+    const changed = await connectNavidrome({
+      ...phoneSettings, serverUrl: "https://another.example.com", userPassword: "secret",
+    });
+    assert.equal(changed.profile.homeBaseUrl, null);
+    await connectNavidrome({ ...savedSettings, userPassword: "secret" });
+  } finally {
+    Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
 
   globalThis.location = { protocol: "https:" };
   globalThis.fetch = async () => ok({ status: "failed", error: { code: 40, message: "Invalid login" } });

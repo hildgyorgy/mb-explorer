@@ -5,7 +5,7 @@ There is no committed feature schedule or open GitHub issue as of 2026-12-04. Th
 ## Near term
 
 - Verify the active CSP in configured Navidrome and Bridge setups, including the bundled local Explorer. Continue auditing dynamic HTML beyond the release links and artist-credit inputs.
-- Continue separating local and remote playback state in `player.js`, and move Navidrome settings UI out of its service module, with focused regression coverage for each change.
+- Continue separating local and remote playback state in `player.js` with focused regression coverage.
 - Verify the signed and notarized GitHub Actions Bridge release path end to end. The current 1.6.1 Bridge release exists, but its Actions run was cancelled before executing steps.
 - Keep search and onboarding behavior under review with first-time users, especially result visibility and small-screen layouts. Recent changes improved both, but no follow-up acceptance criterion is recorded.
 

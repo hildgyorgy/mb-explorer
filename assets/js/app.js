@@ -14,7 +14,7 @@ import { renderReleasePage } from "./features/releasePage.js";
 import { createMobileHeaderController } from "./ui/mobileHeader.js";
 import { bindLocalLibraryPicker } from "./services/localLibrary.js";
 import { leaveTrackPlaybackView } from "./features/player.js";
-import { bindNavidromePicker } from "./services/navidrome.js";
+import { bindNavidromePicker } from "./ui/navidromePicker.js";
 import { bindPlaybackSetup } from "./ui/playbackSetup.js";
 import { applyReleaseLayout, bindReleaseLayoutControls } from "./ui/releaseLayout.js";
 import { layoutSync } from "./ui/layout.js";

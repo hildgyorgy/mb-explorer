@@ -1,4 +1,4 @@
-import { getActiveLibrarySource, setActiveLibrarySource } from "../core/librarySource.js";
+import { setActiveLibrarySource } from "../core/librarySource.js";
 import { isIosSafari, isPhoneBrowser } from "../core/config.js";
 import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
 
@@ -7,7 +7,7 @@ const CLIENT_NAME = "MusicBrainzExplorer";
 const PAGE_SIZE = 500;
 const SAVED_PROFILE_KEY = "musicards.navidrome.profile";
 
-class SafariTailscaleConnectionError extends Error {}
+export class SafariTailscaleConnectionError extends Error {}
 
 let profile = null;
 let authToken = "";
@@ -429,6 +429,21 @@ export function getNavidromeSummary() {
   };
 }
 
+export function getSavedNavidromeSettings() {
+  const saved = savedConnection();
+  if (!saved) return null;
+  return {
+    serverUrl: saved.remoteBaseUrl || saved.baseUrl || "",
+    homeServerUrl: saved.homeBaseUrl || "",
+    username: saved.username || "",
+    canRestore: !!(saved.token && saved.salt),
+  };
+}
+
+export function getNavidromeAlbumInventory() {
+  return albumInventory.map((album) => ({ ...album }));
+}
+
 export async function refreshNavidromeEndpoint() {
   if (!profile) return { changed: false, activeEndpoint: "" };
   const targetProfile = profile;
@@ -464,8 +479,16 @@ function matchesSavedConnection(saved, target) {
   }
 }
 
-export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", username, userPassword = "" }) {
+export async function connectNavidrome({
+  name, serverUrl, homeServerUrl = "", username, userPassword = "", preserveSavedHomeUrl = false,
+}) {
   const remoteBaseUrl = normalizeBaseUrl(serverUrl);
+  const saved = !userPassword || preserveSavedHomeUrl ? savedConnection() : null;
+  if (preserveSavedHomeUrl) {
+    const savedServerUrl = saved?.remoteBaseUrl || saved?.baseUrl;
+    homeServerUrl = savedServerUrl && normalizeBaseUrl(savedServerUrl).href === remoteBaseUrl.href
+      ? saved.homeBaseUrl : "";
+  }
   const nextProfile = {
     name: String(name || "").trim() || "Navidrome",
     baseUrl: remoteBaseUrl,
@@ -475,8 +498,7 @@ export async function connectNavidrome({ name, serverUrl, homeServerUrl = "", us
     username: String(username || "").trim(),
   };
   if (!nextProfile.username) throw new Error("A Navidrome username is required.");
-  const saved = userPassword ? null : savedConnection();
-  const reuseSavedLogin = matchesSavedConnection(saved, nextProfile);
+  const reuseSavedLogin = !userPassword && matchesSavedConnection(saved, nextProfile);
   if (!userPassword && !reuseSavedLogin) {
     throw new Error(saved?.token
       ? "Re-enter your Navidrome password after changing the server address or username."
@@ -563,170 +585,4 @@ export function disconnectNavidrome() {
   profile = null; authToken = ""; authSalt = ""; catalog = []; albumInventory = []; albumsByRelease = new Map(); tracksByRelease = new Map(); navidromeError = "";
   setActiveLibrarySource("local");
   notifyLibraryState();
-}
-
-export function bindNavidromePicker(root = document) {
-  const dialog = root.getElementById("navidromeDialog");
-  const form = root.getElementById("navidromeForm");
-  const status = root.getElementById("navidromeStatus");
-  const disconnectButton = root.getElementById("disconnectNavidrome");
-  const inventoryButton = root.getElementById("showNavidromeInventory");
-  const inventoryDialog = root.getElementById("navidromeInventoryDialog");
-  const identifiedList = root.getElementById("navidromeIdentifiedAlbums");
-  const untaggedList = root.getElementById("navidromeUntaggedAlbums");
-  const homeActive = root.getElementById("navidromeHomeActive");
-  const remoteActive = root.getElementById("navidromeRemoteActive");
-  if (!dialog || !form || !status || form.dataset.bound === "1") return;
-  form.dataset.bound = "1";
-  const showConnectionError = (error, message) => {
-    status.textContent = message;
-    status.classList.add("err");
-    if (error instanceof SafariTailscaleConnectionError) {
-      const details = status.ownerDocument.createElement("span");
-      const help = status.ownerDocument.createElement("a");
-      help.href = "./support.html#iphone-private-relay";
-      help.target = "_blank";
-      help.rel = "noopener";
-      help.textContent = "Safari setup help";
-      details.append(message, " ", help);
-      status.replaceChildren(details);
-    }
-  };
-  const phone = isPhoneBrowser();
-  const homeUrlField = form.elements.homeServerUrl;
-  homeUrlField.disabled = phone;
-  homeUrlField.closest(".navidrome-address-field")?.classList.toggle("is-disabled", phone);
-  if (phone) {
-    const help = root.getElementById("homeServerUrlHelp");
-    if (help) help.textContent = "(Available for UPnP on desktop)";
-  }
-  const updateActiveBadges = () => {
-    const summary = getNavidromeSummary();
-    const bothConfigured = !!summary.homeServerUrl && !!summary.serverUrl;
-    if (homeActive) homeActive.hidden = !bothConfigured || summary.activeEndpoint !== "local";
-    if (remoteActive) remoteActive.hidden = !bothConfigured || summary.activeEndpoint !== "remote";
-    status.classList.toggle("is-connected", !!profile);
-  };
-  let endpointRefreshTask = null;
-  const refreshEndpointWhenOpen = () => {
-    if (!dialog.open || !profile || endpointRefreshTask) return endpointRefreshTask;
-    status.classList.remove("err");
-    status.textContent = "Checking Navidrome connections…";
-    endpointRefreshTask = refreshNavidromeEndpoint().then(() => {
-      status.textContent = getNavidromeStatus();
-      updateActiveBadges();
-    }).catch((error) => {
-      showConnectionError(error, error?.message || "Navidrome is not reachable.");
-      updateActiveBadges();
-    }).finally(() => { endpointRefreshTask = null; });
-    return endpointRefreshTask;
-  };
-  const openObserver = new MutationObserver(() => {
-    if (dialog.open) refreshEndpointWhenOpen();
-  });
-  openObserver.observe(dialog, { attributes: true, attributeFilter: ["open"] });
-  let saved = savedConnection();
-  if (saved) {
-    form.elements.serverUrl.value = saved.remoteBaseUrl || saved.baseUrl || "";
-    form.elements.homeServerUrl.value = saved.homeBaseUrl || "";
-    form.elements.username.value = saved.username || "";
-  }
-  status.textContent = getNavidromeStatus();
-  if (inventoryButton) inventoryButton.hidden = !profile;
-  if (disconnectButton) disconnectButton.hidden = !profile;
-  updateActiveBadges();
-  inventoryButton?.addEventListener("click", () => {
-    if (!profile || !inventoryDialog || !identifiedList || !untaggedList) return;
-    const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-    const byArtistAndTitle = (a, b) => collator.compare(a.artist, b.artist)
-      || collator.compare(a.title, b.title)
-      || collator.compare(a.mbid, b.mbid);
-    const identified = albumInventory.filter((album) => album.mbid).sort(byArtistAndTitle);
-    const untagged = albumInventory.filter((album) => !album.mbid).sort(byArtistAndTitle);
-    root.getElementById("navidromeIdentifiedCount").textContent = String(identified.length);
-    root.getElementById("navidromeUntaggedCount").textContent = String(untagged.length);
-    const addRows = (list, albums, linked) => {
-      list.replaceChildren();
-      for (const album of albums) {
-        const item = root.createElement("li");
-        const name = `${album.artist} — ${album.title}`;
-        if (linked) {
-          const link = root.createElement("a");
-          link.href = `https://musicbrainz.org/release/${album.mbid}`;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.textContent = name;
-          item.append(link);
-        } else item.textContent = name;
-        list.append(item);
-      }
-    };
-    addRows(identifiedList, identified, true);
-    addRows(untaggedList, untagged, false);
-    inventoryButton.closest("dialog")?.close();
-    inventoryDialog.showModal();
-  });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const submit = form.querySelector("button[type=submit]");
-    if (submit.disabled) return;
-    submit.disabled = true; status.textContent = "Connecting to Navidrome…";
-    if (homeActive) homeActive.hidden = true;
-    if (remoteActive) remoteActive.hidden = true;
-    try {
-      const data = new FormData(form);
-      const enteredPassword = String(data.get("password") || "");
-      const serverUrl = data.get("serverUrl");
-      const savedServerUrl = saved?.remoteBaseUrl || saved?.baseUrl;
-      const keepSavedHomeUrl = phone && savedServerUrl &&
-        normalizeBaseUrl(savedServerUrl).href === normalizeBaseUrl(serverUrl).href;
-      const result = await connectNavidrome({
-        serverUrl,
-        homeServerUrl: phone ? (keepSavedHomeUrl ? saved.homeBaseUrl : "") : data.get("homeServerUrl"),
-        username: data.get("username"),
-        userPassword: enteredPassword,
-      });
-      if (!result) return;
-      status.classList.remove("err");
-      status.textContent = getNavidromeStatus();
-      if (inventoryButton) inventoryButton.hidden = false;
-      if (disconnectButton) disconnectButton.hidden = false;
-      saved = savedConnection();
-      form.elements.password.value = "";
-      updateActiveBadges();
-    } catch (error) {
-      navidromeError = error?.message || "Could not connect to Navidrome.";
-      showConnectionError(error, navidromeError);
-    } finally { submit.disabled = false; }
-  });
-  disconnectButton?.addEventListener("click", () => {
-    disconnectNavidrome();
-    status.classList.remove("err");
-    status.textContent = getNavidromeStatus();
-    disconnectButton.hidden = true;
-    if (inventoryButton) inventoryButton.hidden = true;
-    updateActiveBadges();
-    dialog.querySelector(".search-help-close")?.click();
-  });
-
-  if (getActiveLibrarySource() === "navidrome" && saved?.token && saved?.salt) {
-    status.textContent = "Restoring the saved Navidrome connection…";
-    const submit = form.querySelector("button[type=submit]");
-    submit.disabled = true;
-    connectNavidrome({
-      serverUrl: saved.remoteBaseUrl || saved.baseUrl,
-      homeServerUrl: saved.homeBaseUrl || "",
-      username: saved.username,
-    }).then((result) => {
-      if (!result) return;
-      status.classList.remove("err");
-      status.textContent = getNavidromeStatus();
-      if (inventoryButton) inventoryButton.hidden = false;
-      if (disconnectButton) disconnectButton.hidden = false;
-      updateActiveBadges();
-    }).catch((error) => {
-      navidromeError = error?.message || "Could not restore Navidrome.";
-      showConnectionError(error, navidromeError);
-    }).finally(() => { submit.disabled = false; });
-  }
 }
