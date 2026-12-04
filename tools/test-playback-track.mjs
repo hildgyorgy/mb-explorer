@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { isSamePlaybackTrack } from "../assets/js/features/playbackTrack.js";
+
+const file = {};
+const anotherFile = {};
+const local = { localTrack: { relativePath: "disc/01.flac", file } };
+assert.equal(isSamePlaybackTrack(local,
+  { localTrack: { relativePath: "disc/01.flac", file: anotherFile } }), true);
+assert.equal(isSamePlaybackTrack(local,
+  { localTrack: { relativePath: "disc/02.flac", file } }), false);
+
+const fileOnly = { localTrack: { file } };
+assert.equal(isSamePlaybackTrack(fileOnly, { localTrack: { file } }), true);
+assert.equal(isSamePlaybackTrack(fileOnly, { localTrack: { file: anotherFile } }), false);
+
+const stream = { localTrack: { playbackUrl: "https://music.example/track/1" } };
+assert.equal(isSamePlaybackTrack(stream,
+  { localTrack: { playbackUrl: "https://music.example/track/1" } }), true);
+assert.equal(isSamePlaybackTrack(stream,
+  { localTrack: { playbackUrl: "https://music.example/track/2" } }), false);
+assert.equal(isSamePlaybackTrack(null, stream), false);
+console.log("Playback track identity regressions passed.");
