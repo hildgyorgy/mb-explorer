@@ -16,8 +16,12 @@ class Element {
 
 let audio;
 let positionState;
+const mediaActions = new Map();
 Object.defineProperty(globalThis.navigator, "mediaSession", {
-  value: { setActionHandler() {}, setPositionState(state) { positionState = state; } },
+  value: {
+    setActionHandler(action, handler) { mediaActions.set(action, handler); },
+    setPositionState(state) { positionState = state; },
+  },
 });
 const starts = [];
 globalThis.Audio = class extends EventTarget {
@@ -70,15 +74,24 @@ audio.playbackRate = 1.5;
 audio.dispatchEvent(new Event("ratechange"));
 assert.deepEqual(positionState, { duration: 90, playbackRate: 1.5, position: 12.5 });
 
+await mediaActions.get("seekto")({ seekTime: 30 });
+assert.equal(audio.currentTime, 30);
+const systemResume = mediaActions.get("play")();
+starts.at(-1).resolve();
+await systemResume;
+assert.equal(audio.paused, false);
+await mediaActions.get("pause")();
+assert.equal(audio.paused, true);
+
 const resume = toggle.click();
 const warn = console.warn;
 try {
   console.warn = () => {};
-  starts[2].reject(new Error("Cannot resume"));
+  starts.at(-1).reject(new Error("Cannot resume"));
   await resume;
 } finally {
   console.warn = warn;
 }
 assert.equal(audio.src, undefined);
 assert.equal(positionState, undefined);
-console.log("Browser playback interruption, paused position updates, and current failure regressions passed.");
+console.log("Browser playback interruption, paused position updates, system controls, and current failure regressions passed.");

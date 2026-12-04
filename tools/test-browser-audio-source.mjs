@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createBrowserAudioSource } from "../assets/js/features/browserAudioSource.js";
+import { createBrowserPlayback } from "../assets/js/features/browserPlayback.js";
 
 const calls = [];
 const originalCreate = URL.createObjectURL;
@@ -20,7 +20,7 @@ try {
     removeAttribute(name) { calls.push(["remove", name]); audioSrc = ""; },
     load() { calls.push(["load"]); },
   };
-  const source = createBrowserAudioSource(audio);
+  const source = createBrowserPlayback({ audio });
   const file = { name: "song.flac" };
   source.setSource({ kind: "file", value: file });
   assert.equal(audio.src, "blob:song.flac");
