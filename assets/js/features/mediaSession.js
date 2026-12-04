@@ -20,7 +20,7 @@ function buildArtwork(coverImages) {
   return artwork;
 }
 
-export function createMediaSessionController(audio, { getCurrentIndex, onPrevious, onNext }) {
+export function createMediaSessionController({ onPlay, onPause, onPrevious, onNext, onSeek }) {
   const supported = () => "mediaSession" in navigator;
   let actionsBound = false;
 
@@ -42,15 +42,14 @@ export function createMediaSessionController(audio, { getCurrentIndex, onPreviou
     if (supported()) navigator.mediaSession.playbackState = state;
   }
 
-  function updatePositionState() {
+  function updatePositionState({ duration, currentTime, playbackRate = 1 }) {
     if (!supported() || !("setPositionState" in navigator.mediaSession)) return;
-    const duration = audio.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
     try {
       navigator.mediaSession.setPositionState({
         duration,
-        playbackRate: audio.playbackRate || 1,
-        position: Math.min(audio.currentTime, duration),
+        playbackRate: playbackRate || 1,
+        position: Math.min(currentTime, duration),
       });
     } catch (error) {
       // Some browsers reject calls while metadata/duration is settling.
@@ -67,19 +66,12 @@ export function createMediaSessionController(audio, { getCurrentIndex, onPreviou
         console.debug(`Media Session action is not supported: ${action}`, error);
       }
     };
-    register("play", () => {
-      if (getCurrentIndex() < 0 || !audio.src) return;
-      audio.play().catch((error) => {
-        console.warn("Could not resume from the system media controls:", error);
-      });
-    });
-    register("pause", () => {
-      if (getCurrentIndex() >= 0) audio.pause();
-    });
+    register("play", onPlay);
+    register("pause", onPause);
     register("previoustrack", onPrevious);
     register("nexttrack", onNext);
     register("seekto", (event) => {
-      if (Number.isFinite(event.seekTime)) audio.currentTime = event.seekTime;
+      if (Number.isFinite(event.seekTime)) return onSeek(event.seekTime);
     });
   }
 

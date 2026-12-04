@@ -36,10 +36,15 @@ let playRequestId = 0;
 let remoteSessionId = 0;
 let remoteSeekPreview = null;
 let volumeControl = null;
-const mediaSession = createMediaSessionController(audio, {
-  getCurrentIndex: () => currentIndex,
+const mediaSession = createMediaSessionController({
+  onPlay: () => controlSystemPlayback(true),
+  onPause: () => controlSystemPlayback(false),
   onPrevious: playPreviousTrack,
   onNext: playNextTrack,
+  onSeek: (seconds) => {
+    if (remotePlaybackEnabled(currentTracks[currentIndex])) return seekRemoteTrack(seconds);
+    if (currentIndex >= 0) audio.currentTime = seconds;
+  },
 });
 const remoteStatePoller = createRemoteStatePoller({
   canPoll: () => !!activeRemoteRenderer && currentIndex >= 0 && remoteQueuePending === null,
@@ -70,6 +75,28 @@ async function seekRemoteTrack(seconds) {
     console.warn("Could not seek on remote renderer:", error);
   }
   if (sessionId === remoteSessionId) syncMiniPlayer();
+}
+
+async function setRemotePlayback(playing) {
+  if (remoteQueuePending !== null) return;
+  const sessionId = remoteSessionId;
+  try {
+    await remoteCommands.track(playing ? playRenderer() : callRenderer("Pause"));
+    if (sessionId === remoteSessionId) remotePlaying = playing;
+  } catch (error) {
+    console.warn("Could not control remote renderer:", error);
+  }
+  if (sessionId === remoteSessionId) syncPlayerUi();
+}
+
+async function controlSystemPlayback(playing) {
+  if (currentIndex < 0) return;
+  if (remotePlaybackEnabled(currentTracks[currentIndex])) return setRemotePlayback(playing);
+  if (!playing) audio.pause();
+  else if (audio.src) {
+    try { await audio.play(); }
+    catch (error) { console.warn("Could not resume from the system media controls:", error); }
+  }
 }
 
 function ensureMiniPlayer() {
@@ -118,6 +145,8 @@ function syncMiniPlayer() {
   if (renderer) {
     currentTime = remoteSeekPreview ?? remoteCurrentTime;
     duration = remoteDuration;
+    mediaSession.setPlaybackState(playing ? "playing" : "paused");
+    mediaSession.updatePositionState({ currentTime: remoteCurrentTime, duration });
   } else if (entry) {
     currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
     duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -179,14 +208,7 @@ async function playIndex(index) {
     waitingRemoteStart = null;
     // A previous queue write may have moved the renderer off the current track.
     if (currentIndex === index && !previousQueue) {
-      const sessionId = remoteSessionId;
-      const playing = !remotePlaying;
-      try {
-        await remoteCommands.track(playing ? playRenderer() : callRenderer("Pause"));
-        if (sessionId === remoteSessionId) remotePlaying = playing;
-      } catch (error) { console.warn("Could not control remote renderer:", error); }
-      if (sessionId === remoteSessionId) syncPlayerUi();
-      return;
+      return setRemotePlayback(!remotePlaying);
     }
     const queue = remoteQueue(currentTracks, index, remotePlaybackEnabled);
     const sessionId = ++remoteSessionId;
@@ -350,21 +372,21 @@ function playPreviousTrack() {
 
 audio.addEventListener("play", () => {
   syncPlayerUi();
-  mediaSession.setPlaybackState("playing");
+  if (activeLocalSource) mediaSession.setPlaybackState("playing");
 });
 audio.addEventListener("pause", () => {
   syncPlayerUi();
-  mediaSession.setPlaybackState(currentIndex >= 0 ? "paused" : "none");
+  if (activeLocalSource) mediaSession.setPlaybackState("paused");
 });
 audio.addEventListener("ended", playNextTrack);
 audio.addEventListener("timeupdate", () => {
   syncMiniPlayer();
-  mediaSession.updatePositionState();
+  if (activeLocalSource) mediaSession.updatePositionState(audio);
 });
 audio.addEventListener("durationchange", syncMiniPlayer);
 audio.addEventListener("loadedmetadata", () => {
   syncMiniPlayer();
-  mediaSession.updatePositionState();
+  if (activeLocalSource) mediaSession.updatePositionState(audio);
 });
 
 mediaSession.bindActions();

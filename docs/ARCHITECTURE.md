@@ -37,6 +37,8 @@ When switching playback outputs, `remotePlaybackCommands.js` waits for UPnP tran
 
 During UPnP playback, Previous and Next use the same track eligibility as the Bridge queue. Next leaves the current track selected at the end of that queue.
 
+When the browser exposes system media controls, play, pause and seek target the active output. UPnP playback state and position come from the renderer.
+
 The optional Bridge is a Python HTTP/UPnP service (`tools/upnp-bridge/musicards_upnp_bridge.py`) with a Swift macOS menu-bar wrapper. It serves a bundled copy of the static Explorer, discovers and controls UPnP renderers, manages queued playback and can proxy audio when needed. The hosted Explorer reaches it through a configured HTTPS/Tailscale Serve address; the bundled local Explorer can use loopback. UPnP output is limited to the Navidrome source on desktop.
 
 GitHub Pages publishes the repository root from `main`. The separate Bridge 0.2.6 DMG build uses `tools/upnp-bridge/macos/build_macos.sh` and `.github/workflows/bridge-macos.yml`; the build copies the current `index.html`, `support.html`, icons and `assets/` into the app. A public release requires Developer ID signing and Apple notarization. See `tools/upnp-bridge/README.md` for build and deployment details.

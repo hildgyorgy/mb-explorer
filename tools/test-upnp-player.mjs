@@ -25,8 +25,12 @@ globalThis.Audio = class {
   addEventListener() {}
 };
 const mediaActions = new Map();
+let positionState;
 Object.defineProperty(globalThis.navigator, "mediaSession", {
-  value: { setActionHandler: (action, callback) => mediaActions.set(action, callback) },
+  value: {
+    setActionHandler: (action, callback) => mediaActions.set(action, callback),
+    setPositionState: (position) => { positionState = position; },
+  },
 });
 const body = new Element();
 body.appendChild = (element) => { body.player = element; element.isConnected = true; };
@@ -60,7 +64,7 @@ globalThis.fetch = async (url, options) => {
     }
   }
   const result = url.endsWith("/state")
-    ? { CurrentURI: tracks[1].localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10" }
+    ? { CurrentURI: tracks[1].localTrack.playbackUrl, CurrentTransportState: "PLAYING", RelTime: "0:00:10", TrackDuration: "0:02:00" }
     : { bridgeManagesQueue: true };
   return { ok: true, json: async () => result };
 };
@@ -155,4 +159,16 @@ progress.events.get("change")();
 await new Promise(setImmediate);
 assert.deepEqual(writes.slice(beforeSlider), [["seek", { seconds: 18.5 }]]);
 
-console.log("UPnP queue ownership, track navigation, rapid selection, and output switching regressions passed.");
+pendingResponses.delete("pause");
+await poll();
+const beforeSystemControls = writes.length;
+const session = navigator.mediaSession;
+await mediaActions.get("pause")();
+assert.equal(session.playbackState, "paused");
+await mediaActions.get("play")();
+assert.equal(session.playbackState, "playing");
+await mediaActions.get("seekto")({ seekTime: 26 });
+assert.deepEqual(writes.slice(beforeSystemControls), [["pause", {}], ["play", {}], ["seek", { seconds: 26 }]]);
+assert.deepEqual(positionState, { duration: 120, playbackRate: 1, position: 26 });
+
+console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

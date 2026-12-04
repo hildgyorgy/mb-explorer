@@ -19,17 +19,16 @@ let next = 0;
 let plays = 0;
 let pauses = 0;
 const audio = {
-  src: "blob:track",
   duration: 120,
   currentTime: 130,
   playbackRate: 1,
-  play() { plays += 1; return Promise.resolve(); },
-  pause() { pauses += 1; },
 };
-const controller = createMediaSessionController(audio, {
-  getCurrentIndex: () => 0,
+const controller = createMediaSessionController({
+  onPlay: () => { plays += 1; },
+  onPause: () => { pauses += 1; },
   onPrevious: () => { previous += 1; },
   onNext: () => { next += 1; },
+  onSeek: (seconds) => { audio.currentTime = seconds; },
 });
 
 controller.bindActions();
@@ -51,7 +50,7 @@ assert.deepEqual(session.metadata.artwork.map((item) => item.src), [
   "https://cover.example/small.jpg", "https://cover.example/large.jpg",
 ]);
 assert.equal(session.metadata.album, "Album");
-controller.updatePositionState();
+controller.updatePositionState(audio);
 assert.deepEqual(positions[0], { duration: 120, playbackRate: 1, position: 30 });
 controller.setPlaybackState("playing");
 assert.equal(session.playbackState, "playing");
