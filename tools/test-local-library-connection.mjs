@@ -4,25 +4,46 @@ const storage = new Map();
 globalThis.localStorage = {
   getItem: (key) => storage.get(key) ?? null,
   setItem: (key, value) => storage.set(key, value),
+  removeItem: (key) => storage.delete(key),
 };
 globalThis.window = new EventTarget();
 
 let finishRestore;
+let restoreReads = 0;
 const savedHandle = {
   name: "Saved",
   async *entries() {
+    restoreReads += 1;
     await new Promise((resolve) => { finishRestore = resolve; });
     yield ["library.json", { getFile: async () => ({ text: async () => '[{"album_name":"Saved","tracks":[]}]' }) }];
   },
 };
+let storedHandle = savedHandle;
+let holdNextWrite = false;
+let finishHandleWrite;
 globalThis.indexedDB = {
   open() {
     const request = { result: {
-      transaction: () => ({ objectStore: () => ({ get: () => {
-        const read = { result: savedHandle };
-        queueMicrotask(() => read.onsuccess());
-        return read;
-      } }) }),
+      transaction() {
+        const transaction = { objectStore: () => ({
+          get() {
+            const read = { result: storedHandle };
+            queueMicrotask(() => read.onsuccess());
+            return read;
+          },
+          put(handle) {
+            const complete = () => { storedHandle = handle; transaction.oncomplete(); };
+            if (holdNextWrite) {
+              holdNextWrite = false;
+              finishHandleWrite = complete;
+            } else queueMicrotask(complete);
+          },
+          delete() {
+            queueMicrotask(() => { storedHandle = null; transaction.oncomplete(); });
+          },
+        }) };
+        return transaction;
+      },
       close() {},
     } };
     queueMicrotask(() => request.onsuccess());
@@ -83,6 +104,24 @@ assert.equal(getLocalLibrary()[0].album_name, "Chosen");
 assert.equal(getLocalLibraryReport().albums[0].title, "Chosen");
 assert.equal(getLocalFile("song.flac").name, "song.flac");
 assert.match(root.getElementById("musicFolderStatus").textContent, /^Connected/);
+
+let pickerOpens = 0;
+input.click = () => { pickerOpens += 1; };
+root.getElementById("openMusicFolder").dispatchEvent(new Event("click"));
+await new Promise(setImmediate);
+assert.equal(pickerOpens, 1);
+assert.equal(restoreReads, 1);
+assert.equal(storedHandle, null);
+assert.equal(storage.get("musicbrainz-explorer.local-folder-name"), "Chosen");
+
+const { loadDirectoryHandle, saveDirectoryHandle } = await import("../assets/js/services/localFolderAccess.js");
+holdNextWrite = true;
+const delayedHandleSave = saveDirectoryHandle(savedHandle);
+await new Promise(setImmediate);
+const clearAfterSave = saveDirectoryHandle(null);
+finishHandleWrite();
+await Promise.all([delayedHandleSave, clearAfterSave]);
+assert.equal(await loadDirectoryHandle(), null);
 
 let finishSave;
 const written = [];

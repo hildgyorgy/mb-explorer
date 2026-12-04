@@ -9,6 +9,7 @@ import {
   collectInputFiles,
   saveLibraryIndexFiles,
 } from "./browserIndexer.js";
+import { directoryPermission, loadDirectoryHandle, saveDirectoryHandle } from "./localFolderAccess.js";
 import { validateLocalLibraryReport } from "./localLibraryReport.mjs";
 import { setActiveLibrarySource } from "../core/librarySource.js";
 
@@ -20,9 +21,6 @@ let localAlbumsByMbid = new Map();
 let localTracksByRelease = new Map();
 let rememberedDirectoryHandle = null;
 const SUPPORTED_AUDIO_EXTENSIONS = [".flac", ".m4a"];
-const FOLDER_DB_NAME = "musicbrainz-explorer";
-const FOLDER_STORE_NAME = "handles";
-const FOLDER_HANDLE_KEY = "local-music-folder";
 const FOLDER_NAME_KEY = "musicbrainz-explorer.local-folder-name";
 let rememberedFolderName = (() => {
   try { return localStorage.getItem(FOLDER_NAME_KEY) || ""; } catch (error) { return ""; }
@@ -32,56 +30,18 @@ function rememberFolderName(name) {
   rememberedFolderName = String(name || "").trim();
   try {
     if (rememberedFolderName) localStorage.setItem(FOLDER_NAME_KEY, rememberedFolderName);
+    else localStorage.removeItem(FOLDER_NAME_KEY);
   } catch (error) { /* storage may be unavailable */ }
 }
 
-function openFolderDatabase() {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(FOLDER_DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(FOLDER_STORE_NAME)) {
-        request.result.createObjectStore(FOLDER_STORE_NAME);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+function rememberFolderSelection(name, handle = null) {
+  rememberedDirectoryHandle = handle;
+  rememberFolderName(name);
+  return saveDirectoryHandle(handle);
 }
 
-async function saveDirectoryHandle(handle) {
-  if (!handle) return;
-  const database = await openFolderDatabase();
-  if (!database) return;
-  await new Promise((resolve, reject) => {
-    const transaction = database.transaction(FOLDER_STORE_NAME, "readwrite");
-    transaction.objectStore(FOLDER_STORE_NAME).put(handle, FOLDER_HANDLE_KEY);
-    transaction.oncomplete = resolve;
-    transaction.onerror = () => reject(transaction.error);
-  });
-  database.close();
-}
-
-async function loadDirectoryHandle() {
-  const database = await openFolderDatabase();
-  if (!database) return null;
-  const handle = await new Promise((resolve, reject) => {
-    const transaction = database.transaction(FOLDER_STORE_NAME, "readonly");
-    const request = transaction.objectStore(FOLDER_STORE_NAME).get(FOLDER_HANDLE_KEY);
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error);
-  });
-  database.close();
-  return handle;
-}
-
-async function directoryPermission(handle, request = false) {
-  if (!handle?.queryPermission) return "granted";
-  let permission = await handle.queryPermission({ mode: "read" });
-  if (permission === "prompt" && request && handle.requestPermission) {
-    permission = await handle.requestPermission({ mode: "read" });
-  }
-  return permission;
+function selectedFolderName(files) {
+  return String(files[0]?.webkitRelativePath || "").split("/").filter(Boolean)[0] || "";
 }
 
 function notifyLibraryState() {
@@ -462,9 +422,7 @@ export function bindLocalLibraryPicker(root, reportView) {
           startIn: "music",
         });
         if (!isCurrent()) return;
-        rememberedDirectoryHandle = handle;
-        rememberFolderName(handle.name);
-        try { await saveDirectoryHandle(handle); } catch (error) { console.warn("Could not remember the Music folder:", error); }
+        await rememberFolderSelection(handle.name, handle);
         if (!isCurrent()) return;
         status.textContent = "Reading library.json…";
         await connectFileMap(await collectDirectoryHandle(handle), isCurrent);
@@ -486,12 +444,11 @@ export function bindLocalLibraryPicker(root, reportView) {
   input.addEventListener("change", async () => {
     if (!input.files?.length) return;
     const isCurrent = beginFolderRequest();
-    const firstRelativePath = String(input.files?.[0]?.webkitRelativePath || "");
-    rememberFolderName(firstRelativePath.split("/").filter(Boolean)[0]);
+    void rememberFolderSelection(selectedFolderName(input.files));
     await connectFileMap(collectInputFiles(input.files), isCurrent);
   });
 
-  async function createIndex(filesByPath, isCurrent, directoryHandle = null) {
+  async function createIndex(filesByPath, isCurrent, { directoryHandle = null, folderName = "" } = {}) {
     libraryError = "";
     status.classList.remove("err");
     indexButton.disabled = true;
@@ -518,9 +475,6 @@ export function bindLocalLibraryPicker(root, reportView) {
       const savedTo = await saveLibraryIndexFiles(result, directoryHandle);
       if (!isCurrent()) return;
       if (savedTo === "directory") {
-        rememberedDirectoryHandle = directoryHandle;
-        rememberFolderName(directoryHandle.name);
-        saveDirectoryHandle(directoryHandle).catch((error) => console.warn("Could not remember the Music folder:", error));
         status.textContent = `library.json and library-report.json saved in the selected Music folder.\n${summary}`;
       } else if (savedTo === "picker") {
         status.textContent = `library.json saved and library-report.json downloaded. Keep both in the selected Music folder.\n${summary}`;
@@ -528,6 +482,7 @@ export function bindLocalLibraryPicker(root, reportView) {
         status.textContent = `Place the downloaded library.json and library-report.json files in the selected Music folder.\n${summary}`;
       }
 
+      void rememberFolderSelection(directoryHandle?.name || folderName, directoryHandle);
       publishLocalFolder(filesByPath, { library: validateLibrary(result.library), report: result.report });
       if (result.warnings.length) console.warn("Library index warnings:", result.warnings);
       reportView.show();
@@ -552,7 +507,7 @@ export function bindLocalLibraryPicker(root, reportView) {
     const isCurrent = beginFolderRequest();
     try {
       const selection = await chooseWritableMusicFolder();
-      if (isCurrent() && selection) await createIndex(selection.filesByPath, isCurrent, selection.directoryHandle);
+      if (isCurrent() && selection) await createIndex(selection.filesByPath, isCurrent, { directoryHandle: selection.directoryHandle });
     } catch (error) {
       if (!isCurrent()) return;
       if (error?.name !== "AbortError") {
@@ -565,9 +520,7 @@ export function bindLocalLibraryPicker(root, reportView) {
   indexInput.addEventListener("change", async () => {
     if (indexInput.files?.length && !indexButton.disabled) {
       const isCurrent = beginFolderRequest();
-      const firstRelativePath = String(indexInput.files[0]?.webkitRelativePath || "");
-      rememberFolderName(firstRelativePath.split("/").filter(Boolean)[0]);
-      await createIndex(collectInputFiles(indexInput.files), isCurrent);
+      await createIndex(collectInputFiles(indexInput.files), isCurrent, { folderName: selectedFolderName(indexInput.files) });
     }
   });
 
