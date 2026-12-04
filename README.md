@@ -205,17 +205,20 @@ Plain HTML, CSS and vanilla JavaScript ES modules.
 - No application server
 - No external runtime dependency for the web app
 
-The source is organized by responsibility:
+For local development, serve the repository root with a static server and open
+`http://localhost:8000/`:
 
-```text
-assets/js/
-├── core/       shared state, policies and metadata helpers
-├── features/   release page, credits, versions and playback
-├── services/   MusicBrainz API, local library and indexers
-└── ui/         rendering, search, layout, themes and interactions
+```sh
+python3 -m http.server 8000
 ```
 
-`generate_library.py` is the optional standalone local indexer.
+GitHub Pages publishes the repository root from `main`. The optional Bridge
+has a separate [build and release guide](tools/upnp-bridge/README.md).
+
+Developer context: [architecture](docs/ARCHITECTURE.md), [current status](docs/STATUS.md),
+[roadmap and open questions](docs/ROADMAP.md), [design decisions](docs/DECISIONS.md),
+and [project instructions](AGENTS.md). `generate_library.py` is the optional
+standalone local indexer.
 
 ## Project background
 

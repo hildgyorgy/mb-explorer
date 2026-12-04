@@ -1,0 +1,36 @@
+# Architecture
+
+MusicBrainz Explorer 1.6.1 is a static browser app served from the repository root on GitHub Pages (`main`). `index.html` loads `assets/js/app.js`; `assets/styles.css` provides both themes and responsive layouts. The browser app has no build step or application server. `support.html` and `README.md` cover user setup.
+
+## Browser modules
+
+| Area | Responsibility |
+| --- | --- |
+| `core/` | Shared configuration and UI state, MBID parsing, library source selection, metadata helpers and policies. |
+| `services/api.js` | MusicBrainz release, recording, work and artist requests; Cover Art Archive requests; release search query construction and caching. |
+| `services/navigation.js` | Release loading, `?mbid=` URL state and search-field state. |
+| `services/localLibrary.js`, `browserIndexer.js`, `localLibraryReport.mjs` | Browser-authorized folder access, FLAC/M4A tag indexing, local lookup and compatibility reports. |
+| `services/navidrome.js`, `navidromeMatching.mjs` | OpenSubsonic connection, catalogue/search, endpoint choice and track matching. |
+| `services/upnpRenderer.js` | Bridge discovery and renderer control. |
+| `features/` | Release and track rendering, artist discography, versions and playback. |
+| `ui/` | Search results, dialogs/settings, layout, themes, gallery, tabs and responsive controls. |
+
+`app.js` binds persistent dialogs and search controls, then injects release navigation callbacks into the search controller and release renderer. Selecting a result or opening `?mbid=...` loads a MusicBrainz release, renders it into `#out`, and hydrates track, artist, version and playback controls. The empty state can be restored without reloading the page.
+
+## Search and metadata
+
+The search controller queries the active library source and MusicBrainz, merges results by release MBID, and puts matching library results first. A pasted release MBID or release URL opens the exact release. Comma syntax sends text before the comma to the MusicBrainz artist field and text after it to the release field; without a comma, search considers both fields. Local and Navidrome searches can also match track titles. MusicBrainz requests start after three letters and a 250 ms debounce; `api.js` spaces release searches by at least 1,100 ms, caches recent requests and ignores stale responses. Release, recording and work detail requests have separate in-memory caches.
+
+Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations.
+
+## Library and playback data
+
+Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory; when supported, it stores the authorized directory handle in IndexedDB and a folder label in localStorage. Music files and indexes are not uploaded by the app.
+
+Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
+
+## Bridge and deployment
+
+The optional Bridge is a Python HTTP/UPnP service (`tools/upnp-bridge/musicards_upnp_bridge.py`) with a Swift macOS menu-bar wrapper. It serves a bundled copy of the static Explorer, discovers and controls UPnP renderers, manages queued playback and can proxy audio when needed. The hosted Explorer reaches it through a configured HTTPS/Tailscale Serve address; the bundled local Explorer can use loopback. UPnP output is limited to the Navidrome source on desktop.
+
+GitHub Pages publishes the repository root from `main`. The separate Bridge 0.2.6 DMG build uses `tools/upnp-bridge/macos/build_macos.sh` and `.github/workflows/bridge-macos.yml`; the build copies the current `index.html`, `support.html`, icons and `assets/` into the app. A public release requires Developer ID signing and Apple notarization. See `tools/upnp-bridge/README.md` for build and deployment details.
