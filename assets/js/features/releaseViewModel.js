@@ -1,0 +1,116 @@
+import { artistCreditToText, fmtMs } from "../core/util.js";
+import { pickStreamingLinksFromRelease } from "../core/streamingLinks.js";
+import { getLocalAlbum, getLocalTrack } from "../services/localLibrary.js";
+import { getActiveLibrarySource } from "../core/librarySource.js";
+import { getNavidromeAlbum, getNavidromeTrack, isNavidromeConnected, prepareNavidromeRelease } from "../services/navidrome.js";
+
+export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () => true) {
+  const title = rel.title || "(untitled)";
+  const artist = artistCreditToText(rel["artist-credit"]);
+  const date = rel.date || rel["release-events"]?.[0]?.date || "";
+  const country = rel.country || rel["release-events"]?.[0]?.area?.name || "";
+
+  const labelInfo = (rel["label-info"] || [])[0];
+  const label = labelInfo?.label?.name || "";
+  const labelId = labelInfo?.label?.id || "";
+  const catno = labelInfo?.["catalog-number"] || "";
+  const barcode = rel.barcode || "";
+  const releaseNotes = String(rel.disambiguation || "").trim();
+
+  const annotation = (rel.annotation || "").trim();
+  const mbLink = `https://musicbrainz.org/release/${rel.id}`;
+  const streaming = pickStreamingLinksFromRelease(rel);
+
+  const gallery = Array.isArray(covers) ? covers : [];
+  const coverIndex = Math.max(0, gallery.findIndex((image) => image.front));
+
+  // Small + large variants of the same front cover, for Media Session artwork
+  // (some OS "now playing" surfaces render blank if only a large image is given).
+  const frontCover = gallery[coverIndex] || null;
+  const coverImages = frontCover
+    ? { thumb: frontCover.thumb, large: frontCover.large, full: frontCover.full }
+    : null;
+
+  // Build flat track list for toggle binding
+  const media = rel.media || [];
+  const recordingCounts = new Map();
+  media.forEach((medium) => (medium.tracks || []).forEach((track) => {
+    const recordingId = track.recording?.id;
+    if (recordingId) recordingCounts.set(recordingId, (recordingCounts.get(recordingId) || 0) + 1);
+  }));
+  const flatTracks = [];
+  let localAlbum = getLocalAlbum(rel.id);
+  const activeSource = getActiveLibrarySource();
+  if (activeSource === "navidrome" && isNavidromeConnected()) {
+    try {
+      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
+    } catch (error) {
+      if (!isCurrent()) return null;
+      console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
+      localAlbum = null;
+    }
+  }
+  if (!isCurrent()) return null;
+  let localTrackCount = 0;
+
+  const mediaWithTracks = media.map((medium, mediumIndex) => {
+    const tracks = (medium.tracks || []).map((releaseTrack) => {
+      // On multi-medium releases (including hybrid SACDs), recording identity
+      // alone cannot identify the physical layer. Require disc + track there.
+      const allowRecordingFallback = media.length === 1 &&
+        recordingCounts.get(releaseTrack.recording?.id) === 1;
+      const localTrack = localAlbum
+        ? activeSource === "navidrome"
+          ? getNavidromeTrack(rel.id, releaseTrack.recording?.id, medium.position ?? mediumIndex + 1, releaseTrack.position,
+            allowRecordingFallback)
+          : getLocalTrack(rel.id, releaseTrack.recording?.id, releaseTrack.id)
+        : null;
+      const isLocal = !!(localTrack?.file || localTrack?.playbackUrl);
+      if (isLocal) localTrackCount += 1;
+
+      const track = {
+        pos: releaseTrack.position,
+        title: releaseTrack.title,
+        artist: artistCreditToText(
+          releaseTrack["artist-credit"] || releaseTrack.recording?.["artist-credit"] || []
+        ),
+        len: fmtMs(releaseTrack.length),
+        rec: releaseTrack.recording,
+        isLocal,
+        localTrack,
+        _i: flatTracks.length,
+      };
+      flatTracks.push(track);
+      return track;
+    });
+
+    return {
+      index: mediumIndex + 1,
+      format: medium.format || "",
+      title: medium.title || "",
+      trackCount: tracks.length,
+      tracks,
+    };
+  });
+
+  const localRelease = !!localAlbum;
+  return {
+    header: {
+      title, cover, mbLink, artist, date, country, label, labelId, catno,
+      barcode, releaseNotes, streaming, localRelease, localTrackCount,
+      totalTrackCount: flatTracks.length,
+    },
+    annotation,
+    coverState: { gallery, index: coverIndex },
+    coverImages,
+    flatTracks,
+    mediaWithTracks,
+    viewState: {
+      versionsBuilt: false,
+      releaseGroupId: rel["release-group"]?.id || "",
+      currentReleaseId: rel.id || "",
+      localRelease,
+      localTrackCount,
+    },
+  };
+}

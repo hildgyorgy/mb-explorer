@@ -3,8 +3,6 @@
    ============================================================ */
 
 import { STATE, setCoverState, setViewsState } from "../core/state.js";
-import { artistCreditToText, fmtMs } from "../core/util.js";
-import { pickStreamingLinksFromRelease } from "../core/streamingLinks.js";
 
 import { bindThemeToggleOnce } from "../ui/theme.js";
 import { bindCoverSizerOnce, layoutSync } from "../ui/layout.js";
@@ -22,14 +20,8 @@ import { buildVersionsView } from "./versions.js";
 import { bindTrackToggles } from "./tracks.js";
 import { bindComposerHeadersOnce } from "../ui/composerHeaders.js";
 import { getReleaseLayout } from "../ui/releaseLayout.js";
-import { getLocalAlbum, getLocalTrack } from "../services/localLibrary.js";
 import { bindTrackPlayback } from "./player.js";
-import { getActiveLibrarySource } from "../core/librarySource.js";
-import { getNavidromeAlbum, getNavidromeTrack, isNavidromeConnected, prepareNavidromeRelease } from "../services/navidrome.js";
-
-// ------------------------------------------------------------
-// Streaming links (moved to module level from Fix 4)
-// ------------------------------------------------------------
+import { prepareReleaseView } from "./releaseViewModel.js";
 
 // ------------------------------------------------------------
 // UI hydration
@@ -94,139 +86,27 @@ function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverIma
  * @param {{rel:Object, cover:string|null, covers:Array}} data
  * @param {(rgId:string, preferredReleaseId:string)=>Promise<void>} [onLoadRelease] - opens an artist discography item in Versions
  */
-export async function renderReleasePage(out, { rel, cover, covers }, onLoadRelease, onNavigateToRelease, isCurrent = () => true) {
-  const title = rel.title || "(untitled)";
-  const artist = artistCreditToText(rel["artist-credit"]);
-  const date = rel.date || rel["release-events"]?.[0]?.date || "";
-  const country = rel.country || rel["release-events"]?.[0]?.area?.name || "";
-
-  const labelInfo = (rel["label-info"] || [])[0];
-  const label = labelInfo?.label?.name || "";
-  const labelId = labelInfo?.label?.id || "";
-  const catno = labelInfo?.["catalog-number"] || "";
-  const barcode = rel.barcode || "";
-  const releaseNotes = String(rel.disambiguation || "").trim();
-
-  const annotation = (rel.annotation || "").trim();
-  const mbLink = `https://musicbrainz.org/release/${rel.id}`;
-  const streaming = pickStreamingLinksFromRelease(rel);
-
-
-  // Cover gallery state
-  const gallery = Array.isArray(covers) ? covers : [];
-  let idx = gallery.findIndex((x) => x.front);
-  if (idx < 0) idx = 0;
-
-  // Small + large variants of the same front cover, for Media Session artwork
-  // (some OS "now playing" surfaces render blank if only a large image is given).
-  const frontCover = gallery[idx] || null;
-  const coverImages = frontCover
-    ? { thumb: frontCover.thumb, large: frontCover.large, full: frontCover.full }
-    : null;
-
-  // Build flat track list for toggle binding
-  const media = rel.media || [];
-  const recordingCounts = new Map();
-  media.forEach((medium) => (medium.tracks || []).forEach((track) => {
-    const recordingId = track.recording?.id;
-    if (recordingId) recordingCounts.set(recordingId, (recordingCounts.get(recordingId) || 0) + 1);
-  }));
-  const flatTracks = [];
-  let localAlbum = getLocalAlbum(rel.id);
-  const activeSource = getActiveLibrarySource();
-  if (activeSource === "navidrome" && isNavidromeConnected()) {
-    try {
-      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
-    } catch (error) {
-      console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
-      localAlbum = null;
-    }
-  }
-  if (!isCurrent()) return;
-  setCoverState({ gallery, index: idx });
-  let localTrackCount = 0;
-
-  const mediaWithTracks = media.map((m, mi) => {
-    const mt = (m.tracks || []).map((t) => {
-      // On multi-medium releases (including hybrid SACDs), recording identity
-      // alone cannot identify the physical layer. Require disc + track there.
-      const allowRecordingFallback = media.length === 1 &&
-        recordingCounts.get(t.recording?.id) === 1;
-      const localTrack = localAlbum
-        ? activeSource === "navidrome"
-          ? getNavidromeTrack(rel.id, t.recording?.id, m.position ?? mi + 1, t.position,
-            allowRecordingFallback)
-          : getLocalTrack(rel.id, t.recording?.id, t.id)
-        : null;
-      const isLocal = !!(localTrack?.file || localTrack?.playbackUrl);
-      if (isLocal) localTrackCount += 1;
-
-      const obj = {
-        pos: t.position,
-        title: t.title,
-        artist: artistCreditToText(
-          t["artist-credit"] || t.recording?.["artist-credit"] || []
-        ),
-        len: fmtMs(t.length),
-        rec: t.recording,
-        isLocal,
-        localTrack,
-        _i: flatTracks.length,
-      };
-      flatTracks.push(obj);
-      return obj;
-    });
-
-    return {
-      index: mi + 1,
-      format: m.format || "",
-      title: m.title || "",
-      trackCount: mt.length,
-      tracks: mt,
-    };
-  });
-
-  // Recordings + Versions tab data source
-  const releaseGroupId = rel["release-group"]?.id || "";
-  setViewsState({
-    versionsBuilt: false,
-    releaseGroupId,
-    currentReleaseId: rel.id || "",
-    localRelease: !!localAlbum,
-    localTrackCount,
-  });
+export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRelease, isCurrent = () => true) {
+  const view = await prepareReleaseView(data, isCurrent);
+  if (!view || !isCurrent()) return;
+  setCoverState(view.coverState);
+  setViewsState(view.viewState);
 
   out.innerHTML = `<div class="release-page">
     <div class="release-left">
-      ${renderHeader({
-      title,
-      cover,
-      mbLink,
-      artist,
-      date,
-      country,
-      label,
-      labelId,
-      catno,
-      barcode,
-      releaseNotes,
-      streaming,
-      localRelease: STATE.views.localRelease,
-      localTrackCount: STATE.views.localTrackCount,
-      totalTrackCount: flatTracks.length,
-      })}
+      ${renderHeader(view.header)}
       ${renderVersionsViewShell()}
     </div>
     <div class="views">
       ${renderTracksView(
-        mediaWithTracks,
-        renderReleaseLevelCredits(rel),
-        renderAnnotation(annotation)
+        view.mediaWithTracks,
+        renderReleaseLevelCredits(data.rel),
+        renderAnnotation(view.annotation)
       )}
     </div>
   </div>`;
 
-  hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverImages);
+  hydrateUI(out, view.flatTracks, onLoadRelease, onNavigateToRelease, view.coverImages);
 
   layoutSync(out);
 

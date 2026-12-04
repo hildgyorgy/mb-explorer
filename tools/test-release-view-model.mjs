@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { prepareReleaseView } from "../assets/js/features/releaseViewModel.js";
+import { connectNavidrome } from "../assets/js/services/navidrome.js";
+
+globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+const releaseId = "1c061b9c-0acb-4bb5-b66c-3a25da078fb9";
+const recording = { id: "a17f937b-ee70-411c-b01b-032be58d0e21" };
+const release = {
+  rel: {
+    id: releaseId,
+    title: "Test release",
+    media: [{ position: 1, tracks: [{ position: 1, title: "Test track", recording }] }],
+  },
+  covers: [{ thumb: "back.jpg" }, { front: true, thumb: "front.jpg" }],
+};
+const album = { id: "album-1", musicBrainzId: releaseId };
+const song = { id: "song-1", musicBrainzId: recording.id, discNumber: 1, track: 1 };
+const response = (data) => ({
+  ok: true,
+  json: async () => ({ "subsonic-response": { status: "ok", ...data } }),
+});
+const publicView = await prepareReleaseView(release);
+assert.equal(publicView.header.title, "Test release");
+assert.equal(publicView.coverImages.thumb, "front.jpg");
+assert.equal(publicView.flatTracks[0].isLocal, false);
+
+let loadAlbum = async () => response({ album: { ...album, song: [song] } });
+globalThis.fetch = async (url) => {
+  const path = new URL(url).pathname;
+  if (path.endsWith("/ping.view")) return response({ openSubsonic: true });
+  if (path.endsWith("/getAlbumList2.view")) return response({ albumList2: { album: [album] } });
+  assert.ok(path.endsWith("/getAlbum.view"));
+  return loadAlbum();
+};
+await connectNavidrome({
+  serverUrl: "https://music.example.test",
+  username: "test",
+  userPassword: "fixture",
+});
+const playable = await prepareReleaseView(release);
+assert.equal(playable.viewState.localTrackCount, 1);
+assert.equal(playable.flatTracks[0].localTrack.track.providerItemId, song.id);
+
+loadAlbum = async () => { throw new Error("Offline"); };
+const warn = console.warn;
+try {
+  console.warn = () => {};
+  const fallback = await prepareReleaseView(release);
+  assert.equal(fallback.header.title, "Test release");
+  assert.equal(fallback.viewState.localRelease, false);
+  assert.equal(fallback.flatTracks[0].localTrack, null);
+} finally {
+  console.warn = warn;
+}
+
+let finishLoad;
+loadAlbum = () => new Promise((resolve) => { finishLoad = resolve; });
+let current = true;
+const stale = prepareReleaseView(release, () => current);
+current = false;
+finishLoad(response({ album: { ...album, song: [song] } }));
+assert.equal(await stale, null);
+
+console.log("Release view preparation handles playable, unavailable, and stale library data.");

@@ -68,7 +68,7 @@ function remeasureWrap(detailsRow) {
  * Bind click-to-toggle behaviour for the track table.
  *
  * @param {HTMLElement} outEl       - root container (the #out element)
- * @param {Array}       flatTracks  - flat track list built in renderReleasePage
+ * @param {Array}       flatTracks  - flat track list prepared for the release view
  * @param {Function}    onLoadRelease - called with release-group and preferred release IDs
  */
 export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {

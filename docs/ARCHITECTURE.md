@@ -23,6 +23,8 @@ The search controller queries the active library source and MusicBrainz, merges 
 
 Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations; only HTTPS links to expected service hosts are shown. A failed Navidrome release lookup does not prevent the MusicBrainz release page from rendering.
 
+`releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
+
 ## Library and playback data
 
 Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory. `localFolderAccess.js` stores authorized directory handles in IndexedDB. A folder selected through the file input replaces the remembered folder label and clears the previous handle when it becomes the selected library. Music files and indexes are not uploaded by the app.
