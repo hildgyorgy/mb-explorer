@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { removeObsoleteNavidromeProfile } from "../assets/js/services/navidromeProfile.js";
 
 const storage = new Map();
 let allowStorageWrites = true;
@@ -11,6 +12,16 @@ globalThis.localStorage = {
   },
   removeItem: (key) => storage.delete(key),
 };
+{
+  const retiredKey = "musicards.navidrome.profile";
+  const currentKey = "musicbrainz-explorer.navidrome.profile";
+  storage.set(retiredKey, "obsolete fixture");
+  storage.set(currentKey, "current fixture");
+  removeObsoleteNavidromeProfile();
+  assert.equal(storage.has(retiredKey), false);
+  assert.equal(storage.get(currentKey), "current fixture");
+  storage.delete(currentKey);
+}
 globalThis.CustomEvent = class CustomEvent {
   constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
 };

@@ -30,7 +30,7 @@ async function requestJSON(url, musicBrainz) {
       }
       throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
     }
-    return res.json();
+    return await res.json();
   } catch (error) {
     if (musicBrainz && error?.name === "AbortError") throw new Error("MusicBrainz request timed out.");
     throw error;

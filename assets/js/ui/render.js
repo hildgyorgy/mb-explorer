@@ -18,6 +18,7 @@ export function renderHeader({
   streaming,
   localRelease,
   localTrackCount,
+  navidromeLookupFailed,
   totalTrackCount,
 }) {
   const mbLink = mbEntityUrl("release", releaseId);
@@ -74,6 +75,9 @@ export function renderHeader({
             <span class="meta-k">Local:</span>
             ${Number(localTrackCount).toLocaleString()} / ${Number(totalTrackCount).toLocaleString()} playable
           </div>
+        ` : ""}
+        ${navidromeLookupFailed ? `
+          <div class="local-availability">Couldn’t load playback data from Navidrome.</div>
         ` : ""}
       </div>
 

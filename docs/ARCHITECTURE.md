@@ -23,7 +23,7 @@ MusicBrainz Explorer is a static browser app served from the repository root on 
 
 The search controller queries the active library source and MusicBrainz, merges results by release MBID, and puts matching library results first. A pasted release MBID or release URL opens the exact release. Comma syntax sends text before the comma to the MusicBrainz artist field and text after it to the release field; without a comma, search considers both fields. Local and Navidrome searches can also match track titles. MusicBrainz requests start after three letters and a 250 ms debounce; `api.js` spaces all MusicBrainz API requests by at least 1,100 ms, times them out after 15 seconds, and honors `Retry-After` on busy responses. Search requests retain their stale-response handling. Detail and search caches share concurrent requests for the same key; Cover Art Archive and Wikipedia requests are independent of the MusicBrainz queue.
 
-Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations; only HTTPS links to expected service hosts are shown. A failed Navidrome release lookup does not prevent the MusicBrainz release page from rendering.
+Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations; only HTTPS links to expected service hosts are shown. If a Navidrome release lookup fails, the page still renders MusicBrainz data and the header shows that playback data could not be loaded.
 
 `releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
 
@@ -39,7 +39,7 @@ Both indexers require matching file names and sizes and allow up to one millisec
 
 Navidrome uses the OpenSubsonic API. It stores connection details locally but does not store the password; the browser selects a reachable remote or local endpoint for requests. The active source and Focus/Desktop layout preferences live in localStorage. Playback mapping prefers an exact MusicBrainz release-track MBID; recording MBID is a fallback when release-track data is unavailable. The player uses native browser audio for local or Navidrome streams and maintains a mini-player while browsing.
 
-The saved Navidrome profile includes a reusable salted token in localStorage. Stream URLs carry the token and salt. Disconnect clears the active session and leaves the saved profile intact.
+The saved Navidrome profile includes a reusable salted token in localStorage. Stream URLs carry the token and salt. Disconnect clears the active session and leaves the saved profile intact. Startup deletes the retired Musicards profile key from the current origin.
 
 Explorer currently uses username and salted token authentication. [Navidrome documents API-key support](https://www.navidrome.org/docs/developers/subsonic-api/#api-keys) on the server side. A future client implementation should detect the `apiKeyAuthentication` extension via `getOpenSubsonicExtensions`, since deployments can run different versions.
 

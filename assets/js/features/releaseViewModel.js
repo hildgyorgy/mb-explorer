@@ -39,6 +39,7 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
   }));
   const flatTracks = [];
   let localAlbum = getLocalAlbum(rel.id);
+  let navidromeLookupFailed = false;
   const activeSource = getActiveLibrarySource();
   if (activeSource === "navidrome" && isNavidromeConnected()) {
     try {
@@ -47,6 +48,7 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
       if (!isCurrent()) return null;
       console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
       localAlbum = null;
+      navidromeLookupFailed = true;
     }
   }
   if (!isCurrent()) return null;
@@ -96,7 +98,7 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
   return {
     header: {
       title, cover, releaseId: rel.id, artist, date, country, label, labelId, catno,
-      barcode, releaseNotes, streaming, localRelease, localTrackCount,
+      barcode, releaseNotes, streaming, localRelease, localTrackCount, navidromeLookupFailed,
       totalTrackCount: flatTracks.length,
     },
     annotation,

@@ -52,4 +52,30 @@ await assert.rejects(fetchJSON("https://musicbrainz.org/ws/2/busy"), { status: 4
 const busyAt = calls.at(-1).at;
 await fetchJSON("https://musicbrainz.org/ws/2/after-busy");
 assert.ok(calls.at(-1).at - busyAt >= 1950, "Retry-After should delay the next request");
-console.log("MusicBrainz request scheduling regressions passed.");
+
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (callback, delay, ...args) =>
+  realSetTimeout(callback, delay === 15000 ? 20 : delay, ...args);
+globalThis.fetch = async (url, { signal }) => {
+  if (!String(url).endsWith("/stalled-body")) return { ok: true, json: async () => ({ recovered: true }) };
+  return {
+    ok: true,
+    json: () => new Promise((resolve, reject) => {
+      const endBody = realSetTimeout(resolve, 200);
+      signal.addEventListener("abort", () => {
+        clearTimeout(endBody);
+        reject(signal.reason);
+      }, { once: true });
+    }),
+  };
+};
+try {
+  const stalled = fetchJSON("https://musicbrainz.org/ws/2/stalled-body");
+  const queued = fetchJSON("https://musicbrainz.org/ws/2/after-stall");
+  await assert.rejects(stalled, /MusicBrainz request timed out/);
+  assert.deepEqual(await queued, { recovered: true });
+} finally {
+  globalThis.setTimeout = realSetTimeout;
+}
+
+console.log("MusicBrainz request scheduling and response body timeout regressions passed.");

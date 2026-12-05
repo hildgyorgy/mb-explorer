@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { prepareReleaseView } from "../assets/js/features/releaseViewModel.js";
 import { connectNavidrome } from "../assets/js/services/navidrome.js";
+import { renderHeader } from "../assets/js/ui/render.js";
 
 globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
 const releaseId = "1c061b9c-0acb-4bb5-b66c-3a25da078fb9";
@@ -15,6 +16,7 @@ const release = {
 };
 const album = { id: "album-1", musicBrainzId: releaseId };
 const song = { id: "song-1", musicBrainzId: recording.id, discNumber: 1, track: 1 };
+const navidromeNotice = /Couldn’t load playback data from Navidrome\./;
 const response = (data) => ({
   ok: true,
   json: async () => ({ "subsonic-response": { status: "ok", ...data } }),
@@ -23,6 +25,7 @@ const publicView = await prepareReleaseView(release);
 assert.equal(publicView.header.title, "Test release");
 assert.equal(publicView.coverImages.thumb, "front.jpg");
 assert.equal(publicView.flatTracks[0].isLocal, false);
+assert.doesNotMatch(renderHeader(publicView.header), navidromeNotice);
 
 let loadAlbum = async () => response({ album: { ...album, song: [song] } });
 globalThis.fetch = async (url) => {
@@ -49,6 +52,11 @@ try {
   assert.equal(fallback.header.title, "Test release");
   assert.equal(fallback.viewState.localRelease, false);
   assert.equal(fallback.flatTracks[0].localTrack, null);
+  assert.match(renderHeader(fallback.header), navidromeNotice);
+
+  const missing = await prepareReleaseView({ rel: { ...release.rel, id: "a17f937b-ee70-411c-b01b-032be58d0e21" } });
+  assert.equal(missing.viewState.localRelease, false);
+  assert.doesNotMatch(renderHeader(missing.header), navidromeNotice);
 } finally {
   console.warn = warn;
 }

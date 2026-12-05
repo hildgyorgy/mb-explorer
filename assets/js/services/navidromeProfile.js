@@ -1,5 +1,13 @@
 const PROFILE_KEY = "musicbrainz-explorer.navidrome.profile";
 
+export function removeObsoleteNavidromeProfile() {
+  try {
+    localStorage.removeItem("musicards.navidrome.profile");
+  } catch {
+    // The app can start even when browser storage is unavailable.
+  }
+}
+
 export function loadNavidromeProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
