@@ -1008,9 +1008,9 @@ a:hover {
 }
 
 .connected-music-folder {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -1018,10 +1018,14 @@ a:hover {
   margin: 4px 0;
 }
 
-.connected-music-folder span { min-width: 0; }
 .connected-music-folder strong,
-.connected-music-folder small { display: block; overflow-wrap: anywhere; }
-.connected-music-folder small { color: var(--muted); margin-top: 2px; }
+.connected-music-folder small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connected-music-folder small { color: var(--muted); }
 .connected-music-folder button {
   flex: none;
   border: 0;
@@ -1029,6 +1033,9 @@ a:hover {
   color: var(--link);
   cursor: pointer;
   font: inherit;
+}
+@media (max-width: 480px) {
+  .connected-music-folder { gap: 6px; padding: 8px; }
 }
 
 .sheet-secondary-action,

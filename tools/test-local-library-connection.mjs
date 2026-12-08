@@ -10,6 +10,8 @@ class Element extends EventTarget {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this[name] = value; }
+  focus() {}
+  select() {}
   click() { this.dispatchEvent(new Event("click")); }
 }
 const nodes = new Map();
@@ -77,7 +79,7 @@ assert.equal(getLocalLibrary().length, 1);
 assert.equal(searchLocalLibrary("Release").length, 1);
 assert.equal(getLocalLibrarySummary().detectedAlbumCount, 2);
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
-root.getElementById("connectedMusicFolders").children[0].children[1].click();
+root.getElementById("connectedMusicFolders").children[0].children[2].click();
 assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "one-copy.flac");
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 1);
 await choose("Bandcamp", makeAlbum("Updated", [{ filename: "two.flac", track_mbid: recordingB, release_track_mbid: trackB }]), ["two.flac"]);
@@ -102,11 +104,14 @@ await tick();
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
 assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "server.flac");
 assert.equal(records.get("local-music-folders")?.length, 1);
+const serverRow = root.getElementById("connectedMusicFolders").children[1];
+assert.equal(serverRow.children[0].textContent, "../Server CDs");
+assert.equal(serverRow.children[1].textContent, "1 indexed album");
 root.getElementById("openMusicFolder").click();
 await tick();
 await tick();
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
-root.getElementById("connectedMusicFolders").children[1].children[1].click();
+root.getElementById("connectedMusicFolders").children[1].children[2].click();
 await tick();
 assert.deepEqual(records.get("local-music-folders"), []);
 let finishPicker;

@@ -367,14 +367,14 @@ export function bindLocalLibraryPicker(root, reportView) {
     for (const source of sources) {
       const item = root.createElement("li");
       item.className = "connected-music-folder";
-      const details = root.createElement("span");
       const title = root.createElement("strong");
-      title.textContent = source.name;
+      title.textContent = `../${source.name}`;
+      title.title = title.textContent;
       const state = root.createElement("small");
       state.textContent = source.errorMessage || (source.library
-        ? `${source.library.length.toLocaleString()} indexed albums`
+        ? `${source.library.length.toLocaleString()} indexed album${source.library.length === 1 ? "" : "s"}`
         : "Access needed — select this folder again to reconnect");
-      details.append(title, state);
+      state.title = state.textContent;
       const remove = root.createElement("button");
       remove.type = "button";
       remove.textContent = "Remove";
@@ -387,7 +387,7 @@ export function bindLocalLibraryPicker(root, reportView) {
         render();
         reportView.refresh();
       });
-      item.append(details, remove);
+      item.append(title, state, remove);
       list.append(item);
     }
   }

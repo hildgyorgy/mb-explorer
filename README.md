@@ -141,7 +141,9 @@ how long it took.
 The Explorer combines the indexes for search and playback while keeping each
 file tied to its source folder. When persistent directory handles are supported,
 folders are remembered across sessions, although the browser may ask for
-permission again. Removing a folder from Explorer does not delete its files.
+permission again. The folder list shows `../` before each folder name as a
+visual label; browsers do not reveal the full path. Removing a folder from
+Explorer does not delete its files.
 
 ### 3. Search and play
 
