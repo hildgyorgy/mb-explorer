@@ -104,16 +104,17 @@
   <dialog class="search-help-dialog setup-sheet" id="sourceDialog" aria-labelledby="sourceTitle"
     data-return-dialog="searchHelpDialog">
     <div class="search-help-head">
-      <h2 id="sourceTitle">Local music folder</h2>
+      <h2 id="sourceTitle">Local music folders</h2>
       <button class="search-help-close" type="button" aria-label="Close">×</button>
     </div>
     <section class="source-panel" id="sourceLocalPanel">
-      <p class="local-library-status muted" id="musicFolderStatus" role="status" aria-live="polite">Your Music folder is not connected</p>
+      <p class="local-library-status muted" id="musicFolderStatus" role="status" aria-live="polite">Your Music folders are not connected</p>
       <div class="sheet-actions">
         <button class="onboarding-action" id="openMusicFolder" type="button">
-          <span class="onboarding-copy"><strong>Connect Music Folder</strong><span>Select a folder that already contains library.json.</span></span>
+          <span class="onboarding-copy"><strong>Connect Music Folders</strong><span>Add a folder containing its own library.json. Repeat for each source.</span></span>
           <span class="onboarding-arrow" aria-hidden="true">→</span>
         </button>
+        <ul class="connected-music-folders" id="connectedMusicFolders" aria-label="Connected music folders"></ul>
         <button class="onboarding-action" id="createLibraryIndex" type="button">
           <span class="onboarding-copy"><strong>Create Library Index</strong><span>Read audio tags and create the playback index and MB report.</span></span>
           <span class="onboarding-arrow" aria-hidden="true">→</span>

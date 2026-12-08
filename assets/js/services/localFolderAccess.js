@@ -1,6 +1,7 @@
 const FOLDER_DB_NAME = "musicbrainz-explorer";
 const FOLDER_STORE_NAME = "handles";
 const FOLDER_HANDLE_KEY = "local-music-folder";
+const FOLDER_HANDLES_KEY = "local-music-folders";
 let pendingWrite = Promise.resolve();
 
 function openFolderDatabase() {
@@ -65,4 +66,40 @@ export async function directoryPermission(handle, request = false) {
     permission = await handle.requestPermission({ mode: "read" });
   }
   return permission;
+}
+
+export async function saveDirectoryHandles(entries) {
+  pendingWrite = pendingWrite.then(async () => {
+    const database = await openFolderDatabase();
+    if (!database) return;
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = database.transaction(FOLDER_STORE_NAME, "readwrite");
+        const store = transaction.objectStore(FOLDER_STORE_NAME);
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        store.put(entries, FOLDER_HANDLES_KEY);
+        store.delete(FOLDER_HANDLE_KEY);
+      });
+    } finally { database.close(); }
+  }).catch((error) => console.warn("Could not remember the Music folders:", error));
+  return pendingWrite;
+}
+
+export async function loadDirectoryHandles() {
+  await pendingWrite;
+  const database = await openFolderDatabase();
+  if (!database) return [];
+  try {
+    const read = (key) => new Promise((resolve, reject) => {
+      const transaction = database.transaction(FOLDER_STORE_NAME, "readonly");
+      const request = transaction.objectStore(FOLDER_STORE_NAME).get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const entries = await read(FOLDER_HANDLES_KEY);
+    if (Array.isArray(entries)) return entries;
+    const oldHandle = await read(FOLDER_HANDLE_KEY);
+    return oldHandle ? [{ id: crypto.randomUUID(), name: oldHandle.name, handle: oldHandle }] : [];
+  } finally { database.close(); }
 }

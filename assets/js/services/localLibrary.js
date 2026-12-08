@@ -9,35 +9,21 @@ import {
   collectInputFiles,
   saveLibraryIndexFiles,
 } from "./browserIndexer.js";
-import { directoryPermission, loadDirectoryHandle, saveDirectoryHandle } from "./localFolderAccess.js";
+import { directoryPermission, loadDirectoryHandles, saveDirectoryHandles } from "./localFolderAccess.js";
 import { validateLocalLibraryReport } from "./localLibraryReport.mjs";
 import { setActiveLibrarySource } from "../core/librarySource.js";
 
 let selectedFilesByPath = new Map();
+let sources = [];
 let selectedLibrary = null;
 let localLibraryReport = null;
 let libraryError = "";
 let localAlbumsByMbid = new Map();
 let localTracksByRelease = new Map();
-let rememberedDirectoryHandle = null;
 const SUPPORTED_AUDIO_EXTENSIONS = [".flac", ".m4a"];
-const FOLDER_NAME_KEY = "musicbrainz-explorer.local-folder-name";
-let rememberedFolderName = (() => {
-  try { return localStorage.getItem(FOLDER_NAME_KEY) || ""; } catch (error) { return ""; }
-})();
-
-function rememberFolderName(name) {
-  rememberedFolderName = String(name || "").trim();
-  try {
-    if (rememberedFolderName) localStorage.setItem(FOLDER_NAME_KEY, rememberedFolderName);
-    else localStorage.removeItem(FOLDER_NAME_KEY);
-  } catch (error) { /* storage may be unavailable */ }
-}
-
-function rememberFolderSelection(name, handle = null) {
-  rememberedDirectoryHandle = handle;
-  rememberFolderName(name);
-  return saveDirectoryHandle(handle);
+const newSourceId = () => crypto.randomUUID();
+function saveSources() {
+  return saveDirectoryHandles(sources.filter((source) => source.handle).map(({ id, name, handle }) => ({ id, name, handle })));
 }
 
 function selectedFolderName(files) {
@@ -57,17 +43,17 @@ function relativeTrackPath(album, track) {
   return [folderPath, track?.filename].filter(Boolean).join("/");
 }
 
-function buildLocalLookups(library, filesByPath) {
+function buildLocalLookups(sourceList) {
   const albumsByMbid = new Map();
   const tracksByRelease = new Map();
 
-  for (const album of library || []) {
+  for (const source of sourceList) for (const album of source.library || []) {
     const releaseKey = mbidKey(album.album_mbid);
     if (!releaseKey) continue;
 
-    albumsByMbid.set(releaseKey, album);
-    const tracksByRecording = new Map();
-    const tracksByReleaseTrack = new Map();
+    if (!albumsByMbid.has(releaseKey)) albumsByMbid.set(releaseKey, album);
+    if (!tracksByRelease.has(releaseKey)) tracksByRelease.set(releaseKey, { tracksByReleaseTrack: new Map(), tracksByRecording: new Map() });
+    const { tracksByRecording, tracksByReleaseTrack } = tracksByRelease.get(releaseKey);
 
     for (const track of album.tracks || []) {
       const recordingKey = mbidKey(track.track_mbid);
@@ -76,12 +62,13 @@ function buildLocalLookups(library, filesByPath) {
         album,
         track,
         relativePath,
-        file: filesByPath.get(relativePath) || null,
+        file: source.filesByPath.get(relativePath) || null,
       };
 
       const releaseTrackKey = mbidKey(track.release_track_mbid);
-      if (releaseTrackKey && !tracksByReleaseTrack.has(releaseTrackKey)) {
-        tracksByReleaseTrack.set(releaseTrackKey, localTrack);
+      if (releaseTrackKey) {
+        if (!tracksByReleaseTrack.has(releaseTrackKey)) tracksByReleaseTrack.set(releaseTrackKey, []);
+        tracksByReleaseTrack.get(releaseTrackKey).push(localTrack);
       }
       if (recordingKey) {
         if (!tracksByRecording.has(recordingKey)) tracksByRecording.set(recordingKey, []);
@@ -89,20 +76,22 @@ function buildLocalLookups(library, filesByPath) {
       }
     }
 
-    tracksByRelease.set(releaseKey, { tracksByReleaseTrack, tracksByRecording });
   }
   return { albumsByMbid, tracksByRelease };
 }
 
-function publishLocalFolder(filesByPath, { library, report, errorMessage = "", activate = true }) {
-  const { albumsByMbid, tracksByRelease } = buildLocalLookups(library, filesByPath);
-  selectedFilesByPath = new Map(filesByPath);
-  selectedLibrary = library;
-  localLibraryReport = report;
+function publishSources(activate = true) {
+  const ready = sources.filter((source) => source.library);
+  const { albumsByMbid, tracksByRelease } = buildLocalLookups(ready);
+  selectedFilesByPath = new Map(ready.flatMap((source) => [...source.filesByPath].map(([path, file]) => [`${source.id}/${path}`, file])));
+  selectedLibrary = ready.length ? [...albumsByMbid.values()] : null;
+  localLibraryReport = ready.some((source) => source.report)
+    ? { report_version: 1, albums: ready.flatMap((source) => source.report?.albums || []) }
+    : null;
   localAlbumsByMbid = albumsByMbid;
   localTracksByRelease = tracksByRelease;
-  libraryError = errorMessage;
-  if (activate) setActiveLibrarySource("local");
+  libraryError = "";
+  if (activate && ready.length) setActiveLibrarySource("local");
   notifyLibraryState();
 }
 
@@ -122,9 +111,9 @@ function detectedAlbumFolderCount() {
 
 function playableAlbumCount() {
   return (selectedLibrary || []).reduce((count, album) => {
-    const hasPlayableTrack = (album.tracks || []).some(
-      (track) => !!getLocalFile(relativeTrackPath(album, track))
-    );
+    const lookup = localTracksByRelease.get(mbidKey(album.album_mbid));
+    const hasPlayableTrack = [...(lookup?.tracksByReleaseTrack.values() || [])].some((tracks) => tracks.some((track) => track.file)) ||
+      [...(lookup?.tracksByRecording.values() || [])].some((tracks) => tracks.some((track) => track.file));
     return count + (hasPlayableTrack ? 1 : 0);
   }, 0);
 }
@@ -172,7 +161,7 @@ async function loadLibraryReport(filesByPath) {
   }
 }
 
-async function connectLocalFolder(filesByPath, { activate, isCurrent }) {
+async function connectLocalFolder(source, filesByPath, { activate, isCurrent }) {
   let library = null;
   let report = null;
   let errorMessage = "";
@@ -185,36 +174,24 @@ async function connectLocalFolder(filesByPath, { activate, isCurrent }) {
   }
   if (!isCurrent()) return false;
 
-  publishLocalFolder(filesByPath, { library, report, errorMessage, activate });
+  Object.assign(source, { filesByPath, library, report, errorMessage });
+  publishSources(activate);
   return true;
 }
 
 function statusText() {
-  if (libraryError) return libraryError;
   if (!selectedLibrary) {
-    return rememberedFolderName
-      ? `Your previous Music folder “${rememberedFolderName}” is remembered. Select Connect Music Folder to restore access.`
-      : "Your Music folder is not connected.";
+    return sources.length ? "No music folders are currently available." : "Your Music folders are not connected.";
   }
 
   const detectedCount = detectedAlbumFolderCount();
   const playableCount = playableAlbumCount();
+  const connectedCount = sources.filter((source) => source.library).length;
 
   if (!detectedCount) {
-    return "Connected.\nNo FLAC/M4A album folders were found in the selected folder.";
+    return `${connectedCount} music folders connected. No FLAC/M4A album folders found.`;
   }
-
-  const folderLabel = detectedCount === 1 ? "album folder" : "album folders";
-  if (playableCount === detectedCount) {
-    return `Connected.\nAll ${detectedCount.toLocaleString()} detected ${folderLabel} are indexed and available for playback.`;
-  }
-
-  return `Connected.\n${playableCount.toLocaleString()} of your ${detectedCount.toLocaleString()} ${folderLabel} are indexed and available for playback.\n\nTo add more albums, tag their FLAC/M4A files with MusicBrainz Picard, then rebuild the library index.`;
-}
-
-function renderStatus(status) {
-  status.textContent = statusText();
-  status.classList.toggle("err", !!libraryError);
+  return `${connectedCount} music folders connected. ${playableCount.toLocaleString()} playable releases across ${detectedCount.toLocaleString()} album folders.`;
 }
 
 export function getLocalFile(relativePath) {
@@ -239,7 +216,7 @@ export function getLocalLibrarySummary() {
     identifiedAlbumCount: selectedLibrary?.length || 0,
     detectedAlbumCount: detectedAlbumFolderCount(),
     playableAlbumCount: playableAlbumCount(),
-    remembered: !!rememberedDirectoryHandle || !!rememberedFolderName,
+    remembered: sources.some((source) => !!source.handle),
     hasReport: !!localLibraryReport,
     reportCounts,
   };
@@ -250,11 +227,10 @@ export function getLocalAlbum(releaseMbid) {
 }
 
 export function isLocalReleasePlayable(releaseMbid) {
-  const album = getLocalAlbum(releaseMbid);
-  if (!album) return false;
-  return (album.tracks || []).some((track) =>
-    !!getLocalTrack(releaseMbid, track.track_mbid, track.release_track_mbid)?.file
-  );
+  const tracks = localTracksByRelease.get(mbidKey(releaseMbid));
+  if (!tracks) return false;
+  return [...tracks.tracksByReleaseTrack.values(), ...tracks.tracksByRecording.values()]
+    .some((candidates) => candidates.some((candidate) => !!candidate.file));
 }
 
 export function getLocalTrack(releaseMbid, recordingMbid, releaseTrackMbid = "") {
@@ -263,21 +239,22 @@ export function getLocalTrack(releaseMbid, recordingMbid, releaseTrackMbid = "")
 
   const releaseTrackKey = mbidKey(releaseTrackMbid);
   if (releaseTrackKey) {
-    const exactTrack = tracks.tracksByReleaseTrack.get(releaseTrackKey);
-    if (exactTrack) return exactTrack;
+    const exactTracks = tracks.tracksByReleaseTrack.get(releaseTrackKey);
+    const availableExact = exactTracks?.find((candidate) => candidate.file);
+    if (availableExact) return availableExact;
+    if (exactTracks?.length) return exactTracks[0];
   }
 
   const recordingCandidates =
     tracks.tracksByRecording.get(mbidKey(recordingMbid)) || [];
 
-  if (!releaseTrackKey) return recordingCandidates[0] || null;
+  if (!releaseTrackKey) return recordingCandidates.find((candidate) => candidate.file) || recordingCandidates[0] || null;
 
   // A known but different release-track MBID identifies another physical
   // track/medium (for example the CD layer of a hybrid SACD). Recording MBID
   // fallback is only safe when the indexed candidate has no release-track ID.
-  return recordingCandidates.find(
-    (candidate) => !mbidKey(candidate.track?.release_track_mbid)
-  ) || null;
+  const fallback = recordingCandidates.filter((candidate) => !mbidKey(candidate.track?.release_track_mbid));
+  return fallback.find((candidate) => candidate.file) || fallback[0] || null;
 }
 
 function normalizeSearchText(value) {
@@ -377,171 +354,185 @@ export function bindLocalLibraryPicker(root, reportView) {
   const input = root.getElementById("musicFolderInput");
   const indexInput = root.getElementById("indexMusicFolderInput");
   const status = root.getElementById("musicFolderStatus");
-
-  if (!button || !indexButton || !input || !indexInput || !status || button.dataset.bound === "1") return;
+  const list = root.getElementById("connectedMusicFolders");
+  if (!button || !indexButton || !input || !indexInput || !status || !list || button.dataset.bound === "1") return;
   button.dataset.bound = "1";
-  renderStatus(status);
-  reportView.refresh();
-  let folderRequest = 0;
-  const beginFolderRequest = () => {
-    const request = ++folderRequest;
-    return () => request === folderRequest;
-  };
+  let requestGeneration = 0;
+  const current = (generation) => generation === requestGeneration;
 
-  async function connectFileMap(filesByPath, isCurrent, { activate = true } = {}) {
-    if (!isCurrent()) return;
-    status.classList.remove("err");
-    status.textContent = "Reading library.json…";
-    if (!await connectLocalFolder(filesByPath, { activate, isCurrent }) || !isCurrent()) return;
-    renderStatus(status);
+  function render() {
+    status.textContent = libraryError || statusText();
+    status.classList.toggle("err", !!libraryError);
+    list.replaceChildren();
+    for (const source of sources) {
+      const item = root.createElement("li");
+      item.className = "connected-music-folder";
+      const details = root.createElement("span");
+      const title = root.createElement("strong");
+      title.textContent = source.name;
+      const state = root.createElement("small");
+      state.textContent = source.errorMessage || (source.library
+        ? `${source.library.length.toLocaleString()} indexed albums`
+        : "Access needed — select this folder again to reconnect");
+      details.append(title, state);
+      const remove = root.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove ${source.name}`);
+      remove.addEventListener("click", () => {
+        requestGeneration += 1;
+        sources = sources.filter((entry) => entry.id !== source.id);
+        void saveSources();
+        publishSources(false);
+        render();
+        reportView.refresh();
+      });
+      item.append(details, remove);
+      list.append(item);
+    }
+  }
+
+  async function matchingSource(name, handle) {
+    if (handle?.isSameEntry) {
+      for (const source of sources) {
+        if (source.handle && await handle.isSameEntry(source.handle)) return source;
+      }
+    }
+    // File-input browsers expose only the folder name, so reselecting it
+    // refreshes that source instead of silently creating a duplicate.
+    if (!handle) return sources.find((source) => !source.handle && source.name === name) || null;
+    return null;
+  }
+
+  async function addFolder(name, filesByPath, handle, generation) {
+    const source = await matchingSource(name, handle) || {
+      id: newSourceId(), name, handle: null, filesByPath: new Map(), library: null, report: null, errorMessage: "",
+    };
+    if (!current(generation)) return;
+    if (!sources.includes(source)) sources.push(source);
+    source.name = name;
+    source.handle = handle;
+    await connectLocalFolder(source, filesByPath, { activate: true, isCurrent: () => current(generation) });
+    if (!current(generation)) return;
+    void saveSources();
+    render();
     reportView.refresh();
   }
 
   button.addEventListener("click", async () => {
-    const isCurrent = beginFolderRequest();
-    const savedHandle = rememberedDirectoryHandle;
-    if (savedHandle) {
-      try {
-        const permission = await directoryPermission(savedHandle, true);
-        if (!isCurrent()) return;
-        if (permission === "granted") {
-          status.textContent = "Reading the saved Music folder…";
-          await connectFileMap(await collectDirectoryHandle(savedHandle), isCurrent);
-          return;
-        }
-      } catch (error) {
-        console.warn("Could not reopen the saved Music folder:", error);
+    const generation = ++requestGeneration;
+    if (typeof window.showDirectoryPicker !== "function") { input.click(); return; }
+    try {
+      const handle = await window.showDirectoryPicker({ id: "musicbrainz-explorer-music", mode: "read", startIn: "music" });
+      if (!current(generation)) return;
+      status.textContent = `Reading ${handle.name}…`;
+      await addFolder(handle.name, await collectDirectoryHandle(handle), handle, generation);
+    } catch (error) {
+      if (current(generation) && error?.name !== "AbortError") {
+        libraryError = error?.message || "Could not open the Music folder.";
+        render();
       }
-    }
-    if (!isCurrent()) return;
-    if (typeof window.showDirectoryPicker === "function") {
-      try {
-        const handle = await window.showDirectoryPicker({
-          id: "musicbrainz-explorer-music",
-          mode: "read",
-          startIn: "music",
-        });
-        if (!isCurrent()) return;
-        await rememberFolderSelection(handle.name, handle);
-        if (!isCurrent()) return;
-        status.textContent = "Reading library.json…";
-        await connectFileMap(await collectDirectoryHandle(handle), isCurrent);
-        return;
-      } catch (error) {
-        if (error?.name === "AbortError") {
-          if (isCurrent()) renderStatus(status);
-          return;
-        }
-        console.warn("Could not open the Music folder with persistent access:", error);
-      }
-    }
-    if (isCurrent()) {
-      renderStatus(status);
-      input.click();
     }
   });
-
   input.addEventListener("change", async () => {
     if (!input.files?.length) return;
-    const isCurrent = beginFolderRequest();
-    void rememberFolderSelection(selectedFolderName(input.files));
-    await connectFileMap(collectInputFiles(input.files), isCurrent);
+    const generation = ++requestGeneration;
+    const name = selectedFolderName(input.files);
+    await addFolder(name, collectInputFiles(input.files), null, generation);
+    input.value = "";
   });
 
-  async function createIndex(filesByPath, isCurrent, { directoryHandle = null, folderName = "" } = {}) {
+  async function createIndex(filesByPath, generation, { directoryHandle = null, folderName = "" } = {}) {
     libraryError = "";
-    status.classList.remove("err");
     indexButton.disabled = true;
-
     try {
-      const result = await buildLibraryIndex(filesByPath, (current, total) => {
-        if (isCurrent()) status.textContent = `Indexing ${current.toLocaleString()} of ${total.toLocaleString()} audio files…`;
+      const result = await buildLibraryIndex(filesByPath, (done, total) => {
+        if (current(generation)) status.textContent = `Indexing ${done.toLocaleString()} of ${total.toLocaleString()} audio files…`;
       });
-      if (!isCurrent()) return;
-      localLibraryReport = result.report;
-      reportView.refresh();
-      const reused = result.reusedAlbumCount
-        ? ` ${result.reusedAlbumCount.toLocaleString()} unchanged albums reused.`
-        : "";
-      const summary = `${result.library.length.toLocaleString()} albums and ${result.audioFileCount.toLocaleString()} audio files indexed in ${result.elapsedSeconds.toFixed(2)} seconds.${reused}`;
-      const approved = window.confirm(`${summary}\n\nSave library.json now?`);
-
-      if (!approved) {
+      if (!current(generation)) return;
+      const summary = `${result.library.length.toLocaleString()} albums and ${result.audioFileCount.toLocaleString()} audio files indexed in ${result.elapsedSeconds.toFixed(2)} seconds.`;
+      if (!window.confirm(`${summary}\n\nSave library.json now?`)) {
         status.textContent = `Index created but not saved.\n${summary}`;
-        reportView.show();
         return;
       }
-
       const savedTo = await saveLibraryIndexFiles(result, directoryHandle);
-      if (!isCurrent()) return;
-      if (savedTo === "directory") {
-        status.textContent = `library.json and library-report.json saved in the selected Music folder.\n${summary}`;
-      } else if (savedTo === "picker") {
-        status.textContent = `library.json saved and library-report.json downloaded. Keep both in the selected Music folder.\n${summary}`;
+      if (!current(generation)) return;
+      const name = directoryHandle?.name || folderName;
+      const existing = await matchingSource(name, directoryHandle);
+      if (!current(generation)) return;
+      if (existing) {
+        existing.filesByPath = filesByPath;
+        existing.library = validateLibrary(result.library);
+        existing.report = result.report;
+        existing.errorMessage = "";
+        publishSources();
       } else {
-        status.textContent = `Place the downloaded library.json and library-report.json files in the selected Music folder.\n${summary}`;
+        sources.push({ id: newSourceId(), name, handle: directoryHandle,
+          filesByPath, library: validateLibrary(result.library), report: result.report, errorMessage: "" });
+        void saveSources();
+        publishSources();
       }
-
-      void rememberFolderSelection(directoryHandle?.name || folderName, directoryHandle);
-      publishLocalFolder(filesByPath, { library: validateLibrary(result.library), report: result.report });
       if (result.warnings.length) console.warn("Library index warnings:", result.warnings);
+      render();
+      status.textContent = savedTo === "directory"
+        ? `library.json and library-report.json saved in ${name}.\n${summary}`
+        : `Place library.json and library-report.json in ${name} for future connections.\n${summary}`;
+      reportView.refresh();
       reportView.show();
     } catch (error) {
-      if (!isCurrent()) return;
-      if (error?.name !== "AbortError") {
+      if (current(generation) && error?.name !== "AbortError") {
         libraryError = error?.message || "Could not create library.json.";
+        render();
       }
-      renderStatus(status);
-    } finally {
-      indexButton.disabled = false;
-      indexInput.value = "";
-    }
+    } finally { indexButton.disabled = false; indexInput.value = ""; }
   }
-
   indexButton.addEventListener("click", async () => {
     if (indexButton.disabled) return;
-    if (typeof window.showDirectoryPicker !== "function") {
-      indexInput.click();
-      return;
-    }
-    const isCurrent = beginFolderRequest();
+    if (typeof window.showDirectoryPicker !== "function") { indexInput.click(); return; }
+    const generation = ++requestGeneration;
     try {
-      const selection = await chooseWritableMusicFolder();
-      if (isCurrent() && selection) await createIndex(selection.filesByPath, isCurrent, { directoryHandle: selection.directoryHandle });
+      const selected = await chooseWritableMusicFolder();
+      if (current(generation) && selected) await createIndex(selected.filesByPath, generation, { directoryHandle: selected.directoryHandle });
     } catch (error) {
-      if (!isCurrent()) return;
-      if (error?.name !== "AbortError") {
-        libraryError = error?.message || "Could not open the Music folder.";
+      if (current(generation) && error?.name !== "AbortError") {
+        // A read-only share can still be indexed; the JSON files must then
+        // be saved elsewhere and placed in the source folder separately.
+        try {
+          const handle = await window.showDirectoryPicker({ id: "musicbrainz-explorer-music", mode: "read", startIn: "music" });
+          if (current(generation)) await createIndex(await collectDirectoryHandle(handle), generation, { folderName: handle.name });
+        } catch (readError) {
+          if (current(generation) && readError?.name !== "AbortError") {
+            libraryError = readError?.message || "Could not open the Music folder.";
+            render();
+          }
+        }
       }
-      renderStatus(status);
     }
   });
-
   indexInput.addEventListener("change", async () => {
-    if (indexInput.files?.length && !indexButton.disabled) {
-      const isCurrent = beginFolderRequest();
-      await createIndex(collectInputFiles(indexInput.files), isCurrent, { folderName: selectedFolderName(indexInput.files) });
-    }
+    if (!indexInput.files?.length || indexButton.disabled) return;
+    const generation = ++requestGeneration;
+    await createIndex(collectInputFiles(indexInput.files), generation, { folderName: selectedFolderName(indexInput.files) });
   });
 
   (async () => {
-    const isCurrent = beginFolderRequest();
     try {
-      const handle = await loadDirectoryHandle();
-      if (!isCurrent() || !handle) return;
-      rememberedDirectoryHandle = handle;
-      rememberFolderName(handle.name);
-      const permission = await directoryPermission(handle);
-      if (!isCurrent()) return;
-      if (permission === "granted") {
-        status.textContent = "Restoring the saved Music folder…";
-        await connectFileMap(await collectDirectoryHandle(handle), isCurrent, { activate: false });
-      } else if (!selectedLibrary) {
-        status.textContent = "Your previous Music folder is remembered. Select Connect Music Folder to restore access.";
+      const remembered = await loadDirectoryHandles();
+      if (requestGeneration || sources.length) return;
+      sources = remembered.map(({ id, name, handle }) => ({ id, name, handle, filesByPath: new Map(), library: null, report: null, errorMessage: "" }));
+      render();
+      for (const source of sources) {
+        if (requestGeneration) return;
+        const permission = await directoryPermission(source.handle);
+        if (requestGeneration) return;
+        if (permission !== "granted") continue;
+        const files = await collectDirectoryHandle(source.handle);
+        if (requestGeneration) return;
+        await connectLocalFolder(source, files, { activate: false, isCurrent: () => !requestGeneration });
+        render();
+        reportView.refresh();
       }
-    } catch (error) {
-      console.warn("Could not restore the saved Music folder:", error);
-      if (isCurrent()) renderStatus(status);
-    }
+    } catch (error) { console.warn("Could not restore Music folders:", error); }
   })();
+  render();
 }

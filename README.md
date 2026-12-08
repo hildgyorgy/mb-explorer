@@ -60,24 +60,24 @@ metadata.
 - A MusicBrainz release MBID in each file
 - A MusicBrainz recording MBID in each file
 - FLAC or M4A files (ALAC/AAC)
-- A generated `library.json` file in the root of the selected Music folder
+- A generated `library.json` file in the root of each connected Music folder
 
-The current library model assumes that one folder represents one MusicBrainz
+The current library model assumes that one album folder represents one MusicBrainz
 release. Multi-disc releases work naturally when all their files are kept in
 that release folder; MusicBrainz provides the disc and track structure shown
 by the Explorer.
 
 ### 1. Create the library index
 
-There are two supported methods.
+There are two supported methods. Run either method separately for each source folder.
 
 #### Browser indexer
 
 1. Open the Explorer.
 2. Open **Settings** with the gear icon, then choose **Local** under **Source**.
-3. Select **Create Library Index** and choose the root of your Music folder.
+3. Select **Create Library Index** and choose one source folder.
 4. Approve saving the generated index and report.
-5. Keep `library.json` and `library-report.json` in the root of the selected Music folder.
+5. Keep `library.json` and `library-report.json` in the root of that source folder.
 
 Indexing happens entirely in the browser. Embedded cover artwork is skipped;
 only the required tags, technical audio properties and relative file locations
@@ -94,9 +94,9 @@ saved as `library-report.json`, so it can be reopened after reconnecting the
 Music folder.
 
 The new index is active immediately. Browsers with persistent directory-handle
-support remember the selected folder and restore it automatically. A browser
-may still ask you to approve access again; browsers without this support
-require the folder to be selected again.
+support remember connected folders and restore access automatically where permitted.
+A browser may still ask you to approve access again; browsers without this
+support require each folder to be selected again.
 
 Some browsers use the word **Upload** in their native folder picker. Despite
 that wording, the Explorer does not upload your index or music files to a
@@ -131,16 +131,17 @@ By default, the script writes `library.json` and `library-report.json` into the
 selected Music folder and reports how many albums and files were indexed and
 how long it took.
 
-### 2. Connect or reconnect the Music folder
+### 2. Connect or reconnect Music folders
 
 1. Open **Settings** with the gear icon, then choose **Local** under **Source**.
-2. Select **Connect Music Folder**.
-3. Choose the same Music folder that contains `library.json`.
-4. Confirm the browser's folder-selection dialog.
+2. Select **Connect Music Folders**.
+3. Choose a Music folder that contains its own `library.json`.
+4. Repeat for each source folder. The connected folders appear below the button and can be removed there.
 
-The Explorer loads the index and receives browser-controlled access to the
-selected files. When persistent directory handles are supported, the folder is
-remembered across sessions, although the browser may ask for permission again.
+The Explorer combines the indexes for search and playback while keeping each
+file tied to its source folder. When persistent directory handles are supported,
+folders are remembered across sessions, although the browser may ask for
+permission again. Removing a folder from Explorer does not delete its files.
 
 ### 3. Search and play
 
@@ -165,9 +166,9 @@ The release header shows how many tracks are available locally, for example
   local Bridge app.
 - Music files are not uploaded to the project or to MusicBrainz.
 - Browser indexing runs locally on your device.
-- Playback uses the original file selected from your Music folder.
+- Playback uses the original files from your connected Music folders.
 - Folder access is controlled by the browser; supported browsers can remember
-  the selected folder and may ask for permission again.
+  connected folders and may ask for permission again.
 
 The app itself is hosted as static files on GitHub Pages. MusicBrainz metadata
 and cover art are requested from their respective public services.

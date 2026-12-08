@@ -8,7 +8,7 @@ The webapp source on `main` includes the response-body timeout fix for MusicBrai
 
 - MusicBrainz release search and exact MBID/URL loading, with local or Navidrome results when a library is connected.
 - Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links.
-- Optional local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
+- Optional multi-folder local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
 - Local and Navidrome compatibility reports, Focus/Desktop layout, light/dark themes and responsive controls.
 - Minimal home screen with a logo-triggered getting-started guide; the gear opens playback and layout settings.
 

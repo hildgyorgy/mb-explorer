@@ -1001,6 +1001,36 @@ a:hover {
   gap: 4px;
 }
 
+.connected-music-folders {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.connected-music-folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 4px 0;
+}
+
+.connected-music-folder span { min-width: 0; }
+.connected-music-folder strong,
+.connected-music-folder small { display: block; overflow-wrap: anywhere; }
+.connected-music-folder small { color: var(--muted); margin-top: 2px; }
+.connected-music-folder button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  cursor: pointer;
+  font: inherit;
+}
+
 .sheet-secondary-action,
 .discover-renderers {
   min-height: 38px;

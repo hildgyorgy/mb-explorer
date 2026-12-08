@@ -12,7 +12,7 @@ A comma divides an artist query from a release-title query; an empty side is val
 
 ## MusicBrainz IDs as playback identity
 
-The local index uses embedded MusicBrainz IDs rather than folder names as album identity. One folder currently represents one release. Track matching prefers the release-track MBID and falls back to a recording MBID only when release-track data is unavailable; a shared recording alone must not imply that another edition or medium is playable. Browser indexing and the Python indexer produce the same index/report roles, so users can choose the indexing method that fits their library.
+The local index uses embedded MusicBrainz IDs rather than folder names as album identity. One album folder represents one release, and every source folder has its own `library.json`. Multiple connected source folders contribute to one release catalogue; a duplicate release appears once, while an available exact release-track match may come from any source. Track matching prefers the release-track MBID and falls back to a recording MBID only when release-track data is unavailable; a shared recording alone must not imply that another edition or medium is playable. Browser indexing and the Python indexer produce the same index/report roles, so users can choose the indexing method that fits their library.
 
 ## Local-first files and separate Bridge
 

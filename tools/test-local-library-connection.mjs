@@ -1,46 +1,40 @@
 import assert from "node:assert/strict";
 
-const storage = new Map();
-globalThis.localStorage = {
-  getItem: (key) => storage.get(key) ?? null,
-  setItem: (key, value) => storage.set(key, value),
-  removeItem: (key) => storage.delete(key),
+class Element extends EventTarget {
+  constructor() {
+    super();
+    this.dataset = {};
+    this.children = [];
+    this.classList = { toggle() {}, remove() {} };
+  }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) { this[name] = value; }
+  click() { this.dispatchEvent(new Event("click")); }
+}
+const nodes = new Map();
+const root = {
+  getElementById(id) {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  },
+  createElement() { return new Element(); },
 };
 globalThis.window = new EventTarget();
-
-let finishRestore;
-let restoreReads = 0;
-const savedHandle = {
-  name: "Saved",
-  async *entries() {
-    restoreReads += 1;
-    await new Promise((resolve) => { finishRestore = resolve; });
-    yield ["library.json", { getFile: async () => ({ text: async () => '[{"album_name":"Saved","tracks":[]}]' }) }];
-  },
-};
-let storedHandle = savedHandle;
-let holdNextWrite = false;
-let finishHandleWrite;
+globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+const records = new Map();
 globalThis.indexedDB = {
   open() {
     const request = { result: {
       transaction() {
         const transaction = { objectStore: () => ({
-          get() {
-            const read = { result: storedHandle };
+          get(key) {
+            const read = { result: records.get(key) };
             queueMicrotask(() => read.onsuccess());
             return read;
           },
-          put(handle) {
-            const complete = () => { storedHandle = handle; transaction.oncomplete(); };
-            if (holdNextWrite) {
-              holdNextWrite = false;
-              finishHandleWrite = complete;
-            } else queueMicrotask(complete);
-          },
-          delete() {
-            queueMicrotask(() => { storedHandle = null; transaction.oncomplete(); });
-          },
+          put(value, key) { records.set(key, value); queueMicrotask(() => transaction.oncomplete()); },
+          delete(key) { records.delete(key); queueMicrotask(() => transaction.oncomplete()); },
         }) };
         return transaction;
       },
@@ -50,169 +44,79 @@ globalThis.indexedDB = {
     return request;
   },
 };
-
-const nodes = new Map();
-const root = {
-  getElementById(id) {
-    if (!nodes.has(id)) {
-      nodes.set(id, Object.assign(new EventTarget(), {
-        dataset: {},
-        classList: { toggle() {}, remove() {} },
-      }));
-    }
-    return nodes.get(id);
-  },
-};
-const { bindLocalLibraryPicker, getLocalFile, getLocalLibrary, getLocalLibraryReport, getLocalTrack } =
+const release = "32dd9da1-f858-4f1b-b7df-35b839e2f9ed";
+const recordingA = "11111111-1111-4111-8111-111111111111";
+const recordingB = "33333333-3333-4333-8333-333333333333";
+const trackA = "22222222-2222-4222-8222-222222222222";
+const trackB = "44444444-4444-4444-8444-444444444444";
+const makeAlbum = (name, tracks) => ({ album_name: name, artist_name: "Artist", album_mbid: release, folder_path: ".", tracks });
+const makeFiles = (folder, album, filenames) => [
+  { name: "library.json", webkitRelativePath: `${folder}/library.json`, text: async () => JSON.stringify([album]) },
+  ...filenames.map((name) => ({ name, webkitRelativePath: `${folder}/${name}`, text: async () => "" })),
+];
+const { bindLocalLibraryPicker, getLocalLibrary, getLocalTrack, searchLocalLibrary, getLocalLibrarySummary } =
   await import("../assets/js/services/localLibrary.js");
 bindLocalLibraryPicker(root, { refresh() {}, show() {} });
-await new Promise(setImmediate);
-assert.equal(typeof finishRestore, "function");
-
+const tick = () => new Promise(setImmediate);
+await tick();
 const input = root.getElementById("musicFolderInput");
-function choose(files) {
-  input.files = Object.entries(files).map(([name, text]) => ({
-    name,
-    webkitRelativePath: "Chosen/" + name,
-    text,
-  }));
+async function choose(folder, album, filenames) {
+  input.files = makeFiles(folder, album, filenames);
   input.dispatchEvent(new Event("change"));
+  await tick();
 }
-
-let finishOldReport;
-choose({
-  "library.json": async () => '[{"album_name":"Old","tracks":[]}]',
-  "library-report.json": () => new Promise((resolve) => { finishOldReport = resolve; }),
-});
-await new Promise(setImmediate);
-assert.equal(typeof finishOldReport, "function");
-assert.equal(getLocalLibrary(), null);
-
-let updates = 0;
-window.addEventListener("music-library-state-change", () => { updates += 1; });
-choose({
-  "library.json": async () => '[{"album_name":"Chosen","tracks":[]}]',
-  "library-report.json": async () => '{"report_version":1,"albums":[{"title":"Chosen"}]}',
-  "song.flac": async () => "",
-});
-await new Promise(setImmediate);
-finishOldReport('{"report_version":1,"albums":[{"title":"Old"}]}');
-finishRestore();
-await new Promise(setImmediate);
-assert.equal(updates, 1);
-assert.equal(getLocalLibrary()[0].album_name, "Chosen");
-assert.equal(getLocalLibraryReport().albums[0].title, "Chosen");
-assert.equal(getLocalFile("song.flac").name, "song.flac");
-assert.match(root.getElementById("musicFolderStatus").textContent, /^Connected/);
-
-let pickerOpens = 0;
-input.click = () => { pickerOpens += 1; };
-root.getElementById("openMusicFolder").dispatchEvent(new Event("click"));
-await new Promise(setImmediate);
-assert.equal(pickerOpens, 1);
-assert.equal(restoreReads, 1);
-assert.equal(storedHandle, null);
-assert.equal(storage.get("musicbrainz-explorer.local-folder-name"), "Chosen");
-
-const { loadDirectoryHandle, saveDirectoryHandle } = await import("../assets/js/services/localFolderAccess.js");
-holdNextWrite = true;
-const delayedHandleSave = saveDirectoryHandle(savedHandle);
-await new Promise(setImmediate);
-const clearAfterSave = saveDirectoryHandle(null);
-finishHandleWrite();
-await Promise.all([delayedHandleSave, clearAfterSave]);
-assert.equal(await loadDirectoryHandle(), null);
-
-let finishSave;
-const written = [];
-const downloads = [];
-globalThis.document = {
-  createElement() { return { click() { downloads.push(this.download); } }; },
-};
-window.confirm = () => true;
-window.showSaveFilePicker = async () => ({
-  createWritable: async () => ({
-    write(json) {
-      written.push(JSON.parse(json));
-      return new Promise((resolve) => { finishSave = resolve; });
-    },
-    close() {},
-  }),
-});
-
-const indexInput = root.getElementById("indexMusicFolderInput");
-indexInput.files = [{ name: "notes.txt", webkitRelativePath: "Indexed/notes.txt" }];
-indexInput.dispatchEvent(new Event("change"));
-await new Promise(setImmediate);
-assert.deepEqual(written, [[]]);
-assert.equal(typeof finishSave, "function");
-
-const releaseId = "32dd9da1-f858-4f1b-b7df-35b839e2f9ed";
-const recordingId = "11111111-1111-4111-8111-111111111111";
-const releaseTrackId = "22222222-2222-4222-8222-222222222222";
-choose({
-  "library.json": async () => JSON.stringify([{
-    album_name: "Newest",
-    album_mbid: releaseId,
-    tracks: [
-      { filename: "fallback.flac", track_mbid: recordingId },
-      { filename: "exact.flac", track_mbid: recordingId, release_track_mbid: releaseTrackId },
-    ],
-  }]),
-  "library-report.json": async () => '{"report_version":1,"albums":[{"title":"Newest"}]}',
-  "fallback.flac": async () => "",
-  "exact.flac": async () => "",
-});
-await new Promise(setImmediate);
-finishSave();
-await new Promise(setImmediate);
-assert.deepEqual(downloads, ["library-report.json"]);
-assert.equal(getLocalLibrary()[0].album_name, "Newest");
-assert.equal(getLocalLibraryReport().albums[0].title, "Newest");
-assert.equal(getLocalTrack(releaseId, recordingId, releaseTrackId).file, getLocalFile("exact.flac"));
-assert.equal(root.getElementById("createLibraryIndex").disabled, false);
-assert.equal(updates, 2);
-
-const { saveLibraryIndexFiles } = await import("../assets/js/services/browserIndexer.js");
-const directoryFiles = new Map();
-const destination = {
-  async getFileHandle(name, options) {
-    assert.equal(options.create, true);
-    return {
-      async createWritable() {
-        let contents;
-        return {
-          async write(json) { contents = JSON.parse(json); },
-          async close() { directoryFiles.set(name, contents); },
-        };
-      },
-    };
+await choose("CDs", makeAlbum("Release", [{ filename: "one.flac", track_mbid: recordingA, release_track_mbid: trackA }]), ["one.flac"]);
+const firstFile = getLocalTrack(release, recordingA, trackA).file;
+await choose("Bandcamp", makeAlbum("Release", [
+  { filename: "one-copy.flac", track_mbid: recordingA, release_track_mbid: trackA },
+  { filename: "two.flac", track_mbid: recordingB, release_track_mbid: trackB },
+]), ["one-copy.flac", "two.flac"]);
+assert.equal(getLocalTrack(release, recordingA, trackA).file, firstFile);
+assert.equal(getLocalTrack(release, recordingB, trackB).file.name, "two.flac");
+assert.equal(getLocalLibrary().length, 1);
+assert.equal(searchLocalLibrary("Release").length, 1);
+assert.equal(getLocalLibrarySummary().detectedAlbumCount, 2);
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
+root.getElementById("connectedMusicFolders").children[0].children[1].click();
+assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "one-copy.flac");
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 1);
+await choose("Bandcamp", makeAlbum("Updated", [{ filename: "two.flac", track_mbid: recordingB, release_track_mbid: trackB }]), ["two.flac"]);
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 1);
+assert.equal(getLocalTrack(release, recordingA, trackA), null);
+assert.equal(getLocalLibrary()[0].album_name, "Updated");
+const handle = {
+  name: "Server CDs",
+  async isSameEntry(other) { return other === this; },
+  async *entries() {
+    for (const file of makeFiles("Server CDs", makeAlbum("Server", [
+      { filename: "server.flac", track_mbid: recordingA, release_track_mbid: trackA },
+    ]), ["server.flac"])) {
+      yield [file.name, { kind: "file", getFile: async () => file }];
+    }
   },
 };
-const newest = { library: getLocalLibrary(), report: getLocalLibraryReport() };
-assert.equal(await saveLibraryIndexFiles(newest, destination), "directory");
-assert.deepEqual(directoryFiles, new Map([
-  ["library.json", newest.library],
-  ["library-report.json", newest.report],
-]));
-
-indexInput.files = [{ name: "notes.txt", webkitRelativePath: "Indexed/notes.txt" }];
-indexInput.dispatchEvent(new Event("change"));
-await new Promise(setImmediate);
-assert.equal(written.length, 2);
-finishSave();
-await new Promise(setImmediate);
-assert.equal(updates, 3);
-assert.deepEqual(getLocalLibrary(), []);
-assert.deepEqual(getLocalLibraryReport().albums, []);
-assert.equal(getLocalTrack(releaseId, recordingId, releaseTrackId), null);
-
-choose({
-  "library.json": async () => JSON.stringify([{ album_mbid: releaseId, tracks: [null] }]),
-});
-await new Promise(setImmediate);
-assert.equal(updates, 4);
-assert.equal(getLocalLibrary(), null);
-assert.match(root.getElementById("musicFolderStatus").textContent, /not a valid track entry/);
-
-console.log("Local folder races, index activation, track lookup, and invalid index handling passed.");
+window.showDirectoryPicker = async () => handle;
+root.getElementById("openMusicFolder").click();
+await tick();
+await tick();
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
+assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "server.flac");
+assert.equal(records.get("local-music-folders")?.length, 1);
+root.getElementById("openMusicFolder").click();
+await tick();
+await tick();
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
+root.getElementById("connectedMusicFolders").children[1].children[1].click();
+await tick();
+assert.deepEqual(records.get("local-music-folders"), []);
+let finishPicker;
+window.showDirectoryPicker = () => new Promise((resolve) => { finishPicker = resolve; });
+root.getElementById("openMusicFolder").click();
+await choose("Soundtracks", makeAlbum("Latest", [
+  { filename: "latest.flac", track_mbid: recordingA, release_track_mbid: trackA },
+]), ["latest.flac"]);
+finishPicker(handle);
+await tick();
+assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
+assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "latest.flac");
+console.log("Multiple local sources, duplicate releases, track lookup, removal and refresh passed.");

@@ -29,9 +29,9 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 ## Library and playback data
 
-Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory. `localFolderAccess.js` stores authorized directory handles in IndexedDB. A folder selected through the file input replaces the remembered folder label and clears the previous handle when it becomes the selected library. Music files and indexes are not uploaded by the app.
+Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory per source. `localFolderAccess.js` stores authorized directory handles in IndexedDB, migrating the former single handle. File-input selections are session-only. Every source has its own index and report; the app combines releases by MBID and uses an available exact release-track match across sources before its recording fallback. Music files and indexes are not uploaded by the app.
 
-Connecting a local folder or applying a newly saved index publishes the file registry, report and playback lookups together. Selecting another folder invalidates publication from a pending read, automatic restore or index build. If the user already approved a save, the requested files can still finish writing while the new folder becomes active.
+Connecting a local folder or applying a newly saved index republishes the combined file registry, report and playback lookups. A new selection or removal invalidates publication from a pending read, automatic restore or index build. Each source retains its own relative paths, so identical paths in different folders do not collide.
 
 Both indexers require matching file names and sizes and allow up to one millisecond of difference in modification time when reusing an album. This accounts for browser file timestamps in an index made by either tool.
 

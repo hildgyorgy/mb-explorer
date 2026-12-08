@@ -75,7 +75,7 @@
       <ol>
         <li>Select the pulsing logo, open <strong>Source</strong>, then choose <strong>Local</strong>.</li>
         <li>Select <strong>Create Library Index</strong>.</li>
-        <li>Choose the root of your Music folder.</li>
+        <li>Choose the root of one Music source folder. Repeat for each source.</li>
         <li>Allow the browser to scan the supported audio files.</li>
         <li>Keep the generated <code>library.json</code> and <code>library-report.json</code> in the root of that folder. Depending on the browser, they are saved there directly or downloaded for you to move there.</li>
       </ol>
@@ -103,16 +103,16 @@
       <p>Windows:</p>
       <p><code>py generate_library.py "D:\Music"</code></p>
 
-      <h3>2. Connect or reconnect the Music folder</h3>
+      <h3>2. Connect or reconnect Music folders</h3>
       <ol>
         <li>After reopening or reloading the Explorer, select the pulsing logo, open <strong>Source</strong>, then choose <strong>Local</strong>.</li>
-        <li>Select <strong>Connect Music Folder</strong>.</li>
-        <li>Choose the same folder that now contains <code>library.json</code>.</li>
+        <li>Select <strong>Connect Music Folders</strong>.</li>
+        <li>Choose a folder that contains its own <code>library.json</code>. Repeat for each source. Connected folders appear below the button and can be removed there.</li>
         <li>Confirm the browser's folder-selection dialog.</li>
       </ol>
       <p>
         You do not need to reconnect immediately after creating an index: the Explorer already uses it. In
-        browsers with persistent folder handles, the selected folder is remembered and restored automatically.
+        browsers with persistent folder handles, the connected folders are remembered and restored automatically where permitted.
         The browser may still ask you to approve access again after a restart.
       </p>
       <p>
@@ -125,9 +125,9 @@
         Play icons only for the files that are actually present in the connected library.
       </p>
       <p>
-        If automatic access is not available, the Explorer remembers the previous folder handle and asks you to
-        restore permission with <strong>Connect Music Folder</strong>. Browsers without persistent folder-handle
-        support require the folder to be selected again.
+        If automatic access is not available, the Explorer lists the remembered folders. Select them again with
+        <strong>Connect Music Folders</strong> to restore access. Browsers without persistent folder-handle
+        support require each folder to be selected again.
       </p>
     </section>
 
