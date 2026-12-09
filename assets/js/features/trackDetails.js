@@ -1,4 +1,4 @@
-import { escHtml, stripParentPrefix, relDateLabel, uniq } from "../core/util.js";
+import { escAttr, escHtml, stripParentPrefix, relDateLabel, uniq } from "../core/util.js";
 import { loadWork } from "../services/api.js";
 import { mbArtistLink, mbPlaceLink, mbRecordingLink, artistPanelLink, artistCreditToLinks, mbWorkUrl } from "../core/mbLinks.js";
 
