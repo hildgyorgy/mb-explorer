@@ -11,6 +11,8 @@ There is no committed feature schedule or open GitHub issue as of 2026-12-04. Th
 
 ## Deferred or undecided
 
+- Consider composer headings for standalone classical works that appear as single tracks without a movement group.
+
 - Broader audio-format indexing and less restrictive folder-to-release mapping would require changes to both indexers and playback matching. No scope or priority is agreed.
 - Cloud-storage connections are outside the current app scope; no provider, access model or implementation plan is selected.
 - Browser differences in persistent folder access and Navidrome connectivity remain platform-dependent. A support matrix or targeted compatibility work could be defined if reported failures justify it.

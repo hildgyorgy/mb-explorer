@@ -151,7 +151,8 @@ export async function loadReleaseCoverGallery(mbid) {
 export async function loadRelease(mbid) {
   const relUrl =
     `${MB_API}/release/${mbid}` +
-    `?fmt=json&inc=recordings+artists+labels+release-groups+artist-credits+recording-rels+work-rels+annotation+release-rels+artist-rels+label-rels+url-rels`;
+    `?fmt=json&inc=recordings+artists+labels+release-groups+artist-credits+recording-rels+work-rels+annotation+release-rels+artist-rels+label-rels+url-rels` +
+    `+recording-level-rels+work-level-rels`;
 
   const rel = await fetchJSON(relUrl);
   const { covers, front } = await loadReleaseCoverGallery(mbid);

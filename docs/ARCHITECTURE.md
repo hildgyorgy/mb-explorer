@@ -27,7 +27,7 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 `releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
 
-Classical work groups use the first movement's recording to look up MusicBrainz work composer credits after rendering. The tracklist shows the composer above the work title and repeats the heading when the composer changes or a new disc starts.
+The MusicBrainz release response includes recording-to-work relationships and their composer credits. The tracklist uses the first movement's work credit for each classical group and repeats the composer heading when the composer changes or a new disc starts. This needs no separate composer requests.
 
 ## Library and playback data
 

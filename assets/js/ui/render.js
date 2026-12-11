@@ -2,6 +2,7 @@ import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel } from "../cor
 import { ICON_SPOTIFY, ICON_APPLE_MUSIC, ICON_TIDAL, ICON_QOBUZ, ICON_DISCOGS } from "./icons.js";
 import { buildTrackRows } from "../core/classicalTitle.js";
 import { mbEntityUrl } from "../core/mbLinks.js";
+import { getPrimaryWorkFromRecording, parseCreatorsFromWork } from "../features/trackDetails.js";
 
 export function renderHeader({
   title,
@@ -236,21 +237,29 @@ function renderMedium(m, mediaCount) {
     </tr>
   `;
 
-  const rows = buildTrackRows(m.tracks).map((row) => renderRow(row)).join("");
+  let lastComposer = "";
+  const rows = buildTrackRows(m.tracks).map((row) => {
+    if (row.type !== "work") return renderTrackRow(row);
+
+    const work = getPrimaryWorkFromRecording(row.recording);
+    const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
+    const composer = credits?.artists.map(({ name }) => name?.trim()).filter(Boolean).join(", ");
+    const heading = composer && composer !== lastComposer
+      ? `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(composer)}</td></tr>`
+      : "";
+    if (composer) lastComposer = composer;
+
+    return `${heading}
+      <tr class="work-row">
+        <td colspan="3" class="work-cell">${escHtml(row.work)}</td>
+      </tr>
+    `;
+  }).join("");
 
   return header + rows;
 }
 
-function renderRow(row) {
-  if (row.type === "work") {
-    return `
-      <tr class="work-row" data-rec="${escAttr(row.recId)}">
-        <td colspan="3" class="work-cell">${escHtml(row.work)}</td>
-      </tr>
-    `;
-  }
-
-  // track row
+function renderTrackRow(row) {
   const titleHtml = row.isMovement
     ? `<div class="trk-mov">${escHtml(row.title)}</div>`
     : `<div class="trk-title">${escHtml(row.title)}</div>`;

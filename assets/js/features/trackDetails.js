@@ -129,13 +129,15 @@ function renderPerformers(recording) {
 }
 
 // Ezt kívülről is használod (track-toggle során)
-export function getPrimaryWorkIdFromRecording(recording) {
+export function getPrimaryWorkFromRecording(recording) {
   const rels = recording?.relations || [];
   const workRel = rels.find((r) => (r.target_type ?? r["target-type"]) === "work");
-  if (!workRel) return null;
-  const w = workRel.work || workRel.target || null;
-  if (!w) return null;
-  return typeof w === "string" ? w : w.id || null;
+  return workRel?.work || workRel?.target || null;
+}
+
+export function getPrimaryWorkIdFromRecording(recording) {
+  const work = getPrimaryWorkFromRecording(recording);
+  return typeof work === "string" ? work : work?.id || null;
 }
 
 export function parseCreatorsFromWork(work) {

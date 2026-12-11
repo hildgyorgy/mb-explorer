@@ -35,7 +35,7 @@ export function splitClassicalTitle(titleRaw) {
 // ------------------------------------------------------------
 
 /**
- * @typedef {{ type: "work",     work: string, recId: string }} WorkRow
+ * @typedef {{ type: "work",     work: string, recording: Object|null }} WorkRow
  * @typedef {{ type: "track",    index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean }} TrackRow
  * @typedef {WorkRow | TrackRow} DisplayRow
  */
@@ -83,7 +83,7 @@ export function buildTrackRows(tracks) {
 
     // Emit work header when we enter a new work group
     if (isClassicalGroup && work && work !== lastWork) {
-      rows.push({ type: "work", work, recId });
+      rows.push({ type: "work", work, recording: p.track.rec ?? null });
       lastWork = work;
     }
 
