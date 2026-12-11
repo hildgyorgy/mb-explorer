@@ -35,7 +35,7 @@ export function splitClassicalTitle(titleRaw) {
 // ------------------------------------------------------------
 
 /**
- * @typedef {{ type: "work",     work: string }} WorkRow
+ * @typedef {{ type: "work",     work: string, recId: string }} WorkRow
  * @typedef {{ type: "track",    index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean }} TrackRow
  * @typedef {WorkRow | TrackRow} DisplayRow
  */
@@ -79,10 +79,11 @@ export function buildTrackRows(tracks) {
     const work = String(workLine || "").trim();
     const mov = String(movLine || "").trim();
     const isClassicalGroup = hasBaseSplit || usedColonGate;
+    const recId = p.track.rec?.id || "";
 
     // Emit work header when we enter a new work group
     if (isClassicalGroup && work && work !== lastWork) {
-      rows.push({ type: "work", work });
+      rows.push({ type: "work", work, recId });
       lastWork = work;
     }
 
@@ -92,7 +93,7 @@ export function buildTrackRows(tracks) {
       pos: p.track.pos ?? null,
       title: isClassicalGroup && mov ? mov : p.rawTitle,
       len: p.track.len || "",
-      recId: p.track.rec?.id || "",
+      recId,
       isMovement: isClassicalGroup && !!mov,
       isLocal: !!p.track.isLocal,
     });

@@ -2143,7 +2143,7 @@ a:hover {
 }
 
 .composer-row .composer-cell {
-  padding: 12px 50px 6px;
+  padding: 12px 8px 0 3.1rem;
   border-top: 1px solid var(--border);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2152,13 +2152,9 @@ a:hover {
   font-size: 12px;
 }
 
-.composer-cell {
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-
-.composer-row.is-in .composer-cell {
-  opacity: 1;
+.composer-row + .work-row .work-cell {
+  border-top: 0;
+  padding-top: 4px;
 }
 
 .trk-mov {

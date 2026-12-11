@@ -27,6 +27,8 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 `releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
 
+Classical work groups use the first movement's recording to look up MusicBrainz work composer credits after rendering. The tracklist shows the composer above the work title and repeats the heading when the composer changes or a new disc starts.
+
 ## Library and playback data
 
 Local indexing runs in the browser or through the standalone `generate_library.py`. Both create `library.json` (index format 2) and `library-report.json` from embedded FLAC/M4A tags. The current model groups one album folder as one MusicBrainz release. The browser keeps selected `File` objects in memory per source. `localFolderAccess.js` stores authorized directory handles in IndexedDB, migrating the former single handle. Browser directory handles do not reveal absolute paths; the `../` prefix in the folder list is only a visual label. File-input selections are session-only. Every source has its own index and report; the app combines releases by MBID and uses an available exact release-track match across sources before its recording fallback. Music files and indexes are not uploaded by the app.

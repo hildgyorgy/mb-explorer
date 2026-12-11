@@ -18,7 +18,7 @@ import {
 import { bindTabsOnce, setActiveView } from "../ui/tabs.js";
 import { buildVersionsView } from "./versions.js";
 import { bindTrackToggles } from "./tracks.js";
-import { bindComposerHeadersOnce } from "../ui/composerHeaders.js";
+import { hydrateComposerHeaders } from "../ui/composerHeaders.js";
 import { getReleaseLayout } from "../ui/releaseLayout.js";
 import { bindTrackPlayback } from "./player.js";
 import { prepareReleaseView } from "./releaseViewModel.js";
@@ -67,7 +67,7 @@ function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverIma
   bindTrackToggles(out, flatTracks, onLoadRelease);
   bindTrackPlayback(out, flatTracks, coverImages);
 
-  bindComposerHeadersOnce(out);
+  void hydrateComposerHeaders(out);
 
   bindCoverGalleryOnce(out);
   bindCoverSizerOnce();

@@ -244,7 +244,7 @@ function renderMedium(m, mediaCount) {
 function renderRow(row) {
   if (row.type === "work") {
     return `
-      <tr class="work-row" data-rec="">
+      <tr class="work-row" data-rec="${escAttr(row.recId)}">
         <td colspan="3" class="work-cell">${escHtml(row.work)}</td>
       </tr>
     `;
