@@ -1621,10 +1621,15 @@ a:hover {
 /* desktop: 2 oszlop, tabs a cover alatt, main jobbra */
 @media (min-width: 641px) {
   .header-hero {
+    --cover-tabs-gap: 35px;
     grid-template-columns: auto 1fr;
     grid-template-areas:
       "cover main"
-      "tabs  main";
+      "tabs  main"
+      ".     main";
+    /* Extra height from the metadata belongs below the tabs. */
+    grid-template-rows: max-content max-content minmax(0, 1fr);
+    row-gap: 0;
     align-items: start;
   }
 
@@ -1639,6 +1644,7 @@ a:hover {
   .header-tabs {
     grid-area: tabs;
     width: 100%;
+    margin-top: var(--cover-tabs-gap);
   }
 
   .header-cover .cover-box {
@@ -2030,14 +2036,12 @@ a:hover {
   }
 
   :root[data-release-layout="desktop"] .release-left .header-hero {
+    --cover-tabs-gap: 26px;
     position: sticky;
     top: 0;
     z-index: 2;
     grid-template-columns: minmax(220px, 280px) minmax(240px, 1fr);
-    grid-template-areas:
-      "cover main"
-      "tabs main";
-    gap: 26px 32px;
+    column-gap: 32px;
     padding-bottom: 34px;
     background: var(--bg);
   }

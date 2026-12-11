@@ -27,6 +27,8 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 `releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
 
+On two-column release headers, long metadata adds space below the cover controls. Their gap from the artwork stays at 35 px in Focus and 26 px in the wide Desktop workspace. Mobile keeps the cover, metadata and controls in that order.
+
 The MusicBrainz release response includes recording-to-work relationships and their composer credits. The tracklist uses the first movement's work credit for each classical group and repeats the composer heading when the composer changes or a new disc starts. This needs no separate composer requests.
 
 ## Library and playback data
