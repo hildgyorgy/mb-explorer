@@ -1,8 +1,6 @@
 # Current status
 
-Explorer 1.7.0 and Bridge 0.2.7 were released from `07ab4de` (2026-12-04). Explorer is available on GitHub Pages and as a source release. The Apple Silicon DMG bundles Explorer 1.7.0. It was signed with Developer ID, notarized by Apple and checked locally before publication.
-
-The webapp source on `main` includes the response-body timeout fix for MusicBrainz, startup removal of the obsolete Navidrome login, and a release-header notice for failed Navidrome playback lookups. The published Bridge 0.2.7 DMG contains the Explorer snapshot from the release commit. Include these fixes in the next Bridge package.
+The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds multiple local music sources, composer headings for classical work groups, and consistent spacing between the cover and the release controls. The Bridge build bundles the webapp from the same commit. See [GitHub Releases](https://github.com/hildgyorgy/mb-explorer/releases) for published downloads.
 
 ## Working features
 

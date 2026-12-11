@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.7.0";
+export const APP_VERSION = "1.8.0";
 
 export function isPhoneBrowser() {
   return navigator.userAgentData?.mobile === true ||
