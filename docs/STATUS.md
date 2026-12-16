@@ -1,6 +1,6 @@
 # Current status
 
-The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds multiple local music sources, composer headings for classical work groups, and consistent spacing between the cover and the release controls. The Bridge build bundles the webapp from the same commit. See [GitHub Releases](https://github.com/hildgyorgy/mb-explorer/releases) for published downloads.
+The source versions are Explorer 1.9.0 and Bridge 0.2.9. Explorer 1.9 adds progressive artist discography loading with retry and streaming links from digital editions on physical release pages. The Bridge build bundles the webapp from the same commit. See [GitHub Releases](https://github.com/hildgyorgy/mb-explorer/releases) for published downloads.
 
 ## Working features
 
@@ -14,7 +14,7 @@ The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds mul
 
 - The local index model expects one folder per MusicBrainz release and correctly tagged files. Only FLAC and M4A are indexed. Persistent folder access depends on browser support and permission policy.
 - The hosted app is static. Local music is not uploaded; UPnP needs the separate Bridge and a reachable browser-to-Bridge address.
-- Bridge 0.2.7 was built and notarized locally. The end-to-end signed Actions release path remains unverified. The `bridge-release` environment had no signing secrets at release time.
+- Bridge public DMGs are built and notarized locally. The end-to-end signed Actions release path remains unverified.
 - The artist popup's playable-album markers depend on a separate release lookup, which starts after the release-group pages complete. A failed release-group page leaves a partial list and a Retry button. Release lookup still has a 1,000-release cap.
 
 ## Next session
