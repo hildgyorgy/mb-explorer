@@ -10,6 +10,10 @@ MusicBrainz metadata browsing works without an account or connected music librar
 
 A comma divides an artist query from a release-title query; an empty side is valid. Without a comma, the app searches across artist and release fields. The controller waits for enough letters and debounces input, while the MusicBrainz service layer spaces all MusicBrainz API requests by at least 1,100 ms; search discards stale results before or after a request. This balances useful feedback with MusicBrainz request limits. Library matches are shown before remote matches and deduplicated by release MBID.
 
+## Fresh artist discography in the browser
+
+The webapp can help check MusicBrainz edits, so opening an artist popup requests current artist and discography data instead of reusing an earlier download. Release groups use MusicBrainz's 100-item page limit. Show each page as it arrives; if a later page fails, preserve the visible results and let the user retry from that page. Keep the existing request spacing and discard results from a popup that has since closed or changed. Native MusiCards can make a different caching tradeoff for browsing and playback.
+
 ## MusicBrainz IDs as playback identity
 
 The local index uses embedded MusicBrainz IDs rather than folder names as album identity. One album folder represents one release, and every source folder has its own `library.json`. Multiple connected source folders contribute to one release catalogue; a duplicate release appears once, while an available exact release-track match may come from any source. Track matching prefers the release-track MBID and falls back to a recording MBID only when release-track data is unavailable; a shared recording alone must not imply that another edition or medium is playable. Browser indexing and the Python indexer produce the same index/report roles, so users can choose the indexing method that fits their library.

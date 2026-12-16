@@ -15,7 +15,8 @@ The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds mul
 - The local index model expects one folder per MusicBrainz release and correctly tagged files. Only FLAC and M4A are indexed. Persistent folder access depends on browser support and permission policy.
 - The hosted app is static. Local music is not uploaded; UPnP needs the separate Bridge and a reachable browser-to-Bridge address.
 - Bridge 0.2.7 was built and notarized locally. The end-to-end signed Actions release path remains unverified. The `bridge-release` environment had no signing secrets at release time.
+- The artist popup's playable-album markers depend on a separate release lookup, which starts after the release-group pages complete. A failed release-group page leaves a partial list and a Retry button. Release lookup still has a 1,000-release cap.
 
 ## Next session
 
-Start with `AGENTS.md` and the documentation relevant to the task, then inspect the current Git status and code. No active feature branch or open GitHub issue was found during this audit. For release automation work, verify the `bridge-release` environment credentials and run the complete signing/notarization path before changing release instructions. See `ROADMAP.md` for candidate work and open decisions.
+Start with `AGENTS.md` and the documentation relevant to the task, then inspect the current Git status and code. The artist popup's fresh, progressive 100-item discography loading and retry tests are in commit `9265ca7`; publication on GitHub Pages has not been verified. `bash tools/run-tests.sh` and `git diff --check` passed. For release automation work, verify the `bridge-release` environment credentials and run the complete signing/notarization path before changing release instructions. See `ROADMAP.md` for candidate work and open decisions.
