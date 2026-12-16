@@ -3402,6 +3402,8 @@ align-items: center;
   pointer-events: none;
 }
 
+.ap-disco-playable[hidden] { display: none; }
+
 .ap-disco-playable svg {
   width: 12px;
   height: 12px;
