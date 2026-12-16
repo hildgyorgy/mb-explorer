@@ -31,10 +31,17 @@ async function addDigitalStreamingLinks(out, rel, header, isCurrent) {
     const versions = await loadAllReleaseVersions(groupId, isCurrent);
     let streaming = header.streaming;
     const digitalVersions = digitalReleasesNewestFirst(versions);
+    let failedLookups = 0;
     for (const version of digitalVersions) {
       if (!isCurrent()) return;
       if (!isDigitalRelease(version) || version.id === rel.id) continue;
-      const digital = await loadReleaseUrlRelations(version.id, isCurrent);
+      let digital;
+      try {
+        digital = await loadReleaseUrlRelations(version.id, isCurrent);
+      } catch (error) {
+        if (++failedLookups >= 2) throw error;
+        continue;
+      }
       if (!digital || !isCurrent()) return;
       streaming = mergeDigitalStreamingLinks(streaming, pickStreamingLinksFromRelease(digital), version);
       if (["spotifyUrl", "appleMusicUrl", "tidalUrl", "qobuzUrl"].every((key) => streaming[key])) break;

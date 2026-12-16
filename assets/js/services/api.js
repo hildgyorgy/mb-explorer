@@ -406,7 +406,15 @@ export async function loadReleaseVersions(rgId) {
 }
 
 export async function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
-  return fetchJSON(`${MB_API}/release/${releaseId}?fmt=json&inc=url-rels`, isCurrent);
+  const url = `${MB_API}/release/${releaseId}?fmt=json&inc=url-rels`;
+  for (let attempt = 0; attempt < 3 && isCurrent(); attempt += 1) {
+    try {
+      return await fetchJSON(url, isCurrent);
+    } catch (error) {
+      if ((error?.status !== 429 && error?.status !== 503) || attempt === 2) throw error;
+    }
+  }
+  return null;
 }
 
 export async function loadAllReleaseVersions(rgId, isCurrent = () => true) {
