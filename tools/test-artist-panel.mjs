@@ -2,14 +2,29 @@ import assert from "node:assert/strict";
 
 const artistId = "e20747e7-55a4-452e-8766-7b985585082d";
 const header = { innerHTML: "", textContent: "" };
+const retry = new EventTarget();
+const scroll = { scrollTop: 0 };
+const slot = {
+  innerHTML: "",
+  querySelector(selector) {
+    if (selector === ".ap-disco-retry" && this.innerHTML.includes("ap-disco-retry")) return retry;
+    if (selector === ".ap-disco-scroll" && this.innerHTML.includes("ap-disco-scroll")) return scroll;
+    return null;
+  },
+  insertAdjacentHTML(_position, html) { this.innerHTML += html; },
+};
+const discography = new EventTarget();
 const body = { innerHTML: "" };
 const panel = {
   isConnected: true,
   querySelector(selector) {
     if (selector === ".ap-header") return header;
     if (selector === ".ap-body") return body;
+    if (selector === ".ap-discography-slot") return slot;
+    if (selector === ".ap-discography" && slot.innerHTML.includes("ap-discography")) return discography;
     return null;
   },
+  querySelectorAll() { return []; },
   contains() { return false; },
 };
 const anchor = {
@@ -23,13 +38,20 @@ globalThis.document = {
   addEventListener() {},
   removeEventListener() {},
 };
+let groupRequests = 0;
 globalThis.fetch = async (url) => {
   if (String(url).includes("/artist/")) {
     return { ok: true, json: async () => ({ id: artistId, name: "Frank Zappa", relations: [] }) };
   }
   if (String(url).includes("/release-group?")) {
-    return { ok: false, status: 503, statusText: "Service Unavailable", headers: { get: () => null } };
+    groupRequests += 1;
+    if (groupRequests === 1) {
+      return { ok: false, status: 503, statusText: "Service Unavailable", headers: { get: () => null } };
+    }
+    return { ok: true, json: async () => ({ "release-group-count": 1,
+      "release-groups": [{ id: "11111111-1111-4111-8111-111111111111", title: "Album" }] }) };
   }
+  if (String(url).includes("/release?")) return { ok: true, json: async () => ({ releases: [] }) };
   throw new Error(`Unexpected request: ${url}`);
 };
 const warning = console.warn;
@@ -37,8 +59,14 @@ console.warn = () => {};
 try {
   const { openArtistPanel } = await import("../assets/js/features/artistPanel.js");
   await openArtistPanel(artistId, anchor, () => {});
+  assert.match(header.innerHTML, /Frank Zappa/);
+  assert.match(slot.innerHTML, /Discography temporarily unavailable/);
+  retry.dispatchEvent(new Event("click"));
+  for (let attempt = 0; attempt < 100 && !slot.innerHTML.includes("Album"); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.match(slot.innerHTML, /Album/);
+  assert.doesNotMatch(slot.innerHTML, /temporarily unavailable/);
+  assert.equal(groupRequests, 2);
 } finally { console.warn = warning; }
-assert.match(header.innerHTML, /Frank Zappa/);
-assert.match(body.innerHTML, /Discography temporarily unavailable/);
-assert.doesNotMatch(body.innerHTML, /Could not load artist details/);
-console.log("Artist details remain visible when MusicBrainz discography returns 503.");
+console.log("Artist details remain visible after 503 and the 100-item discography page can be retried.");

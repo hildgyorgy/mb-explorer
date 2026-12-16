@@ -309,53 +309,44 @@ export async function searchReleases(q, limit, isCurrent = () => true) {
 // Artist
 // ------------------------------------------------------------
 
-const artistCache = new Map();
 export async function loadArtist(artistId) {
-  return withCache(artistCache, artistId, async () =>
-    fetchJSON(`${MB_API}/artist/${artistId}?fmt=json&inc=url-rels`)
+  return fetchJSON(`${MB_API}/artist/${artistId}?fmt=json&inc=url-rels`);
+}
+
+export async function loadArtistReleaseGroupsPage(artistId, offset = 0, isCurrent = () => true) {
+  if (!artistId) return { groups: [], nextOffset: 0, hasMore: false, total: 0 };
+  const data = await fetchJSON(
+    `${MB_API}/release-group?artist=${artistId}&fmt=json&limit=100&offset=${offset}`,
+    isCurrent
   );
+  if (!data) return null;
+  const groups = Array.isArray(data["release-groups"]) ? data["release-groups"] : [];
+  const total = Number(data["release-group-count"]);
+  const nextOffset = offset + groups.length;
+  return {
+    groups,
+    nextOffset,
+    hasMore: groups.length > 0 && (Number.isFinite(total) ? nextOffset < total : groups.length === 100),
+    total: Number.isFinite(total) ? total : nextOffset,
+  };
 }
 
-const releaseGroupCache = new Map();
-export async function loadArtistReleaseGroups(artistId) {
-  if (!artistId) return [];
-  return withCache(releaseGroupCache, artistId, async () => {
-    let allGroups = [];
-    let offset = 0;
-    const pageSize = 100;
-    while (allGroups.length < 500) {
-      const data = await fetchJSON(
-        `${MB_API}/release-group?artist=${artistId}` +
-        `&fmt=json&limit=${pageSize}&offset=${offset}`
-      );
-      const page = data?.["release-groups"] || [];
-      allGroups = allGroups.concat(page);
-      if (page.length < pageSize) break;
-      offset += pageSize;
-    }
-    return allGroups;
-  });
-}
-
-const artistReleaseCache = new Map();
 export async function loadArtistReleases(artistId) {
   if (!artistId) return [];
-  return withCache(artistReleaseCache, artistId, async () => {
-    let allReleases = [];
-    let offset = 0;
-    const pageSize = 100;
-    while (allReleases.length < 1000) {
-      const data = await fetchJSON(
-        `${MB_API}/release?artist=${artistId}` +
-        `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`
-      );
-      const page = data?.releases || [];
-      allReleases = allReleases.concat(page);
-      if (page.length < pageSize) break;
-      offset += pageSize;
-    }
-    return allReleases;
-  });
+  let allReleases = [];
+  let offset = 0;
+  const pageSize = 100;
+  while (allReleases.length < 1000) {
+    const data = await fetchJSON(
+      `${MB_API}/release?artist=${artistId}` +
+      `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`
+    );
+    const page = data?.releases || [];
+    allReleases = allReleases.concat(page);
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+  return allReleases;
 }
 
 // ------------------------------------------------------------

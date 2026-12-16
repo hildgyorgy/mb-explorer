@@ -3411,6 +3411,20 @@ align-items: center;
   fill: currentColor;
 }
 
+.ap-disco-status {
+  padding: 10px 0;
+  font-size: 12px;
+}
+
+.ap-disco-retry {
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .ap-disco-type {
   font-size: 11px;
   flex-shrink: 0;

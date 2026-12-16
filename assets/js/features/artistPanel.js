@@ -4,7 +4,7 @@
 import {
   fetchWikipediaSummary,
   loadArtist,
-  loadArtistReleaseGroups,
+  loadArtistReleaseGroupsPage,
   loadArtistReleases,
 } from "../services/api.js";
 import { escHtml, escAttr } from "../core/util.js";
@@ -47,32 +47,70 @@ export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
 
   const panel = createPanelShell();
   anchorEl.insertBefore(panel, anchorEl.firstChild);
+  const isCurrent = () => currentArtistId === artistId && currentAnchorEl === anchorEl;
 
   setTimeout(() => bindOutsideClick(panel), 0);
 
   try {
-    const [artistResult, releaseGroupsResult] = await Promise.allSettled([
+    const [artistResult, firstPageResult] = await Promise.allSettled([
       loadArtist(artistId),
-      loadArtistReleaseGroups(artistId),
+      loadArtistReleaseGroupsPage(artistId, 0, isCurrent),
     ]);
+    if (!isCurrent()) return;
     if (artistResult.status === "rejected") throw artistResult.reason;
     const artist = artistResult.value;
-    const releaseGroupsUnavailable = releaseGroupsResult.status === "rejected";
-    if (releaseGroupsUnavailable) {
-      console.warn("Could not load artist discography:", releaseGroupsResult.reason);
+    let groups = [];
+    let offset = 0;
+    let total = 0;
+    let hasMore = false;
+    let loading = false;
+    let error = null;
+
+    if (firstPageResult.status === "fulfilled" && firstPageResult.value) {
+      ({ groups, nextOffset: offset, total, hasMore } = firstPageResult.value);
+    } else if (firstPageResult.status === "rejected") {
+      error = firstPageResult.reason;
+      console.warn("Could not load artist discography:", error);
     }
-    const releaseGroups = releaseGroupsUnavailable ? [] : releaseGroupsResult.value;
+
+    const render = () => renderDiscographyState(panel, groups, { loading, error, total, hasMore }, onLoadRelease, loadMore);
+    renderArtistHeader(panel, artist);
+    panel.querySelector(".ap-body").innerHTML = '<div class="ap-wiki-slot"></div><div class="ap-discography-slot"></div>';
+    render();
 
     const wikidataUrl = findWikidataUrl(artist);
-    const wiki = wikidataUrl
-      ? await fetchWikipediaSummary(wikidataUrl).catch(() => null)
-      : null;
+    if (wikidataUrl) fetchWikipediaSummary(wikidataUrl).then((wiki) => {
+      if (isCurrent()) panel.querySelector(".ap-wiki-slot").innerHTML = buildWikiHtml(wiki);
+    }).catch(() => {});
 
-    if (currentArtistId !== artistId) return;
+    async function loadMore() {
+      if (!isCurrent() || loading || (!hasMore && !error)) return;
+      loading = true;
+      error = null;
+      render();
+      try {
+        const page = await loadArtistReleaseGroupsPage(artistId, offset, isCurrent);
+        if (!isCurrent() || !page) return;
+        groups = groups.concat(page.groups);
+        offset = page.nextOffset;
+        total = page.total;
+        hasMore = page.hasMore;
+      } catch (caught) {
+        if (!isCurrent()) return;
+        error = caught;
+        console.warn("Could not load artist discography page:", caught);
+      } finally {
+        loading = false;
+        if (isCurrent()) render();
+      }
+      if (isCurrent() && !error && hasMore) void loadMore();
+      else if (isCurrent() && !error) loadArtistReleaseAvailability(artistId, panel, isCurrent);
+    }
 
-    renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease, releaseGroupsUnavailable);
+    if (hasMore) void loadMore();
+    else if (!error) loadArtistReleaseAvailability(artistId, panel, isCurrent);
   } catch (error) {
-    if (currentArtistId !== artistId) return;
+    if (!isCurrent()) return;
     console.warn("Could not load artist details:", error);
     panel.querySelector(".ap-name").textContent = "Artist unavailable";
     panel.querySelector(".ap-body").innerHTML =
@@ -121,12 +159,10 @@ function createPanelShell() {
 // Render full panel content
 // ------------------------------------------------------------
 
-function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease, releaseGroupsUnavailable = false) {
+function renderArtistHeader(panel, artist) {
   const name = escHtml(artist?.name || "(unknown)");
   const years = buildLifeSpanYears(artist);
   const mbUrl = mbEntityUrl("artist", artist?.id);
-  const wikiHtml = buildWikiHtml(wiki);
-  const discoHtml = buildDiscographyHtml(releaseGroups);
 
   panel.querySelector(".ap-header").innerHTML = `
     <span class="ap-name">
@@ -139,17 +175,31 @@ function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease, r
   `;
 
   bindCloseButton(panel);
+}
 
-  panel.querySelector(".ap-body").innerHTML = `
-    ${wikiHtml}
-    ${releaseGroupsUnavailable ? '<div class="muted">Discography temporarily unavailable.</div>' : ""}
-    ${discoHtml}
-  `;
+function renderDiscographyState(panel, groups, { loading, error, total, hasMore }, onLoadRelease, onRetry) {
+  const slot = panel.querySelector(".ap-discography-slot");
+  if (!slot) return;
+  const previousScroll = slot.querySelector(".ap-disco-scroll")?.scrollTop || 0;
+  const count = groups.length;
+  const notice = error
+    ? `${count ? `Only ${count.toLocaleString()} of ${total.toLocaleString()} release groups loaded.` : "Discography temporarily unavailable."}`
+    : loading ? `Loading discography… ${count.toLocaleString()} loaded.` : "";
+  slot.innerHTML = `${buildDiscographyHtml(groups)}
+    ${notice ? `<div class="muted ap-disco-status" role="status">${notice}${error ? ' <button class="ap-disco-retry" type="button">Retry</button>' : ""}</div>` : ""}`;
+  if (!loading && !error && hasMore) slot.insertAdjacentHTML("beforeend", '<div class="muted ap-disco-status" role="status">Loading more discography…</div>');
+  const scroll = slot.querySelector(".ap-disco-scroll");
+  if (scroll) scroll.scrollTop = previousScroll;
 
   bindDiscographyRows(panel, onLoadRelease);
-  if (releaseGroupsUnavailable || !releaseGroups?.length) return;
-  loadArtistReleases(artist?.id).then((releases) => {
-    if (!panel.isConnected || currentArtistId !== artist?.id) return;
+  slot.querySelector(".ap-disco-retry")?.addEventListener("click", onRetry);
+  applyDiscographyAvailability(panel);
+}
+
+function loadArtistReleaseAvailability(artistId, panel, isCurrent) {
+  if (!panel.querySelector(".ap-discography")) return;
+  loadArtistReleases(artistId).then((releases) => {
+    if (!panel.isConnected || !isCurrent()) return;
     currentDiscographyReleases = releases;
     refreshDiscographyAvailability(panel);
   }).catch((error) => {
