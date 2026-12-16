@@ -404,3 +404,24 @@ export async function loadReleaseVersions(rgId) {
     return data?.releases || [];
   });
 }
+
+export async function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
+  return fetchJSON(`${MB_API}/release/${releaseId}?fmt=json&inc=url-rels`, isCurrent);
+}
+
+export async function loadAllReleaseVersions(rgId, isCurrent = () => true) {
+  if (!rgId) return [];
+  const releases = [];
+  for (let offset = 0; isCurrent(); offset += 100) {
+    const data = await fetchJSON(
+      `${MB_API}/release?release-group=${rgId}&fmt=json&inc=media&limit=100&offset=${offset}`,
+      isCurrent
+    );
+    if (!data) return [];
+    const page = Array.isArray(data.releases) ? data.releases : [];
+    releases.push(...page);
+    const total = Number(data["release-count"]);
+    if (page.length < 100 || (Number.isFinite(total) && total > 0 && releases.length >= total)) break;
+  }
+  return releases;
+}

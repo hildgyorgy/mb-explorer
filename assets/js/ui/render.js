@@ -4,6 +4,12 @@ import { buildTrackRows } from "../core/classicalTitle.js";
 import { mbEntityUrl } from "../core/mbLinks.js";
 import { getPrimaryWorkFromRecording, parseCreatorsFromWork } from "../features/trackDetails.js";
 
+function streamingButton(label, url, icon, source) {
+  if (!url) return "";
+  const sourceLabel = source ? ` — ${source.title}${source.date ? ` (${source.date})` : ""}` : "";
+  return `<a class="stream-btn pill${source ? " stream-btn--borrowed" : ""}" href="${escAttr(url)}" target="_blank" rel="noreferrer noopener" aria-label="${escAttr(label + sourceLabel)}" title="${escAttr(label + sourceLabel)}">${icon}</a>`;
+}
+
 export function renderHeader({
   title,
   cover,
@@ -54,11 +60,11 @@ export function renderHeader({
           if (!sp && !am && !td && !qb && !dg) return "";
           return `
             <div class="streaming">
-              ${sp ? `<a class="stream-btn pill" href="${escAttr(sp)}" target="_blank" rel="noreferrer noopener" aria-label="Spotify">${ICON_SPOTIFY}</a>` : ""}
-              ${am ? `<a class="stream-btn pill" href="${escAttr(am)}" target="_blank" rel="noreferrer noopener" aria-label="Apple Music">${ICON_APPLE_MUSIC}</a>` : ""}
-              ${td ? `<a class="stream-btn pill" href="${escAttr(td)}" target="_blank" rel="noreferrer noopener" aria-label="Tidal">${ICON_TIDAL}</a>` : ""}
-              ${qb ? `<a class="stream-btn pill" href="${escAttr(qb)}" target="_blank" rel="noreferrer noopener" aria-label="Qobuz">${ICON_QOBUZ}</a>` : ""}
-              ${dg ? `<a class="stream-btn pill" href="${escAttr(dg)}" target="_blank" rel="noreferrer noopener" aria-label="Discogs">${ICON_DISCOGS}</a>` : ""}
+              ${streamingButton("Discogs", dg, ICON_DISCOGS)}
+              ${streamingButton("Spotify", sp, ICON_SPOTIFY, streaming?.borrowed?.spotifyUrl)}
+              ${streamingButton("Apple Music", am, ICON_APPLE_MUSIC, streaming?.borrowed?.appleMusicUrl)}
+              ${streamingButton("Tidal", td, ICON_TIDAL, streaming?.borrowed?.tidalUrl)}
+              ${streamingButton("Qobuz", qb, ICON_QOBUZ, streaming?.borrowed?.qobuzUrl)}
             </div>
           `;
         })()}

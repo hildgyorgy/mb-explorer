@@ -1963,6 +1963,14 @@ a:hover {
   color: var(--text);
 }
 
+.stream-btn--borrowed {
+  color: var(--system-blue);
+}
+
+.stream-btn--borrowed:hover {
+  color: var(--system-blue);
+}
+
 .stream-btn svg {
   width: 20px;
   height: 20px;

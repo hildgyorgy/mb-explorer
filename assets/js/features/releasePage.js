@@ -21,6 +21,35 @@ import { bindTrackToggles } from "./tracks.js";
 import { getReleaseLayout } from "../ui/releaseLayout.js";
 import { bindTrackPlayback } from "./player.js";
 import { prepareReleaseView } from "./releaseViewModel.js";
+import { loadAllReleaseVersions, loadReleaseUrlRelations } from "../services/api.js";
+import { digitalReleasesNewestFirst, discogsOnlyLinks, isDigitalRelease, mergeDigitalStreamingLinks, pickStreamingLinksFromRelease } from "../core/streamingLinks.js";
+
+async function addDigitalStreamingLinks(out, rel, header, isCurrent) {
+  const groupId = rel["release-group"]?.id;
+  if (!groupId || isDigitalRelease(rel)) return;
+  try {
+    const versions = await loadAllReleaseVersions(groupId, isCurrent);
+    let streaming = header.streaming;
+    const digitalVersions = digitalReleasesNewestFirst(versions);
+    for (const version of digitalVersions) {
+      if (!isCurrent()) return;
+      if (!isDigitalRelease(version) || version.id === rel.id) continue;
+      const digital = await loadReleaseUrlRelations(version.id, isCurrent);
+      if (!digital || !isCurrent()) return;
+      streaming = mergeDigitalStreamingLinks(streaming, pickStreamingLinksFromRelease(digital), version);
+      if (["spotifyUrl", "appleMusicUrl", "tidalUrl", "qobuzUrl"].every((key) => streaming[key])) break;
+    }
+    if (!isCurrent()) return;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = renderHeader({ ...header, streaming });
+    const nextLinks = fresh.querySelector(".streaming");
+    const currentLinks = out.querySelector(".header-hero .streaming");
+    if (nextLinks && currentLinks) currentLinks.replaceWith(nextLinks);
+    else if (nextLinks) out.querySelector(".header-hero .artist")?.after(nextLinks);
+  } catch (error) {
+    if (isCurrent()) console.warn("Could not load digital streaming links:", error);
+  }
+}
 
 // ------------------------------------------------------------
 // UI hydration
@@ -86,6 +115,7 @@ function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverIma
 export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRelease, isCurrent = () => true) {
   const view = await prepareReleaseView(data, isCurrent);
   if (!view || !isCurrent()) return;
+  if (!isDigitalRelease(data.rel)) view.header.streaming = discogsOnlyLinks(view.header.streaming);
   setCoverState(view.coverState);
   setViewsState(view.viewState);
 
@@ -104,6 +134,7 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
   </div>`;
 
   hydrateUI(out, view.flatTracks, onLoadRelease, onNavigateToRelease, view.coverImages);
+  void addDigitalStreamingLinks(out, data.rel, view.header, isCurrent);
 
   layoutSync(out);
 

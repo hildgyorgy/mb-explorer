@@ -47,10 +47,35 @@ export function pickStreamingLinksFromRelease(rel) {
       else if (!qobuzUrl) qobuzUrl = qobuz;
     }
     if (!discogsUrl) discogsUrl = streamingUrl(url, "discogs.com");
-    if (spotifyUrl && appleMusicUrl && tidalUrl && qobuzUrl) break;
+    if (spotifyUrl && appleMusicUrl && tidalUrl && qobuzUrl && discogsUrl) break;
   }
 
   qobuzUrl = normalizeQobuzToPlay(qobuzUrl);
   return { spotifyUrl, appleMusicUrl, tidalUrl, qobuzUrl, discogsUrl };
+}
+
+export function isDigitalRelease(rel) {
+  return Array.isArray(rel?.media) && rel.media.some((medium) => medium?.format === "Digital Media");
+}
+
+export function digitalReleasesNewestFirst(versions) {
+  return versions.filter(isDigitalRelease).sort((a, b) =>
+    String(b.date || "").localeCompare(String(a.date || "")) || String(a.id).localeCompare(String(b.id))
+  );
+}
+
+export function mergeDigitalStreamingLinks(current, digital, release) {
+  const result = { ...current, borrowed: { ...current.borrowed } };
+  for (const key of ["spotifyUrl", "appleMusicUrl", "tidalUrl", "qobuzUrl"]) {
+    if (digital[key] && !result[key]) {
+      result[key] = digital[key];
+      result.borrowed[key] = { title: release.title || "(untitled)", date: release.date || "" };
+    }
+  }
+  return result;
+}
+
+export function discogsOnlyLinks(links) {
+  return { discogsUrl: links.discogsUrl || "" };
 }
 

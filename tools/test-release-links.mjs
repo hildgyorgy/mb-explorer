@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { artistCreditToLinks, artistPanelLink, mbRecordingLink } from "../assets/js/core/mbLinks.js";
-import { pickStreamingLinksFromRelease } from "../assets/js/core/streamingLinks.js";
+import { digitalReleasesNewestFirst, discogsOnlyLinks, mergeDigitalStreamingLinks, pickStreamingLinksFromRelease } from "../assets/js/core/streamingLinks.js";
 import { renderHeader, renderReleaseLevelCredits } from "../assets/js/ui/render.js";
 
 const credit = artistCreditToLinks([{ name: "Artist", joinphrase: '<img src=x onerror="alert(1)">' }]);
@@ -38,4 +38,18 @@ const links = pickStreamingLinksFromRelease({ relations });
 assert.equal(links.spotifyUrl, "https://open.spotify.com/album/2?x=1&y=2");
 assert.equal(links.appleMusicUrl, "https://music.apple.com/album/3");
 assert.equal(links.tidalUrl, "");
+const editions = digitalReleasesNewestFirst([
+  { id: "cd", date: "2025", media: [{ format: "CD" }] },
+  { id: "older", title: "Older", date: "2015", media: [{ format: "Digital Media" }] },
+  { id: "newer", title: "Newer", date: "2022", media: [{ format: "Digital Media" }] },
+]);
+assert.deepEqual(editions.map(({ id }) => id), ["newer", "older"]);
+let chosen = discogsOnlyLinks({ discogsUrl: "https://discogs.com/release/1", spotifyUrl: "https://open.spotify.com/album/old" });
+chosen = mergeDigitalStreamingLinks(chosen, { spotifyUrl: "https://open.spotify.com/album/new" }, editions[0]);
+chosen = mergeDigitalStreamingLinks(chosen, { spotifyUrl: "https://open.spotify.com/album/older", appleMusicUrl: "https://music.apple.com/album/older" }, editions[1]);
+assert.equal(chosen.spotifyUrl, "https://open.spotify.com/album/new");
+assert.equal(chosen.appleMusicUrl, "https://music.apple.com/album/older");
+assert.equal(chosen.discogsUrl, "https://discogs.com/release/1");
+assert.ok(renderHeader({ streaming: chosen }).includes('title="Spotify — Newer (2022)"'));
+assert.ok(renderHeader({ streaming: chosen }).indexOf('aria-label="Discogs"') < renderHeader({ streaming: chosen }).indexOf('aria-label="Spotify'));
 console.log("Release link safety checks passed.");
