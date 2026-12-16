@@ -21,7 +21,7 @@ calm navigation and an optional local playback layer.
 - Expandable track details with performers, writers, works and technical credits
 - Versions of the same release group
 - Artist information and discography
-- Cover navigation and links to MusicBrainz and supported streaming services
+- Cover navigation, MusicBrainz and Discogs links, and streaming links from the release group's digital editions on physical release pages
 - Classical works and movements presented as structured track groups
 - Light and dark themes with responsive desktop and mobile layouts
 - Local-library results integrated into the same MusicBrainz search

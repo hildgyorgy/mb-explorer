@@ -5,7 +5,7 @@ The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds mul
 ## Working features
 
 - MusicBrainz release search and exact MBID/URL loading, with local or Navidrome results when a library is connected.
-- Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links.
+- Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links. Physical releases show service links from the latest linked digital edition in their release group.
 - Optional multi-folder local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
 - Local and Navidrome compatibility reports, Focus/Desktop layout, light/dark themes and responsive controls.
 - Minimal home screen with a logo-triggered getting-started guide; the gear opens playback and layout settings.
@@ -19,4 +19,4 @@ The source versions are Explorer 1.8.0 and Bridge 0.2.8. Explorer 1.8.0 adds mul
 
 ## Next session
 
-Start with `AGENTS.md` and the documentation relevant to the task, then inspect the current Git status and code. The artist popup's fresh, progressive 100-item discography loading and retry tests are in commit `9265ca7`; publication on GitHub Pages has not been verified. `bash tools/run-tests.sh` and `git diff --check` passed. For release automation work, verify the `bridge-release` environment credentials and run the complete signing/notarization path before changing release instructions. See `ROADMAP.md` for candidate work and open decisions.
+Start with `AGENTS.md` and the documentation relevant to the task, then inspect the current Git status and code. The artist popup uses fresh, progressive 100-item discography loading with retry. Digital streaming links on physical release pages were verified on GitHub Pages with the Kurt Elling *Live In Chicago* CD and Digital Media releases. For release automation work, verify the `bridge-release` environment credentials and run the complete signing/notarization path before changing release instructions. See `ROADMAP.md` for candidate work and open decisions.
