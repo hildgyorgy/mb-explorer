@@ -25,6 +25,8 @@ The search controller queries the active library source and MusicBrainz, merges 
 
 Release pages use MusicBrainz metadata and Cover Art Archive images. Track details load recording/work relations as needed. Versions and artist discography load when opened or required by the desktop layout. Public streaming-service links come from MusicBrainz release URL relations; only HTTPS links to expected service hosts are shown. If a Navidrome release lookup fails, the page still renders MusicBrainz data and the header shows that playback data could not be loaded.
 
+The artist popup loads the artist record and release groups independently. A failed release-group request leaves the artist details visible with a discography notice; the failing request is logged for diagnosis.
+
 `releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
 
 On two-column release headers, long metadata adds space below the cover controls. Their gap from the artwork stays at 35 px in Focus and 26 px in the wide Desktop workspace. Mobile keeps the cover, metadata and controls in that order.

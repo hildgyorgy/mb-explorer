@@ -51,10 +51,17 @@ export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
   setTimeout(() => bindOutsideClick(panel), 0);
 
   try {
-    const [artist, releaseGroups] = await Promise.all([
+    const [artistResult, releaseGroupsResult] = await Promise.allSettled([
       loadArtist(artistId),
       loadArtistReleaseGroups(artistId),
     ]);
+    if (artistResult.status === "rejected") throw artistResult.reason;
+    const artist = artistResult.value;
+    const releaseGroupsUnavailable = releaseGroupsResult.status === "rejected";
+    if (releaseGroupsUnavailable) {
+      console.warn("Could not load artist discography:", releaseGroupsResult.reason);
+    }
+    const releaseGroups = releaseGroupsUnavailable ? [] : releaseGroupsResult.value;
 
     const wikidataUrl = findWikidataUrl(artist);
     const wiki = wikidataUrl
@@ -63,9 +70,11 @@ export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
 
     if (currentArtistId !== artistId) return;
 
-    renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease);
-  } catch {
+    renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease, releaseGroupsUnavailable);
+  } catch (error) {
     if (currentArtistId !== artistId) return;
+    console.warn("Could not load artist details:", error);
+    panel.querySelector(".ap-name").textContent = "Artist unavailable";
     panel.querySelector(".ap-body").innerHTML =
       `<div class="muted">Could not load artist details.</div>`;
   }
@@ -112,7 +121,7 @@ function createPanelShell() {
 // Render full panel content
 // ------------------------------------------------------------
 
-function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease) {
+function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease, releaseGroupsUnavailable = false) {
   const name = escHtml(artist?.name || "(unknown)");
   const years = buildLifeSpanYears(artist);
   const mbUrl = mbEntityUrl("artist", artist?.id);
@@ -133,10 +142,12 @@ function renderPanelContent(panel, artist, wiki, releaseGroups, onLoadRelease) {
 
   panel.querySelector(".ap-body").innerHTML = `
     ${wikiHtml}
+    ${releaseGroupsUnavailable ? '<div class="muted">Discography temporarily unavailable.</div>' : ""}
     ${discoHtml}
   `;
 
   bindDiscographyRows(panel, onLoadRelease);
+  if (releaseGroupsUnavailable || !releaseGroups?.length) return;
   loadArtistReleases(artist?.id).then((releases) => {
     if (!panel.isConnected || currentArtistId !== artist?.id) return;
     currentDiscographyReleases = releases;
