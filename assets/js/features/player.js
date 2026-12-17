@@ -13,6 +13,7 @@ import { readRemoteState, remoteQueue } from "./remotePlayback.js";
 import { createBrowserPlayback } from "./browserPlayback.js";
 import { createRemoteStatePoller } from "./remoteStatePoller.js";
 import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
+import { createStereoMeter } from "../ui/stereoMeter.js";
 
 const browserPlayback = createBrowserPlayback({
   onPlayingChange(playing) {
@@ -36,6 +37,7 @@ let miniPlayer = null;
 let activeLocalSource = null;
 let playRequestId = 0;
 let volumeControl = null;
+let stereoMeter = null;
 const mediaSession = createMediaSessionController({
   onPlay: () => controlSystemPlayback(true),
   onPause: () => controlSystemPlayback(false),
@@ -90,6 +92,16 @@ function ensureMiniPlayer() {
       remoteCommands.setSeekPreview(null);
       remoteCommands.seek(seconds);
     },
+    onMeter(event) {
+      if (!browserPlayback.canMeter) return;
+      stereoMeter ??= createStereoMeter({
+        player: miniPlayer,
+        startMeter: browserPlayback.startMeter,
+        readPeaks: browserPlayback.readPeaks,
+      });
+      stereoMeter.update(true, browserPlayback.playing);
+      void stereoMeter.toggle(event.currentTarget, event.detail > 0);
+    },
   });
 
   volumeControl = bindMiniPlayerVolume(miniPlayer);
@@ -108,6 +120,7 @@ function syncMiniPlayer() {
   ) ?? 0;
   const renderer = remotePlaybackEnabled(entry) ? getRenderer() : null;
   const playing = !!entry && (renderer ? remoteCommands.state.playing : browserPlayback.playing);
+  const meterAvailable = !!entry && !renderer && browserPlayback.canMeter;
   let currentTime = 0;
   let duration = 0;
   if (renderer) {
@@ -129,7 +142,9 @@ function syncMiniPlayer() {
     rendererName: renderer ? renderer.friendlyName || "Renderer" : null,
     currentTime,
     duration,
+    meterAvailable,
   });
+  stereoMeter?.update(meterAvailable, playing);
   if (!entry && playableTrackCount === 0) volumeControl.close();
   else volumeControl.setAvailable(!!renderer?.renderingControlUrl);
 }

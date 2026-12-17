@@ -42,3 +42,78 @@ try {
 }
 
 console.log("Browser audio source lifecycle regressions passed.");
+
+const elements = [];
+const captured = [];
+const playbackChanges = [];
+const originalAudio = globalThis.Audio;
+const originalContext = globalThis.AudioContext;
+globalThis.Audio = class extends EventTarget {
+  paused = true;
+  constructor() {
+    super();
+    elements.push(this);
+  }
+  play() {
+    this.paused = false;
+    this.dispatchEvent(new Event("play"));
+  }
+  pause() { this.paused = true; }
+  removeAttribute(name) { delete this[name]; }
+  load() {}
+};
+globalThis.AudioContext = class {
+  state = "suspended";
+  destination = {};
+  resume() { this.state = "running"; }
+  createChannelSplitter() {
+    return { connect(analyser, index) { analyser.sample = index === 0 ? -.5 : .25; } };
+  }
+  createAnalyser() {
+    return { getFloatTimeDomainData(buffer) { buffer.fill(this.sample); } };
+  }
+  createMediaElementSource(element) {
+    captured.push(element);
+    return { connect() {} };
+  }
+};
+
+try {
+  const playback = createBrowserPlayback({ onPlayingChange: (playing) => playbackChanges.push(playing) });
+  const file = new Blob(["fixture"]);
+  const peaks = [0, 0];
+  playback.setSource({ kind: "file", value: file });
+  playback.setPlaying(true);
+  assert.equal(playback.canMeter, true);
+  assert.deepEqual(captured, []);
+  assert.equal(await playback.startMeter(), true);
+  playback.readPeaks(peaks);
+  assert.deepEqual(peaks, [.5, .25]);
+
+  playback.setSource({ kind: "url", value: "https://music.example/stream" });
+  assert.equal(playback.canMeter, false);
+  assert.equal(await playback.startMeter(), false);
+  assert.equal(elements[1].src, "https://music.example/stream");
+  assert.equal(elements[0].src, undefined);
+  playback.setPlaying(true);
+  playback.readPeaks(peaks);
+  assert.deepEqual(peaks, [0, 0]);
+  assert.equal(playbackChanges.length, 2);
+  elements[0].dispatchEvent(new Event("pause"));
+  assert.equal(playbackChanges.length, 2);
+
+  playback.setSource({ kind: "file", value: file });
+  playback.setPlaying(true);
+  assert.equal(await playback.startMeter(), true);
+  assert.deepEqual(captured, [elements[0]]);
+  assert.equal(elements[1].src, undefined);
+  playback.readPeaks(peaks);
+  assert.deepEqual(peaks, [.5, .25]);
+  playback.clear();
+  assert.equal(playback.canMeter, false);
+} finally {
+  globalThis.Audio = originalAudio;
+  globalThis.AudioContext = originalContext;
+}
+
+console.log("Stereo peaks and native stream playback remain isolated across source changes.");

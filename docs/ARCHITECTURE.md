@@ -51,6 +51,8 @@ Explorer currently uses username and salted token authentication. [Navidrome doc
 
 Starting a track from a release captures that release's track list and cover for playback. Browsing to another release leaves the queue and its cover intact, even while the Bridge is preparing playback. A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.
 
+The mini-player spans the viewport with matching side and bottom margins in Focus, Desktop and the stereo meter. The control above the seek track opens a full-viewport peak meter for local files when Web Audio is available. The dialog uses the same mini-player, including its playback information, and follows Explorer's theme. It renders dBFS and full-scale amplitude from the actual left and right channels. `browserPlayback.js` starts the audio graph on demand and keeps streamed sources on a separate native audio output after metering has been used. UPnP and Navidrome streams use their regular playback controls.
+
 ## Verification
 
 Run `bash tools/run-tests.sh` with Node.js 24 and Python 3 to check browser module syntax and run the JavaScript and Python regression suites. The Tests GitHub Actions workflow runs the same command on pushes and pull requests using Python 3.12.

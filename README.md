@@ -29,6 +29,7 @@ calm navigation and an optional local playback layer.
 - System-audio playback and optional UPnP network-renderer output through the Mac Bridge app
 - MusicBrainz compatibility reports for connected libraries
 - Minimal playback controls that stay available while browsing other releases
+- Full-screen stereo meter with playback controls for local files
 - Source information such as codec, bit depth, sample rate and channel count
 
 The Explorer remains a complete MusicBrainz viewer without a connected music

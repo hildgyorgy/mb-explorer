@@ -62,33 +62,6 @@ export function syncBrandToCover(root = document) {
   }
 }
 
-function clearDesktopPlayerColumn() {
-  const page = document.documentElement;
-  page.style.removeProperty("--mini-player-left");
-  page.style.removeProperty("--mini-player-width");
-  page.style.removeProperty("--mini-player-shift");
-}
-
-function syncDesktopPlayerColumn(root = document) {
-  const tracksColumn = $(".release-page > .views", root);
-  if (!tracksColumn) return;
-
-  const rect = tracksColumn.getBoundingClientRect();
-  if (!rect.width) return;
-
-  const styles = getComputedStyle(tracksColumn);
-  const contentInset =
-    (Number.parseFloat(styles.borderLeftWidth) || 0) +
-    (Number.parseFloat(styles.paddingLeft) || 0);
-  const playerLeft = rect.left + contentInset;
-  const playerWidth = Math.max(0, rect.right - playerLeft);
-
-  const page = document.documentElement;
-  page.style.setProperty("--mini-player-left", `${playerLeft}px`);
-  page.style.setProperty("--mini-player-width", `${playerWidth}px`);
-  page.style.setProperty("--mini-player-shift", "0px");
-}
-
 function clearDesktopSectionHeaderOffset(root = document) {
   $(".release-left", root)?.style.removeProperty("--release-header-sticky-height");
 }
@@ -119,7 +92,6 @@ export function clearInlineLayout(root = document) {
 }
 
 export function layoutSync(root = document) {
-  clearDesktopPlayerColumn();
   clearDesktopSectionHeaderOffset(root);
   const desktopWorkspace = document.documentElement.dataset.releaseLayout === "desktop" &&
     window.matchMedia("(min-width: 1200px)").matches;
@@ -127,7 +99,6 @@ export function layoutSync(root = document) {
     clearInlineLayout(root);
     if (desktopWorkspace) {
       syncBrandToCover(root);
-      syncDesktopPlayerColumn(root);
       syncDesktopSectionHeaderOffset(root);
     }
     return;
