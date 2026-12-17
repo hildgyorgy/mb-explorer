@@ -5,21 +5,16 @@ const compactLabelMarks = new Set([minDb, -36, -24, -12, -6, 0]);
 const amplitudeMarks = [.1, .2, .3, .5, .7, 1, 1.2, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 50, 60, 80, 100];
 const amplitudeLabels = new Set([.1, 1, 3, 10, 30, 100]);
 const compactAmplitudeLabels = new Set([1, 10, 100]);
-const palettes = {
-  day: { ink: "#50615d", faint: "#596d645f", accent: "#8e594f", needle: "#233b37", gleam: "#9bae9f", shadow: "#293d3b33" },
-  night: { ink: "#c5d5c6", faint: "#bbd6c162", accent: "#e5aa94", needle: "#e2ebd5", gleam: "#ffffff", shadow: "#040a09d1" },
-};
+const meterColors = ["ink", "faint", "accent", "needle", "gleam", "shadow"];
 
 export function createStereoMeter({ player, startMeter, readPeaks }) {
   const room = document.createElement("dialog");
-  room.className = "stereo-meter";
+  room.className = "stereo-meter glass-surface";
   room.setAttribute("aria-label", "Stereo level");
   room.innerHTML = `
-    <div class="stereo-meter-grain" aria-hidden="true"></div>
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
-    <p class="stereo-meter-status" role="status" hidden></p>`;
-  const grain = room.querySelector(".stereo-meter-grain");
+    <p class="stereo-meter-status" role="status" hidden>The audio signal is unavailable.</p>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
   const status = room.querySelector(".stereo-meter-status");
@@ -29,25 +24,12 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
   let palette;
   let layout;
   let playing = false;
+  let hasSignal = false;
+  let meterFailed = false;
   let pendingFrame = 0;
   let lastFrame;
   let opening = 0;
   let opener;
-
-  function addGrain() {
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = 128;
-    const ctx = tile.getContext("2d");
-    const pixels = ctx.createImageData(128, 128);
-    let seed = 41;
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      seed = (1664525 * seed + 1013904223) >>> 0;
-      const shade = seed >>> 24;
-      pixels.data.set([shade, shade, shade, 100], i);
-    }
-    ctx.putImageData(pixels, 0, 0);
-    grain.style.backgroundImage = `url(${tile.toDataURL()})`;
-  }
 
   function fraction(db) {
     // Extend the quiet end while keeping the main playback range close to the original sweep.
@@ -162,7 +144,8 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
   }
 
   function applyTheme() {
-    palette = theme.dataset.theme === "dark" ? palettes.night : palettes.day;
+    const style = getComputedStyle(room);
+    palette = Object.fromEntries(meterColors.map((key) => [key, style.getPropertyValue(`--meter-${key}`).trim()]));
     drawScales();
     drawNeedles();
   }
@@ -171,15 +154,17 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     pendingFrame = 0;
     const dt = lastFrame === undefined ? 1 / 60 : Math.min(.06, (now - lastFrame) / 1000);
     lastFrame = now;
-    readPeaks(peaks);
+    const signalActive = playing && hasSignal && !meterFailed;
+    if (signalActive) readPeaks(peaks);
+    else peaks.fill(0);
     for (let index = 0; index < levels.length; index += 1) {
       const target = fraction(20 * Math.log10(Math.max(peaks[index], .00001)));
       const response = target > levels[index] ? .052 : .32;
       levels[index] += (target - levels[index]) * (1 - Math.exp(-dt / response));
-      if (!playing && levels[index] < .001) levels[index] = 0;
+      if (!signalActive && levels[index] < .001) levels[index] = 0;
     }
     drawNeedles();
-    if (playing || levels.some(Boolean)) wakeMeter();
+    if (signalActive || levels.some(Boolean)) wakeMeter();
     else lastFrame = undefined;
   }
 
@@ -217,7 +202,6 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     close();
   });
   document.body.appendChild(room);
-  addGrain();
 
   return {
     async toggle(button, fromPointer) {
@@ -229,7 +213,8 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
       opener.setAttribute("aria-expanded", "true");
       opener.setAttribute("aria-label", "Return to browsing");
       const request = ++opening;
-      status.hidden = true;
+      meterFailed = false;
+      status.hidden = hasSignal;
       room.appendChild(player);
       room.showModal();
       focusToggle(fromPointer);
@@ -237,17 +222,17 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
       resize();
       sizeObserver.observe(room);
       sizeObserver.observe(player);
-      themeObserver.observe(theme, { attributes: true, attributeFilter: ["data-theme"] });
+      themeObserver.observe(theme, { attributes: true, attributeFilter: ["data-theme", "data-glass-theme"] });
       const ready = await startMeter();
       if (request !== opening) return;
-      if (!ready) {
-        status.textContent = "The audio signal is unavailable.";
-        status.hidden = false;
-      }
+      meterFailed = !ready && hasSignal;
+      status.hidden = ready && hasSignal;
       wakeMeter();
     },
-    update(available, isPlaying) {
+    update(available, isPlaying, signalAvailable) {
       playing = isPlaying;
+      hasSignal = signalAvailable;
+      status.hidden = hasSignal && !meterFailed;
       if (!available) close();
       else wakeMeter();
     },

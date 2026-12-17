@@ -33,9 +33,6 @@ html {
   --link: #2f5ee8;
   --muted: rgba(27, 30, 40, .65);
 
-  --topbar: rgba(255, 255, 255, 0.8);
-  --topbar-blur: 10px;
-
   --tr-hover: rgba(0, 0, 0, 0.03);
 
   --tabs-gap: 10px;
@@ -67,7 +64,6 @@ html {
   --link: #8ab4ff;
   --muted: rgba(233, 238, 245, .70);
 
-  --topbar: rgba(11, 12, 16, .70);
   --tr-hover: rgba(255, 255, 255, 0.03);
 }
 
@@ -85,6 +81,7 @@ html {
 }
 
 body {
+  isolation: isolate;
   margin: 0;
   padding: 0;
   width: 100%;
@@ -131,11 +128,6 @@ a:hover {
   right: 0;
   z-index: 1000;
   transform: translateZ(0);
-
-  background: var(--topbar);
-  backdrop-filter: blur(var(--topbar-blur));
-  -webkit-backdrop-filter: blur(var(--topbar-blur));
-  border-bottom: 1px solid var(--border);
 
   font-size: var(--hdr-font);
   letter-spacing: var(--hdr-track);
@@ -722,6 +714,10 @@ a:hover {
 }
 
 .setup-layout-row {
+  margin-bottom: 12px;
+}
+
+.setup-theme-row {
   margin-bottom: 36px;
 }
 
@@ -887,10 +883,6 @@ a:hover {
   text-transform: uppercase;
 }
 
-#searchHelpDialog .search-help-about {
-  text-transform: none;
-}
-
 #searchHelpDialog::-webkit-scrollbar {
   display: none;
 }
@@ -948,12 +940,6 @@ a:hover {
 
 .guide-section > :last-child {
   margin-bottom: 0;
-}
-
-#searchHelpDialog .search-help-about {
-  margin-top: 36px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 520px) {
@@ -2354,6 +2340,27 @@ body.has-mini-player {
   --border: #9ab2a75c;
 }
 
+:root[data-glass-theme="slate"] .mini-player {
+  --text: #26364a;
+  --muted: #53667c;
+  --panel: #dce5f1;
+  --player-rim: #f5f9ff;
+  --player-shadow: #30455f2b;
+  --tr-hover: #c9d6e8;
+  --meta: #61758e;
+  --border: #798da760;
+}
+
+:root[data-glass-theme="slate"][data-theme="dark"] .mini-player {
+  --text: #e7edf7;
+  --muted: #b6c4d6;
+  --panel: #293849;
+  --player-rim: #566d87;
+  --tr-hover: #394d64;
+  --meta: #a0b3cd;
+  --border: #a0b3cd5c;
+}
+
 @keyframes mini-player-in {
   from { opacity: 0; transform: translateY(10px) scale(.985); }
   to { opacity: 1; transform: none; }
@@ -3220,7 +3227,6 @@ tr.track.is-open+tr.details .perf {
   .top {
     max-height: var(--top-h);
     transition: max-height 220ms ease;
-    border-bottom: none;
     overflow: visible;
   }
 
@@ -3703,15 +3709,76 @@ align-items: center;
   }
 }
 
+/* Ground glass shared by the main view and stereo meter. */
+.glass-surface {
+  --glass: #dedbd4;
+  --light: #f9f5e9;
+  --edge: #b7c1bd;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 47% 20%, var(--light), transparent 68%),
+    radial-gradient(ellipse at 54% 73%, var(--glass) 9%, transparent 78%),
+    linear-gradient(148deg, var(--edge), var(--glass) 48%, var(--edge));
+}
+
+:root[data-theme="dark"] .glass-surface {
+  --glass: #182525;
+  --light: #3a4b46;
+  --edge: #10191c;
+}
+
+:root[data-glass-theme="slate"] .glass-surface {
+  --glass: #dce0e7;
+  --light: #f2f5fc;
+  --edge: #b7c2d2;
+}
+
+:root[data-glass-theme="slate"][data-theme="dark"] .glass-surface {
+  --glass: #1a2331;
+  --light: #3a4a60;
+  --edge: #111823;
+}
+
+.glass-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("./glass-grain.png");
+  opacity: .23;
+  mix-blend-mode: soft-light;
+}
+
+.app-glass {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Paint the viewport glass at the same origin, clipped to the fixed header. */
+.top.glass-surface {
+  background-size: 100% 100dvh;
+  background-repeat: no-repeat;
+}
+
+.top.glass-surface::before {
+  z-index: -1;
+}
+
 /* ------------------------------------------------------------
    STEREO METER
 ------------------------------------------------------------ */
 
 .stereo-meter {
   color-scheme: light;
-  --glass: #dedbd4;
-  --light: #f9f5e9;
-  --edge: #b7c1bd;
+  --meter-ink: #50615d;
+  --meter-faint: #596d645f;
+  --meter-accent: #8e594f;
+  --meter-needle: #233b37;
+  --meter-gleam: #9bae9f;
+  --meter-shadow: #293d3b33;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -3723,33 +3790,41 @@ align-items: center;
   border: 0;
   overflow: hidden;
   overscroll-behavior: contain;
-  isolation: isolate;
   color: var(--text);
-  background:
-    radial-gradient(ellipse at 47% 20%, var(--light), transparent 68%),
-    radial-gradient(ellipse at 54% 73%, var(--glass) 9%, transparent 78%),
-    linear-gradient(148deg, var(--edge), var(--glass) 48%, var(--edge));
 }
 
 :root[data-theme="dark"] .stereo-meter {
   color-scheme: dark;
-  --glass: #182525;
-  --light: #3a4b46;
-  --edge: #10191c;
+  --meter-ink: #c5d5c6;
+  --meter-faint: #bbd6c162;
+  --meter-accent: #e5aa94;
+  --meter-needle: #e2ebd5;
+  --meter-gleam: #ffffff;
+  --meter-shadow: #040a09d1;
 }
 
-.stereo-meter-grain,
+:root[data-glass-theme="slate"] .stereo-meter {
+  --meter-ink: #4d6077;
+  --meter-faint: #5369835f;
+  --meter-needle: #2a405a;
+  --meter-gleam: #9aacc4;
+  --meter-shadow: #2d456133;
+}
+
+:root[data-glass-theme="slate"][data-theme="dark"] .stereo-meter {
+  --meter-ink: #c5d4e7;
+  --meter-faint: #b8cce662;
+  --meter-needle: #e1ebf9;
+  --meter-gleam: #ffffff;
+  --meter-shadow: #040912d1;
+}
+
 .stereo-meter canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.stereo-meter-grain {
-  opacity: .23;
-  mix-blend-mode: soft-light;
 }
 
 .stereo-meter-status {

@@ -7,13 +7,15 @@ The source versions are Explorer 1.9.0 and Bridge 0.2.9. Explorer 1.9 adds progr
 - MusicBrainz release search and exact MBID/URL loading, with local or Navidrome results when a library is connected.
 - Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links. Physical releases show service links from the latest linked digital edition in their release group.
 - Optional multi-folder local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
-- Local and Navidrome compatibility reports, Focus/Desktop layout, light/dark themes and responsive controls.
-- Minimal home screen with a logo-triggered getting-started guide; the gear opens playback and layout settings.
+- Full-viewport stereo peak meter with the shared mini-player for local files and Navidrome through System audio.
+- Local and Navidrome compatibility reports, Focus/Desktop layout, Slate/Petrol glass palettes, light/dark modes and responsive controls.
+- Minimal home screen with a logo-triggered guide, Settings for playback and appearance, and Help for the version and Support link.
 
 ## Current constraints
 
 - The local index model expects one folder per MusicBrainz release and correctly tagged files. Only FLAC and M4A are indexed. Persistent folder access depends on browser support and permission policy.
 - The hosted app is static. Local music is not uploaded; UPnP needs the separate Bridge and a reachable browser-to-Bridge address.
+- The meter uses browser-decoded audio. Navidrome streams need CORS access for metering. UPnP streams go directly to the renderer.
 - Bridge public DMGs are built and notarized locally. The end-to-end signed Actions release path remains unverified.
 - The artist popup's playable-album markers depend on a separate release lookup, which starts after the release-group pages complete. A failed release-group page leaves a partial list and a Retry button. Release lookup still has a 1,000-release cap.
 

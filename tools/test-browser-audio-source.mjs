@@ -46,15 +46,24 @@ console.log("Browser audio source lifecycle regressions passed.");
 const elements = [];
 const captured = [];
 const playbackChanges = [];
+let rejectPendingStream;
 const originalAudio = globalThis.Audio;
 const originalContext = globalThis.AudioContext;
 globalThis.Audio = class extends EventTarget {
   paused = true;
+  currentTime = 0;
+  playbackRate = 1;
   constructor() {
     super();
     elements.push(this);
   }
   play() {
+    if (this.crossOrigin === "anonymous" && this.src?.endsWith("/pending")) {
+      return new Promise((resolve, reject) => { rejectPendingStream = reject; });
+    }
+    if (this.crossOrigin === "anonymous" && this.src?.endsWith("/denied")) {
+      return Promise.reject(new DOMException("Unsupported stream", "NotSupportedError"));
+    }
     this.paused = false;
     this.dispatchEvent(new Event("play"));
   }
@@ -90,23 +99,40 @@ try {
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
 
-  playback.setSource({ kind: "url", value: "https://music.example/stream" });
-  assert.equal(playback.canMeter, false);
+  const allowedStream = "https://music.example/stream";
+  playback.setSource({ kind: "url", value: allowedStream });
+  assert.equal(playback.canMeter, true);
+  assert.equal(elements[0].src, allowedStream);
+  assert.equal(elements[0].crossOrigin, "anonymous");
+  await playback.setPlaying(true);
+  assert.equal(await playback.startMeter(), true);
+  playback.readPeaks(peaks);
+  assert.deepEqual(peaks, [.5, .25]);
+
+  const deniedStream = "https://music.example/denied";
+  playback.setSource({ kind: "url", value: deniedStream });
+  await playback.setPlaying(true);
+  assert.equal(playback.canMeter, true);
+  assert.equal(playback.hasMeterSignal, false);
   assert.equal(await playback.startMeter(), false);
-  assert.equal(elements[1].src, "https://music.example/stream");
+  assert.equal(elements[1].src, deniedStream);
+  assert.equal(elements[1].crossOrigin, undefined);
   assert.equal(elements[0].src, undefined);
-  playback.setPlaying(true);
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [0, 0]);
-  assert.equal(playbackChanges.length, 2);
+  assert.equal(playbackChanges.length, 3);
   elements[0].dispatchEvent(new Event("pause"));
-  assert.equal(playbackChanges.length, 2);
+  assert.equal(playbackChanges.length, 3);
 
+  playback.setSource({ kind: "url", value: "https://music.example/pending" });
+  const pending = playback.setPlaying(true);
   playback.setSource({ kind: "file", value: file });
+  rejectPendingStream(new DOMException("Unsupported stream", "NotSupportedError"));
+  await pending;
+  assert.equal(elements[1].src, undefined);
   playback.setPlaying(true);
   assert.equal(await playback.startMeter(), true);
   assert.deepEqual(captured, [elements[0]]);
-  assert.equal(elements[1].src, undefined);
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
   playback.clear();
@@ -116,4 +142,4 @@ try {
   globalThis.AudioContext = originalContext;
 }
 
-console.log("Stereo peaks and native stream playback remain isolated across source changes.");
+console.log("Stereo peaks, stream fallback and superseded playback requests passed.");

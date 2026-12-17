@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-glass-theme="slate">
 
 <head>
   <meta charset="utf-8" />
@@ -25,7 +25,8 @@
 </head>
 
 <body>
-  <header class="top">
+  <div class="app-glass glass-surface" aria-hidden="true"></div>
+  <header class="top glass-surface">
     <div class="container">
       <div class="top-inner">
         <button class="brand brand-home" id="homeLink" type="button">
@@ -260,10 +261,14 @@
         then select a playable track.</p>
       <p>Under <strong>Output</strong>, choose System audio to use your device’s current sound output,
         or use the Bridge for UPnP playback from Navidrome on desktop.</p>
-      <p class="search-help-support-row">
-        <a class="search-help-support" href="./support.html">Full setup and troubleshooting guide</a>
-      </p>
     </section>
+    <footer class="search-help-about muted">
+      <div>MusicBrainz Explorer <span data-app-version></span></div>
+      <div>Data: MusicBrainz contributors • CC BY-NC-SA 3.0</div>
+      <div class="search-help-support-row">
+        <a class="search-help-support" href="./support.html">Support</a>
+      </div>
+    </footer>
   </dialog>
 
   <dialog class="search-help-dialog" id="searchHelpDialog" aria-labelledby="searchHelpTitle">
@@ -277,6 +282,14 @@
         <div class="setup-segmented" role="group" aria-label="Release page layout">
           <button id="homeLayoutFocus" type="button" aria-pressed="false">Focus</button>
           <button id="homeLayoutDesktop" type="button" aria-pressed="false">Desktop</button>
+        </div>
+      </div>
+
+      <div class="setup-choice-row setup-theme-row">
+        <span class="setup-choice-label">Theme:</span>
+        <div class="setup-segmented" id="glassThemeChoices" role="group" aria-label="Glass theme">
+          <button type="button" data-glass-theme="slate" aria-pressed="false">Slate</button>
+          <button type="button" data-glass-theme="petrol" aria-pressed="false">Petrol</button>
         </div>
       </div>
 
@@ -302,13 +315,6 @@
         <span id="homeCompatibilityStatus">No library connected</span>
         <small id="homeCompatibilityLabel">MusicBrainz compatibility</small>
       </button>
-    </div>
-    <div class="search-help-about muted">
-      <div>MusicBrainz Explorer <span data-app-version></span></div>
-      <div>Data: MusicBrainz contributors • CC BY-NC-SA 3.0</div>
-      <div class="search-help-support-row">
-        <a class="search-help-support" href="./support.html">Support</a>
-      </div>
     </div>
   </dialog>
 

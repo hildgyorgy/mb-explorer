@@ -1,10 +1,10 @@
 export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, onPositionChange, onEnded }) {
   let currentAudio = audio;
-  let directAudio = audio;
-  let meterAudio;
+  let directAudio;
   let meterContext;
   let samplePeaks;
   let objectUrl = "";
+  let playIntent = 0;
 
   function releaseObjectUrl() {
     if (!objectUrl) return;
@@ -13,20 +13,16 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
   }
 
   function setSource(source) {
+    playIntent += 1;
     const nextObjectUrl = source.kind === "file" ? URL.createObjectURL(source.value) : "";
     try {
-      // Streams without an audio CORS grant must stay on the native output path.
-      if (!nextObjectUrl && directAudio === meterAudio) {
-        directAudio = new Audio();
-        bindAudioEvents(directAudio);
-      }
-      const nextAudio = nextObjectUrl && meterAudio ? meterAudio : directAudio;
       currentAudio.pause();
-      nextAudio.src = nextObjectUrl || source.value;
-      if (nextAudio !== currentAudio) {
+      if (!nextObjectUrl && typeof globalThis.AudioContext === "function") audio.crossOrigin = "anonymous";
+      audio.src = nextObjectUrl || source.value;
+      if (currentAudio !== audio) {
         currentAudio.removeAttribute("src");
         currentAudio.load();
-        currentAudio = nextAudio;
+        currentAudio = audio;
       }
     } catch (error) {
       if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl);
@@ -37,6 +33,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
   }
 
   function clear() {
+    playIntent += 1;
     currentAudio.pause();
     currentAudio.removeAttribute("src");
     currentAudio.load();
@@ -44,12 +41,34 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
   }
 
   function setPlaying(playing) {
+    const intent = ++playIntent;
     if (!playing) currentAudio.pause();
     else if (currentAudio.src) {
-      if (currentAudio === meterAudio && meterContext.state !== "running") {
+      if (currentAudio === audio && samplePeaks && meterContext.state !== "running") {
         void meterContext.resume().catch(() => {});
       }
-      return currentAudio.play();
+      const element = currentAudio;
+      const started = element.play();
+      if (element === audio && !objectUrl && element.crossOrigin === "anonymous") {
+        return started?.catch((error) => {
+          if (intent !== playIntent) return;
+          if (error.name !== "NotSupportedError" && !element.error) throw error;
+          // A stream that rejects the CORS request can still play natively.
+          if (!directAudio) {
+            directAudio = new Audio();
+            bindAudioEvents(directAudio);
+          }
+          const { currentTime, playbackRate, src } = element;
+          directAudio.src = src;
+          if (currentTime > 0) directAudio.currentTime = currentTime;
+          directAudio.playbackRate = playbackRate;
+          currentAudio = directAudio;
+          element.removeAttribute("src");
+          element.load();
+          return directAudio.play();
+        });
+      }
+      return started;
     }
   }
 
@@ -70,16 +89,20 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
   bindAudioEvents(audio);
 
   function canMeter() {
-    return !!objectUrl && typeof globalThis.AudioContext === "function";
+    return !!currentAudio.src && typeof globalThis.AudioContext === "function";
+  }
+
+  function hasMeterSignal() {
+    return canMeter() && currentAudio === audio;
   }
 
   async function startMeter() {
-    if (!canMeter()) return false;
+    if (!hasMeterSignal()) return false;
     try {
       meterContext ??= new AudioContext();
       if (meterContext.state !== "running") await meterContext.resume();
-      if (!canMeter() || meterContext.state !== "running") return false;
-      if (!meterAudio) {
+      if (!hasMeterSignal() || meterContext.state !== "running") return false;
+      if (!samplePeaks) {
         const split = meterContext.createChannelSplitter(2);
         const channels = Array.from({ length: 2 }, (_, index) => {
           const analyser = meterContext.createAnalyser();
@@ -89,10 +112,9 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
         });
         const buffer = new Float32Array(channels[0].fftSize);
         // Attaching reroutes the media element. Install the output connection immediately.
-        const node = meterContext.createMediaElementSource(currentAudio);
+        const node = meterContext.createMediaElementSource(audio);
         node.connect(meterContext.destination);
         node.connect(split);
-        meterAudio = currentAudio;
         samplePeaks = (peaks) => {
           for (let index = 0; index < channels.length; index += 1) {
             channels[index].getFloatTimeDomainData(buffer);
@@ -115,7 +137,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     setPlaying,
     startMeter,
     readPeaks(peaks) {
-      if (currentAudio === meterAudio && meterContext.state === "running" &&
+      if (currentAudio === audio && samplePeaks && meterContext.state === "running" &&
           !currentAudio.paused && !currentAudio.ended) {
         samplePeaks(peaks);
       } else {
@@ -125,6 +147,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     toggle() { return setPlaying(currentAudio.paused); },
     seek(seconds) { currentAudio.currentTime = seconds; },
     get canMeter() { return canMeter(); },
+    get hasMeterSignal() { return hasMeterSignal(); },
     get playing() { return !currentAudio.paused && !currentAudio.ended; },
     get position() {
       const { currentTime, duration, playbackRate } = currentAudio;

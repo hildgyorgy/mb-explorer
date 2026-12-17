@@ -21,3 +21,9 @@ The local index uses embedded MusicBrainz IDs rather than folder names as album 
 ## Local-first files and separate Bridge
 
 The webapp is served as static files. Browser-authorized local files remain on the user's device; the app does not upload music or indexes. UPnP needs a separate local Bridge because renderers and audio sources are on a private network. The Bridge also bundles the current Explorer for a loopback setup, while hosted use can connect through HTTPS/Tailscale Serve. Public Mac DMGs are expected to be signed and notarized; unsigned Actions artifacts are test packages, not public releases.
+
+## Stereo meter and glass appearance
+
+The meter is a listening view with two analog-inspired needles and equal gutters between and around the scales. Horizontal rows of dBFS and full-scale amplitude markings make the wide face easy to read. Gentle needle response and shadows give it depth; the needle pivots sit behind the same glass mini-player used while browsing. The centered meter button opens and closes the view without changing playback.
+
+Slate is the default glass palette, with Petrol as an option. Both share the same grain and lighting across the release view, fixed search header and meter. The glass palette is independent of the light/dark preference.

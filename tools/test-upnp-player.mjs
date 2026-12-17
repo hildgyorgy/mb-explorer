@@ -31,6 +31,7 @@ globalThis.Audio = class extends EventTarget {
   removeAttribute(name) { delete this[name]; }
   load() {}
 };
+globalThis.AudioContext = class {};
 const mediaActions = new Map();
 let positionState;
 globalThis.MediaMetadata = class {
@@ -52,7 +53,7 @@ globalThis.window = Object.assign(new EventTarget(), {
 });
 
 const { setActiveLibrarySource } = await import("../assets/js/core/librarySource.js");
-const { selectBridgeRenderer } = await import("../assets/js/services/upnpRenderer.js");
+const { selectBridgeRenderer, disconnectRenderer } = await import("../assets/js/services/upnpRenderer.js");
 const { bindTrackPlayback } = await import("../assets/js/features/player.js");
 setActiveLibrarySource("navidrome");
 selectBridgeRenderer({ id: "renderer" });
@@ -88,6 +89,8 @@ play.closest = () => null;
 bindTrackPlayback(release, tracks);
 const clickTrack = () => play.events.get("click")({ preventDefault() {}, stopPropagation() {} });
 await clickTrack();
+const meterButton = body.player.querySelector(".mini-player-meter");
+assert.equal(meterButton.hidden, true, "UPnP has no browser audio signal");
 assert.deepEqual(Object.keys(writes[0][1]), ["items"]);
 assert.deepEqual(writes[0][1].items.map((item) => item.uri), tracks.map((track) => track.localTrack.playbackUrl));
 const progress = body.player.querySelector(".mini-player-progress");
@@ -293,5 +296,12 @@ await resumeOnBridge;
 assert.deepEqual(writes.slice(beforeBrowserHandoff).map(([action]) => action), ["stop", "queue", "play"]);
 assert.equal(audio.src, undefined);
 assert.equal(session.metadata.title, tracks[2].title);
+
+disconnectRenderer();
+bindTrackPlayback(release, tracks, queuedCover);
+await clickTrack();
+assert.equal(audio.src, tracks[2].localTrack.playbackUrl);
+assert.equal(audio.crossOrigin, "anonymous");
+assert.equal(meterButton.hidden, false, "Navidrome through System audio can open the meter");
 
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

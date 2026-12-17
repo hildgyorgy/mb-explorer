@@ -23,17 +23,22 @@ calm navigation and an optional local playback layer.
 - Artist information and discography
 - Cover navigation, MusicBrainz and Discogs links, and streaming links from the release group's digital editions on physical release pages
 - Classical works and movements presented as structured track groups
-- Light and dark themes with responsive desktop and mobile layouts
+- Slate and Petrol glass palettes in light and dark modes, with responsive desktop and mobile layouts
 - Local-library results integrated into the same MusicBrainz search
 - Local-folder and Navidrome/OpenSubsonic sources, with separate HTTPS browser and local UPnP stream addresses
 - System-audio playback and optional UPnP network-renderer output through the Mac Bridge app
 - MusicBrainz compatibility reports for connected libraries
 - Minimal playback controls that stay available while browsing other releases
-- Full-screen stereo meter with playback controls for local files
+- Full-screen stereo meter with playback controls for local files and Navidrome playback through System audio
 - Source information such as codec, bit depth, sample rate and channel count
 
 The Explorer remains a complete MusicBrainz viewer without a connected music
 folder. Local playback is an optional additional layer.
+
+During System audio playback, the round meter button above the seek bar
+opens and closes the stereo meter. Esc also returns to browsing. **Settings → Theme**
+chooses Slate or Petrol for the release view, search header, player and meter.
+Slate is the default. The sun/moon button controls light or dark mode.
 
 ## Searching MusicBrainz
 

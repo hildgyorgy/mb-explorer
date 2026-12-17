@@ -7,6 +7,7 @@ import { APP_VERSION } from "./core/config.js";
 import { createReleaseNavigator } from "./services/navigation.js";
 import { removeObsoleteNavidromeProfile } from "./services/navidromeProfile.js";
 import { applyTheme, getPreferredTheme, bindThemeToggleOnce } from "./ui/theme.js";
+import { bindGlassThemeControls } from "./ui/glassTheme.js";
 import { createSearchController } from "./ui/searchController.js";
 
 import { loadRelease, loadReleaseVersions } from "./services/api.js";
@@ -73,6 +74,7 @@ export const App = Object.freeze({
       label.textContent = `v${APP_VERSION}`;
     });
     applyTheme(getPreferredTheme());
+    bindGlassThemeControls();
     applyReleaseLayout();
     bindThemeToggleOnce(document);
     bindAnimatedDialogCloseButtons(document);
