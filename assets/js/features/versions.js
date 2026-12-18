@@ -127,15 +127,21 @@ export async function buildVersionsView(onNavigate) {
     return;
   }
 
-  view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="muted ver-loading">Loading versions…</div>`;
+  view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="muted ver-loading" role="status">Loading versions…</div>`;
 
   let releases;
   try {
     releases = await loadReleaseVersions(rgId);
-  } catch {
-    view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="muted ver-empty">Could not load versions.</div>`;
+  } catch (error) {
+    if (!view.isConnected) return;
+    console.warn("Could not load release versions:", error);
+    view.innerHTML = `<div class="workspace-section-label">Versions</div>
+      <div class="ver-empty"><span class="muted" role="status">Could not load versions.</span>
+        <button type="button" class="request-retry">Try again</button></div>`;
+    view.querySelector(".request-retry").addEventListener("click", () => void buildVersionsView(onNavigate), { once: true });
     return;
   }
+  if (!view.isConnected) return;
 
   const sorted = sortByDate(releases);
 
@@ -162,6 +168,7 @@ export async function buildVersionsView(onNavigate) {
 
   // Reuse the current release artwork and fetch other thumbnails one at a time.
   for (const { rel, isCurrent } of cards) {
+    if (!view.isConnected) return;
     const gallery = STATE.cover.gallery;
     const existing = isCurrent ? (gallery.find((cover) => cover.front) || gallery[0]) : null;
     const thumb = existing?.thumb || (await loadReleaseCoverGallery(rel.id)).front?.thumb;

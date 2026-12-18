@@ -15,11 +15,13 @@ const slot = {
 };
 const discography = new EventTarget();
 const body = { innerHTML: "" };
+const wikiSlot = { innerHTML: "" };
 const panel = {
   isConnected: true,
   querySelector(selector) {
     if (selector === ".ap-header") return header;
     if (selector === ".ap-body") return body;
+    if (selector === ".ap-wiki-slot") return wikiSlot;
     if (selector === ".ap-discography-slot") return slot;
     if (selector === ".ap-discography" && slot.innerHTML.includes("ap-discography")) return discography;
     return null;
@@ -39,13 +41,16 @@ globalThis.document = {
   removeEventListener() {},
 };
 let groupRequests = 0;
+let artistRequests = 0;
 globalThis.fetch = async (url) => {
   if (String(url).includes("/artist/")) {
+    artistRequests += 1;
+    if (artistRequests < 3) return { ok: false, status: 503, statusText: "Busy" };
     return { ok: true, json: async () => ({ id: artistId, name: "Frank Zappa", relations: [] }) };
   }
   if (String(url).includes("/release-group?")) {
     groupRequests += 1;
-    if (groupRequests === 1) {
+    if (groupRequests <= 3) {
       return { ok: false, status: 503, statusText: "Service Unavailable", headers: { get: () => null } };
     }
     return { ok: true, json: async () => ({ "release-group-count": 1,
@@ -67,6 +72,7 @@ try {
   }
   assert.match(slot.innerHTML, /Album/);
   assert.doesNotMatch(slot.innerHTML, /temporarily unavailable/);
-  assert.equal(groupRequests, 2);
+  assert.equal(artistRequests, 3);
+  assert.equal(groupRequests, 4);
 } finally { console.warn = warning; }
 console.log("Artist details remain visible after 503 and the 100-item discography page can be retried.");

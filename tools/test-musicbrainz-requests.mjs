@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fetchJSON, loadRecording, loadWork, searchReleases } from "../assets/js/services/api.js";
+import { fetchJSON, loadRecording, loadRelease, loadReleaseVersions, loadWork, searchReleases } from "../assets/js/services/api.js";
 
 const calls = [];
 globalThis.fetch = async (url) => {
@@ -79,3 +79,46 @@ try {
 }
 
 console.log("MusicBrainz request scheduling and response body timeout regressions passed.");
+
+const attempts = new Map();
+const busy = { ok: false, status: 503, statusText: "Busy" };
+globalThis.fetch = async (url) => {
+  const parsed = new URL(url);
+  if (parsed.hostname === "coverartarchive.org") return { ok: true, json: async () => ({ images: [] }) };
+  const key = parsed.pathname + (parsed.searchParams.get("release-group") || "");
+  const at = attempts.get(key) || [];
+  at.push(performance.now());
+  attempts.set(key, at);
+  if (key.endsWith("missing")) return { ok: false, status: 404 };
+  if (at.length < 3 || key.endsWith("exhausted")) return busy;
+  return { ok: true, json: async () => ({ id: key, releases: [{ id: "version" }] }) };
+};
+
+const [release, versions, recording] = await Promise.all([
+  loadRelease("recovered"),
+  loadReleaseVersions("group"),
+  loadRecording("recovered"),
+]);
+assert.equal(release.rel.id, "/ws/2/release/recovered");
+assert.deepEqual(versions, [{ id: "version" }]);
+assert.equal(recording.id, "/ws/2/recording/recovered");
+for (const at of attempts.values()) {
+  assert.equal(at.length, 3, "detail requests should recover after two busy responses");
+  assert.ok(at[1] - at[0] >= 1450 && at[2] - at[1] >= 2950, "detail retries should back off");
+}
+
+await assert.rejects(loadRecording("missing"), { status: 404 });
+assert.equal(attempts.get("/ws/2/recording/missing").length, 1, "permanent HTTP failures should not retry");
+await assert.rejects(loadReleaseVersions("exhausted"), { status: 503 });
+assert.equal(attempts.get("/ws/2/releaseexhausted").length, 3, "busy failures should have a retry limit");
+
+let obsolete = false;
+let obsoleteAttempts = 0;
+globalThis.fetch = async () => {
+  obsoleteAttempts += 1;
+  realSetTimeout(() => { obsolete = true; }, 25);
+  return busy;
+};
+assert.equal(await loadRelease("obsolete", () => !obsolete), null);
+assert.equal(obsoleteAttempts, 1, "superseded release navigation should skip its retries");
+console.log("MusicBrainz detail retries, backoff and cancellation regressions passed.");

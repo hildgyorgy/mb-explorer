@@ -121,9 +121,13 @@ export const App = Object.freeze({
       if (event.target === guideDialog) closeDialogAnimated(guideDialog);
     });
 
+    const MobileHdr = createMobileHeaderController();
+    MobileHdr.bind();
+
     const Nav = createReleaseNavigator({
       getOut: () => document.getElementById("out"),
       loadRelease,
+      onReleaseLoaded: MobileHdr.onReleaseLoaded,
 
       // Wrap renderReleasePage so an artist discography row can open the
       // corresponding release group directly in the Versions view.
@@ -139,7 +143,7 @@ export const App = Object.freeze({
               );
               const release = sorted.find((item) => item.id === preferredReleaseId) || sorted[0];
               if (!release?.id) return;
-              if (await goByMbidWrapped(release.id)) {
+              if (await Nav.goByMbid(release.id)) {
                 document.querySelector('.tab[data-view="versions"]')?.click();
               }
             } catch (err) {
@@ -149,7 +153,7 @@ export const App = Object.freeze({
           // onNavigateToRelease: versions tab passes a release id directly
           async (releaseId) => {
             try {
-              await goByMbidWrapped(releaseId);
+              await Nav.goByMbid(releaseId);
             } catch (err) {
               console.warn("Could not navigate to release:", err);
             }
@@ -158,16 +162,7 @@ export const App = Object.freeze({
         ),
     });
 
-    const MobileHdr = createMobileHeaderController();
-    MobileHdr.bind();
-
-    const goByMbidWrapped = async (mbid) => {
-      const loaded = await Nav.goByMbid(mbid);
-      if (loaded) MobileHdr.onReleaseLoaded();
-      return loaded;
-    };
-
-    const Search = createSearchController({ onGoByMbid: goByMbidWrapped });
+    const Search = createSearchController({ onGoByMbid: Nav.goByMbid });
     Search.init();
 
     const homeLink = document.getElementById("homeLink");
@@ -187,7 +182,7 @@ export const App = Object.freeze({
       history.replaceState({}, "", window.location.pathname);
     });
 
-    bootFromUrl({ onGoByMbid: goByMbidWrapped });
+    bootFromUrl({ onGoByMbid: Nav.goByMbid });
   },
 });
 

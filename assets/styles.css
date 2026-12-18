@@ -3556,7 +3556,8 @@ align-items: center;
   font-size: 12px;
 }
 
-.ap-disco-retry {
+.ap-disco-retry,
+.request-retry {
   border: 0;
   background: none;
   color: var(--link);

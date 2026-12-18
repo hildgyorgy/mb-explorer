@@ -23,7 +23,7 @@ export function setOmniLoadedValue(mbid) {
   omni.classList.add("is-loaded");
 }
 
-export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage }) {
+export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage, onReleaseLoaded }) {
   if (typeof loadRelease !== "function") throw new Error("createReleaseNavigator: loadRelease missing");
   if (typeof renderReleasePage !== "function")
     throw new Error("createReleaseNavigator: renderReleasePage missing");
@@ -44,10 +44,10 @@ export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage 
     closeSearch();
 
     const out = resolveOut();
-    if (out) out.innerHTML = `<div class="muted">Loading…</div>`;
+    if (out) out.innerHTML = `<div class="muted" role="status">Loading release…</div>`;
 
     try {
-      const data = await loadRelease(mbid);
+      const data = await loadRelease(mbid, isCurrent);
       if (!isCurrent()) return false;
 
       await renderReleasePage(out, data, isCurrent);
@@ -55,11 +55,14 @@ export function createReleaseNavigator({ getOut, loadRelease, renderReleasePage 
 
       setOmniLoadedValue(mbid);
       setUrlMbid(mbid);
+      onReleaseLoaded?.();
       return true;
     } catch (e) {
       if (!isCurrent()) return false;
       if (out) {
-        out.innerHTML = `<div class="err">Error: ${escHtml(e?.message || e)}</div>`;
+        out.innerHTML = `<div class="err" role="status">Could not load this release. ${escHtml(e?.message || e)}</div>
+          <button type="button" class="request-retry">Try again</button>`;
+        out.querySelector(".request-retry").addEventListener("click", () => void goByMbid(mbid), { once: true });
       }
       return false;
     }

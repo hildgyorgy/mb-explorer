@@ -1,6 +1,6 @@
 import { $, $$, escHtml } from "../core/util.js";
 import { loadRecording, loadWork } from "../services/api.js";
-import { renderTrackDetails, getPrimaryWorkIdFromRecording } from "./trackDetails.js";
+import { getPrimaryWorkFromRecording, getPrimaryWorkIdFromRecording, renderTrackDetails } from "./trackDetails.js";
 import { openArtistPanel, closeArtistPanel } from "./artistPanel.js";
 
 /* ============================================================
@@ -42,21 +42,10 @@ function closeAllOtherDetails(outEl, keepDetailsRow) {
 }
 
 async function ensureFullRecording(fromRelease, recId) {
-  let recording = fromRelease;
-
-  try {
-    const rels = Array.isArray(recording?.relations) ? recording.relations : [];
-    const hasWork = rels.some((r) => (r.target_type ?? r["target-type"]) === "work");
-    const hasArtist = rels.some((r) => (r.target_type ?? r["target-type"]) === "artist");
-
-    if (!hasWork || !hasArtist) {
-      recording = await loadRecording(recId);
-    }
-  } catch {
-    recording = null;
-  }
-
-  return recording;
+  const rels = Array.isArray(fromRelease?.relations) ? fromRelease.relations : [];
+  const hasWork = rels.some((r) => (r.target_type ?? r["target-type"]) === "work");
+  const hasArtist = rels.some((r) => (r.target_type ?? r["target-type"]) === "artist");
+  return !recId || (hasWork && hasArtist) ? fromRelease : loadRecording(recId);
 }
 
 function remeasureWrap(detailsRow) {
@@ -82,7 +71,7 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
   // ----------------------------------------------------------
   // Artist panel
   // ----------------------------------------------------------
-  trackTable.addEventListener("click", async (e) => {
+  trackTable.addEventListener("click", (e) => {
     const link = e.target.closest(".artist-panel-link");
     if (!link) return;
 
@@ -97,26 +86,29 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
     const inner = $(".details-inner", detailsRow);
     if (!inner) return;
 
-    await openArtistPanel(artistId, inner, async (rgId, preferredReleaseId = "") => {
+    const previousPanel = inner.querySelector(".artist-panel");
+    void openArtistPanel(artistId, inner, async (rgId, preferredReleaseId = "") => {
       if (typeof onLoadRelease === "function") {
         closeArtistPanel();
         await onLoadRelease(rgId, preferredReleaseId);
       }
     });
 
-    remeasureWrap(detailsRow);
+    const panel = inner.querySelector(".artist-panel");
+    if (!panel || panel === previousPanel) return;
 
+    remeasureWrap(detailsRow);
     const obs = new MutationObserver(() => {
       remeasureWrap(detailsRow);
-      if (!inner.querySelector(".artist-panel")) obs.disconnect();
+      if (!panel.isConnected) obs.disconnect();
     });
-    obs.observe(inner, { childList: true, subtree: false });
+    obs.observe(inner, { childList: true, subtree: true });
   });
 
   // ----------------------------------------------------------
   // Track row toggle — open/close details on track click
   // ----------------------------------------------------------
-  trackTable.addEventListener("click", async (e) => {
+  trackTable.addEventListener("click", (e) => {
     const tr = e.target.closest("tr.track");
     if (!tr) return;
 
@@ -138,39 +130,64 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
     closeArtistPanel();
     closeAllOtherDetails(outEl, details);
 
-    inner.innerHTML = `<div class="muted">Loading…</div>`;
-    openDetails(details, tr);
-
     const fromRelease = flatTracks[Number(i)]?.rec || null;
     const recId = tr.dataset.rec || fromRelease?.id || "";
 
     if (!recId && !fromRelease) {
       inner.innerHTML = `<div class="muted">No recording id.</div>`;
-      requestAnimationFrame(() => (wrap.style.maxHeight = wrap.scrollHeight + "px"));
+      openDetails(details, tr);
       return;
     }
 
-    const recording = await ensureFullRecording(fromRelease, recId);
-    if (!recording) {
-      inner.innerHTML = `<div class="muted">Could not load recording credits.</div>`;
-      requestAnimationFrame(() => (wrap.style.maxHeight = wrap.scrollHeight + "px"));
-      return;
-    }
+    async function loadDetails() {
+      inner.innerHTML = `<div class="muted" role="status">Loading credits…</div>`;
+      const loading = inner.firstElementChild;
+      const isCurrent = () => details.isConnected &&
+        details.classList.contains("is-open") && inner.firstElementChild === loading;
+      remeasureWrap(details);
 
-    let work = null;
-    try {
+      let recording = fromRelease;
+      let errorMessage = "";
+      try {
+        recording = await ensureFullRecording(fromRelease, recId);
+      } catch (error) {
+        errorMessage = "Could not load all recording credits.";
+        if (isCurrent()) console.warn(errorMessage, error);
+      }
+      if (!isCurrent()) return;
+
+      let work = getPrimaryWorkFromRecording(recording);
       const workId = getPrimaryWorkIdFromRecording(recording);
-      if (workId) work = await loadWork(workId);
-    } catch {
-      work = null;
+      if (workId) {
+        try {
+          work = await loadWork(workId);
+        } catch (error) {
+          errorMessage ||= "Could not load all work credits.";
+          if (isCurrent()) console.warn("Could not load work credits:", error);
+        }
+      }
+      if (!isCurrent()) return;
+
+      let html = "";
+      try {
+        if (recording?.relations?.length || !errorMessage) html = await renderTrackDetails(recording, work);
+      } catch (error) {
+        errorMessage ||= "Could not load all track details.";
+        if (isCurrent()) console.warn("Could not render track details:", error);
+        html = await renderTrackDetails(recording, null);
+      }
+      if (!isCurrent()) return;
+
+      inner.innerHTML = html;
+      if (errorMessage) {
+        inner.insertAdjacentHTML("beforeend", `<div><span class="muted" role="status">${escHtml(errorMessage)}</span>
+          <button type="button" class="request-retry">Try again</button></div>`);
+        inner.querySelector(".request-retry").addEventListener("click", () => void loadDetails(), { once: true });
+      }
+      remeasureWrap(details);
     }
 
-    try {
-      inner.innerHTML = await renderTrackDetails(recording, work);
-    } catch (err) {
-      inner.innerHTML = `<div class="muted">Details render error: ${escHtml(err?.message || String(err))}</div>`;
-    }
-
-    requestAnimationFrame(() => (wrap.style.maxHeight = wrap.scrollHeight + "px"));
+    openDetails(details, tr);
+    void loadDetails();
   });
 }

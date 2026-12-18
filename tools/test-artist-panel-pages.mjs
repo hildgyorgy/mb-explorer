@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 const artistId = "e20747e7-55a4-452e-8766-7b985585082d";
 const header = { innerHTML: "", textContent: "" };
 const body = { innerHTML: "" };
+const wikiSlot = { innerHTML: "" };
 const discography = new EventTarget();
 const scroll = { scrollTop: 0 };
 let retry;
@@ -22,6 +23,7 @@ const panel = {
   querySelector(selector) {
     if (selector === ".ap-header") return header;
     if (selector === ".ap-body") return body;
+    if (selector === ".ap-wiki-slot") return wikiSlot;
     if (selector === ".ap-discography-slot") return slot;
     if (selector === ".ap-discography" && slot.innerHTML.includes("ap-discography")) return discography;
     return null;
@@ -50,7 +52,7 @@ globalThis.fetch = async (url) => {
   }
   if (target.includes("/release-group?") && target.includes("offset=100")) {
     secondPageRequests += 1;
-    if (secondPageRequests === 1) return { ok: false, status: 503, statusText: "Busy", headers: { get: () => null } };
+    if (secondPageRequests <= 3) return { ok: false, status: 503, statusText: "Busy", headers: { get: () => null } };
     return { ok: true, json: async () => ({ "release-group-count": 101,
       "release-groups": [{ id: "last-group", title: "Final album" }] }) };
   }
@@ -58,7 +60,7 @@ globalThis.fetch = async (url) => {
   throw new Error(`Unexpected request: ${url}`);
 };
 const until = async (predicate) => {
-  for (let attempt = 0; attempt < 250; attempt += 1) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
     if (predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -75,7 +77,7 @@ try {
   assert.match(slot.innerHTML, /Album 99/);
   slot.querySelector(".ap-disco-retry").dispatchEvent(new Event("click"));
   await until(() => slot.innerHTML.includes("Final album"));
-  assert.equal(secondPageRequests, 2);
+  assert.equal(secondPageRequests, 4);
   assert.doesNotMatch(slot.innerHTML, /Only 100 of 101/);
 } finally { console.warn = warning; }
 console.log("The first 100 release groups remain visible when the next page fails and retry completes the list.");

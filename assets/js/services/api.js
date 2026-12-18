@@ -4,6 +4,7 @@ const MB_API = "https://musicbrainz.org/ws/2";
 const COVER_API = "https://coverartarchive.org";
 const MB_REQUEST_INTERVAL_MS = 1100;
 const MB_REQUEST_TIMEOUT_MS = 15000;
+const MB_RETRY_DELAYS_MS = [1500, 3000];
 let nextMbRequestAt = 0;
 let mbRequestSlot = Promise.resolve();
 
@@ -57,6 +58,21 @@ export async function fetchJSON(url, isCurrent = () => true) {
   }
 }
 
+async function fetchMbWithRetry(url, isCurrent = () => true) {
+  for (let attempt = 0; isCurrent(); attempt += 1) {
+    try {
+      return await fetchJSON(url, isCurrent);
+    } catch (error) {
+      if (!isCurrent()) return null;
+      const delay = MB_RETRY_DELAYS_MS[attempt];
+      if (!delay || (error?.status !== 429 && error?.status !== 503)) throw error;
+      // Wait outside the shared queue. The next attempt still observes its spacing and Retry-After.
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return null;
+}
+
 async function withCache(map, key, loader) {
   if (!key) return null;
   if (map.has(key)) return map.get(key);
@@ -74,7 +90,7 @@ async function withCache(map, key, loader) {
 const recordingCache = new Map();
 export async function loadRecording(recId) {
   return withCache(recordingCache, recId, async () =>
-    fetchJSON(
+    fetchMbWithRetry(
       `${MB_API}/recording/${recId}?fmt=json&inc=` +
       `artist-credits+artist-rels+work-rels+place-rels+recording-rels+url-rels`
     )
@@ -84,7 +100,7 @@ export async function loadRecording(recId) {
 const workCache = new Map();
 export async function loadWork(workId) {
   return withCache(workCache, workId, async () =>
-    fetchJSON(`${MB_API}/work/${workId}?fmt=json&inc=artist-rels+work-rels`)
+    fetchMbWithRetry(`${MB_API}/work/${workId}?fmt=json&inc=artist-rels+work-rels`)
   );
 }
 
@@ -148,13 +164,14 @@ export async function loadReleaseCoverGallery(mbid) {
   return { covers, front };
 }
 
-export async function loadRelease(mbid) {
+export async function loadRelease(mbid, isCurrent = () => true) {
   const relUrl =
     `${MB_API}/release/${mbid}` +
     `?fmt=json&inc=recordings+artists+labels+release-groups+artist-credits+recording-rels+work-rels+annotation+release-rels+artist-rels+label-rels+url-rels` +
     `+recording-level-rels+work-level-rels`;
 
-  const rel = await fetchJSON(relUrl);
+  const rel = await fetchMbWithRetry(relUrl, isCurrent);
+  if (!isCurrent()) return null;
   const { covers, front } = await loadReleaseCoverGallery(mbid);
   const cover = front ? (front.large || front.full || front.thumb) : null;
 
@@ -309,13 +326,13 @@ export async function searchReleases(q, limit, isCurrent = () => true) {
 // Artist
 // ------------------------------------------------------------
 
-export async function loadArtist(artistId) {
-  return fetchJSON(`${MB_API}/artist/${artistId}?fmt=json&inc=url-rels`);
+export function loadArtist(artistId, isCurrent = () => true) {
+  return fetchMbWithRetry(`${MB_API}/artist/${artistId}?fmt=json&inc=url-rels`, isCurrent);
 }
 
 export async function loadArtistReleaseGroupsPage(artistId, offset = 0, isCurrent = () => true) {
   if (!artistId) return { groups: [], nextOffset: 0, hasMore: false, total: 0 };
-  const data = await fetchJSON(
+  const data = await fetchMbWithRetry(
     `${MB_API}/release-group?artist=${artistId}&fmt=json&limit=100&offset=${offset}`,
     isCurrent
   );
@@ -331,15 +348,16 @@ export async function loadArtistReleaseGroupsPage(artistId, offset = 0, isCurren
   };
 }
 
-export async function loadArtistReleases(artistId) {
+export async function loadArtistReleases(artistId, isCurrent = () => true) {
   if (!artistId) return [];
   let allReleases = [];
   let offset = 0;
   const pageSize = 100;
-  while (allReleases.length < 1000) {
+  while (isCurrent() && allReleases.length < 1000) {
     const data = await fetchJSON(
       `${MB_API}/release?artist=${artistId}` +
-      `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`
+      `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`,
+      isCurrent
     );
     const page = data?.releases || [];
     allReleases = allReleases.concat(page);
@@ -398,23 +416,15 @@ const releaseVersionsCache = new Map();
 export async function loadReleaseVersions(rgId) {
   if (!rgId) return [];
   return withCache(releaseVersionsCache, rgId, async () => {
-    const data = await fetchJSON(
+    const data = await fetchMbWithRetry(
       `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100`
     );
     return data?.releases || [];
   });
 }
 
-export async function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
-  const url = `${MB_API}/release/${releaseId}?fmt=json&inc=url-rels`;
-  for (let attempt = 0; attempt < 3 && isCurrent(); attempt += 1) {
-    try {
-      return await fetchJSON(url, isCurrent);
-    } catch (error) {
-      if ((error?.status !== 429 && error?.status !== 503) || attempt === 2) throw error;
-    }
-  }
-  return null;
+export function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
+  return fetchMbWithRetry(`${MB_API}/release/${releaseId}?fmt=json&inc=url-rels`, isCurrent);
 }
 
 export async function loadAllReleaseVersions(rgId, isCurrent = () => true) {
