@@ -2120,7 +2120,6 @@ a:hover {
     grid-template-columns: minmax(220px, 280px) minmax(240px, 1fr);
     column-gap: 32px;
     padding-bottom: 34px;
-    background: var(--bg);
   }
 
   :root[data-release-layout="desktop"] .header-cover {
@@ -2163,8 +2162,7 @@ a:hover {
     z-index: 3;
     margin-bottom: 0;
     padding: 2px 0 12px;
-    color: color-mix(in srgb, var(--meta) 72%, var(--bg));
-    background: var(--bg);
+    color: var(--meta);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: .14em;
@@ -2173,6 +2171,23 @@ a:hover {
 
   :root[data-release-layout="desktop"] .release-left .workspace-section-label {
     top: var(--release-header-sticky-height, 0px);
+  }
+
+  :root[data-release-layout="desktop"] :is(.header-hero, .workspace-section-label) {
+    background: var(--glass-background);
+    background-attachment: fixed;
+  }
+
+  :root[data-release-layout="desktop"] :is(.header-hero, .workspace-section-label)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--glass-grain);
+    background-attachment: fixed;
+    opacity: .23;
+    mix-blend-mode: soft-light;
   }
 
   :root[data-release-layout="desktop"] .view[data-view="versions"] {
@@ -3763,34 +3778,39 @@ align-items: center;
   }
 }
 
-/* Ground glass shared by the main view and stereo meter. */
-.glass-surface {
+/* Ground glass shared by the main view, workspace headers and stereo meter. */
+:root {
   --glass: #dedbd4;
   --light: #f9f5e9;
   --edge: #b7c1bd;
-  isolation: isolate;
-  background:
+  --glass-grain: url("./glass-grain.png");
+  --glass-background:
     radial-gradient(ellipse at 47% 20%, var(--light), transparent 68%),
     radial-gradient(ellipse at 54% 73%, var(--glass) 9%, transparent 78%),
     linear-gradient(148deg, var(--edge), var(--glass) 48%, var(--edge));
 }
 
-:root[data-theme="dark"] .glass-surface {
+:root[data-theme="dark"] {
   --glass: #182525;
   --light: #3a4b46;
   --edge: #10191c;
 }
 
-:root[data-glass-theme="slate"] .glass-surface {
+:root[data-glass-theme="slate"] {
   --glass: #dce0e7;
   --light: #f2f5fc;
   --edge: #b7c2d2;
 }
 
-:root[data-glass-theme="slate"][data-theme="dark"] .glass-surface {
+:root[data-glass-theme="slate"][data-theme="dark"] {
   --glass: #1a2331;
   --light: #3a4a60;
   --edge: #111823;
+}
+
+.glass-surface {
+  isolation: isolate;
+  background: var(--glass-background);
 }
 
 .glass-surface::before {
@@ -3798,7 +3818,7 @@ align-items: center;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: url("./glass-grain.png");
+  background-image: var(--glass-grain);
   opacity: .23;
   mix-blend-mode: soft-light;
 }
