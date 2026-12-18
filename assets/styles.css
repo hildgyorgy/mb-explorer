@@ -1943,6 +1943,14 @@ a:hover {
   transform: scale(0.98);
 }
 
+.pill:is(.theme-fab, .stream-btn, .tab) {
+  background: var(--tr-hover);
+}
+
+.pill:is(.theme-fab, .stream-btn, .tab):where(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
 .tabs {
   display: flex;
   gap: var(--tabs-gap);
@@ -1960,13 +1968,8 @@ a:hover {
 }
 
 .tab.is-active {
-  background: var(--meta);
-  color: var(--bg);
-}
-
-:root[data-glass-theme="petrol"] .tab.is-active {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+  color: color-mix(in srgb, var(--link) 70%, var(--text));
 }
 
 .mb-link {
