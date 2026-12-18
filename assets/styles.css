@@ -27,7 +27,8 @@ html {
   --border-2: #0a2244;
 
   --meta: #5163a7;
-  --system-blue: #3478f6;
+  --accent: #3478f6;
+  --accent-text: #fff;
 
   --text: #0a2244;
   --link: #2f5ee8;
@@ -58,7 +59,7 @@ html {
   --border-2: #2b3247;
 
   --meta: #9aa4c7;
-  --system-blue: #0a84ff;
+  --accent: #0a84ff;
 
   --text: #e9eef5;
   --link: #8ab4ff;
@@ -67,11 +68,43 @@ html {
   --tr-hover: rgba(255, 255, 255, 0.03);
 }
 
+:root[data-glass-theme="petrol"] {
+  --panel-2: #f5e9e3;
+  --border: #633d3027;
+  --border-2: #713e33;
+
+  --meta: #823b2c;
+  --accent: #a63b23;
+  --accent-text: #fff8f1;
+
+  --text: #302825;
+  --link: #812a14;
+
+  --header-grabber: #a63b2366;
+}
+
+:root[data-glass-theme="petrol"][data-theme="dark"] {
+  --panel-2: #362925;
+  --border: #4a3832;
+  --border-2: #63483f;
+
+  --meta: #edac97;
+  --accent: #ff9c79;
+  --accent-text: #30201a;
+
+  --text: #f1ece7;
+  --link: #ffcaad;
+
+  --header-grabber: #ff9c7973;
+  --cover-glow: #ff9c7973;
+  --cover-outline: #ff9c7938;
+}
+
 :root[data-theme="dark"] .cover-box:hover {
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.55),
-    0 0 34px rgba(120, 170, 255, 0.45);
-  outline-color: rgba(120, 170, 255, 0.22);
+    0 0 34px var(--cover-glow, rgba(120, 170, 255, 0.45));
+  outline-color: var(--cover-outline, rgba(120, 170, 255, 0.22));
 }
 
 *,
@@ -475,8 +508,8 @@ a:hover {
   height: 72px;
   z-index: 0;
   overflow: visible;
-  color: color-mix(in srgb, var(--system-blue) 78%, transparent);
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--system-blue) 32%, transparent));
+  color: color-mix(in srgb, var(--accent) 78%, transparent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 32%, transparent));
   opacity: 0;
   pointer-events: none;
   transform-origin: center;
@@ -753,8 +786,8 @@ a:hover {
 }
 
 .setup-segmented button.is-selected {
-  color: #fff;
-  background: var(--system-blue);
+  color: var(--accent-text);
+  background: var(--accent);
 }
 
 .setup-segmented button:hover {
@@ -762,7 +795,7 @@ a:hover {
 }
 
 .setup-segmented button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--system-blue) 55%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -1409,8 +1442,8 @@ a:hover {
   flex: 0 0 auto;
   padding: 3px 7px;
   border-radius: 999px;
-  color: #fff;
-  background: var(--system-blue);
+  color: var(--accent-text);
+  background: var(--accent);
   font-size: 8px;
   font-weight: 700;
   letter-spacing: .1em;
@@ -1434,7 +1467,7 @@ a:hover {
 }
 
 .navidrome-form input:focus {
-  border-color: color-mix(in srgb, var(--system-blue) 65%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
   background: var(--panel);
   outline: none;
 }
@@ -1471,9 +1504,9 @@ a:hover {
 }
 
 .navidrome-status-card.is-connected::before {
-  background: var(--system-blue);
+  background: var(--accent);
   opacity: 1;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--system-blue) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .navidrome-status-card.err {
@@ -1506,8 +1539,8 @@ a:hover {
 
 .navidrome-connect {
   border: 0;
-  color: #fff;
-  background: var(--system-blue);
+  color: var(--accent-text);
+  background: var(--accent);
 }
 
 .navidrome-connect:hover,
@@ -1544,7 +1577,7 @@ a:hover {
 }
 
 .navidrome-report-action span:last-child {
-  color: var(--system-blue);
+  color: var(--accent);
   font-size: 15px;
 }
 
@@ -1887,6 +1920,11 @@ a:hover {
   color: var(--bg);
 }
 
+:root[data-glass-theme="petrol"] .tab.is-active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
 .mb-link {
   flex: 0 0 auto;
   font-size: 13px;
@@ -1951,11 +1989,11 @@ a:hover {
 }
 
 .stream-btn--borrowed {
-  color: var(--system-blue);
+  color: var(--accent);
 }
 
 .stream-btn--borrowed:hover {
-  color: var(--system-blue);
+  color: var(--accent);
 }
 
 .stream-btn svg {
@@ -2423,6 +2461,10 @@ body.has-mini-player {
   width: 24px;
   height: 24px;
   opacity: .63;
+}
+
+:root[data-glass-theme="petrol"] .mini-player-meter {
+  color: var(--link);
 }
 
 .mini-player-meter:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -3244,7 +3286,7 @@ tr.track.is-open+tr.details .perf {
     height: 5px;
     bottom: 5px;
     border-radius: 999px;
-    background: rgba(127, 140, 170, 0.55);
+    background: var(--header-grabber, rgba(127, 140, 170, 0.55));
     opacity: 1;
     pointer-events: none;
   }
@@ -3801,6 +3843,17 @@ align-items: center;
   --meter-needle: #e2ebd5;
   --meter-gleam: #ffffff;
   --meter-shadow: #040a09d1;
+}
+
+:root[data-glass-theme="petrol"] .stereo-meter {
+  --meter-accent: var(--link);
+  --meter-needle: #a83a20;
+  --meter-gleam: #e27b59;
+}
+
+:root[data-glass-theme="petrol"][data-theme="dark"] .stereo-meter {
+  --meter-needle: #ff8861;
+  --meter-gleam: #ffd9bf;
 }
 
 :root[data-glass-theme="slate"] .stereo-meter {
