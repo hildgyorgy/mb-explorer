@@ -141,6 +141,12 @@ Output is written to `dist/`. The current machine builds its native
 architecture. Build arm64 and x86_64 artifacts on matching Python installations
 or use a universal2 Python distribution for a universal app.
 
+Build public DMGs from a clean checkout or a `git archive` of the release
+commit. The build copies the working tree's `assets/` directory, which can
+contain local Finder metadata. After verifying the published download,
+`tools/upnp-bridge/.build/` and `tools/upnp-bridge/dist/` can be removed.
+Keep private deployment notes outside the checkout.
+
 For a public Developer ID build:
 
 ```sh

@@ -11,9 +11,9 @@ Download the Apple Silicon DMG from **Assets** below. Open it, drag **MusicBrain
   /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg http://127.0.0.1:9181
   ```
 
-  Open the hosted Explorer and paste the HTTPS address printed by Serve into **Bridge URL**. Keep the browser device on the same tailnet.
+  Open the hosted Explorer and paste the HTTPS address printed by Serve into **Bridge URL**. Restrict the Serve endpoint to the devices or users that control playback.
 
-In either Explorer, connect **Navidrome** under **Source**. Go to **Output → UPnP renderer**, enter the Bridge URL for your setup, choose **Discover UPnP renderers**, and select a renderer on the Mac’s local network.
+In either Explorer, connect **Navidrome** under **Source**. In the Bridge menu, open **Configure Navidrome URLs…** and enter the Navidrome base addresses from Explorer, including **Home network URL for UPnP** if configured. Choose **Copy Bridge Pairing Code**. In Explorer, go to **Output → UPnP renderer**, enter the Bridge URL for your setup, paste the pairing code, and choose **Discover UPnP renderers**.
 
 ## 3. Play
 
