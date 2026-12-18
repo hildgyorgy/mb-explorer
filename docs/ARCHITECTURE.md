@@ -53,7 +53,7 @@ Starting a track from a release captures that release's track list and cover for
 
 The mini-player spans the viewport with matching side and bottom margins in Focus, Desktop and the stereo meter. The control above the seek track opens a full-viewport peak meter for local files and Navidrome streams played through System audio when Web Audio is available. The dialog uses the same mini-player, including its playback information, and renders dBFS and full-scale amplitude from the actual left and right channels. `browserPlayback.js` loads Navidrome media with anonymous CORS and starts the audio graph on demand. A stream that fails to load with CORS can fall back to a separate native audio element, and the meter indicates when the signal is unavailable. UPnP has no meter because the renderer receives the audio.
 
-The main view and fixed search header paint the same viewport-aligned gradients and grain, so the header can cover scrolling content without a distinct band. The meter uses the same glass surface. Settings saves the Slate/Petrol palette locally for the main view, mini-player and meter, independently of light/dark mode. The Help dialog contains the app version, MusicBrainz attribution and Support link.
+The main view and fixed search header paint the same viewport-aligned gradients and grain, so the header can cover scrolling content without a distinct band. The meter uses the same glass surface. Settings saves the Slate/Petrol palette locally, independently of light/dark mode. The mini-player, dialogs, search results, artist panel and volume popover share a tinted, blurred surface with an opaque fallback for reduced transparency. The Help dialog contains the app version, MusicBrainz attribution and Support link.
 
 ## Verification
 
