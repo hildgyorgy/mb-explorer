@@ -9,9 +9,11 @@ import { isPhoneBrowser } from "../core/config.js";
 import {
   discoverBridgeRenderers,
   disconnectRenderer,
+  getBridgePairingCode,
   getBridgeUrl,
   getRenderer,
   getSavedRendererPreference,
+  normalizeBridgeUrl,
   selectBridgeRenderer,
   setBridgeUrl,
 } from "../services/upnpRenderer.js";
@@ -110,7 +112,9 @@ function bindPersistentSetup(root) {
   const outputOptions = root.getElementById("outputOptions");
   const rendererStatus = root.getElementById("rendererStatus");
   const bridgeUrlInput = root.getElementById("bridgeUrl");
+  const pairingInput = root.getElementById("bridgePairingCode");
   let restoreTask = null;
+  let discoveryGeneration = 0;
 
   const showRenderers = (renderers, bridgeUrl) => {
     outputOptions?.querySelectorAll("[data-renderer-id]").forEach((button) => button.remove());
@@ -144,17 +148,22 @@ function bindPersistentSetup(root) {
     const saved = getSavedRendererPreference();
     if (!saved) return null;
     if (bridgeUrlInput) bridgeUrlInput.value = saved.bridgeUrl;
+    if (pairingInput) pairingInput.value = getBridgePairingCode(saved.bridgeUrl);
+    const generation = discoveryGeneration;
     restoreTask = (async () => {
       try {
         if (rendererStatus) rendererStatus.textContent = `Reconnecting to ${saved.friendlyName || "the saved renderer"}…`;
         const renderers = await discoverBridgeRenderers(saved.bridgeUrl);
+        if (generation !== discoveryGeneration || getActiveLibrarySource() !== "navidrome") return;
         showRenderers(renderers, saved.bridgeUrl);
         const found = renderers.find((candidate) => String(candidate.id) === String(saved.id));
         if (!found) throw new Error(`${saved.friendlyName || "The saved renderer"} was not found.`);
         selectBridgeRenderer(found, saved.bridgeUrl, false);
         if (rendererStatus) rendererStatus.textContent = `${rendererName(found)} reconnected.`;
       } catch (error) {
-        if (rendererStatus) rendererStatus.textContent = error?.message || "The saved renderer could not be restored.";
+        if (rendererStatus && generation === discoveryGeneration) {
+          rendererStatus.textContent = error?.message || "The saved renderer could not be restored.";
+        }
       } finally {
         restoreTask = null;
         refreshPlaybackSetup(root);
@@ -166,17 +175,24 @@ function bindPersistentSetup(root) {
   bindDialogBackdrop(sourceDialog);
   bindDialogBackdrop(outputDialog);
   if (bridgeUrlInput) bridgeUrlInput.value = getBridgeUrl();
+  if (pairingInput) pairingInput.value = getBridgePairingCode();
+  bridgeUrlInput?.addEventListener("change", () => {
+    if (pairingInput) pairingInput.value = "";
+  });
 
   discover?.addEventListener("click", async () => {
+    discoveryGeneration += 1;
     discover.disabled = true;
     if (rendererStatus) {
       rendererStatus.classList.remove("err");
       rendererStatus.textContent = "Looking for UPnP renderers through the local bridge…";
     }
     try {
-      const bridgeUrl = setBridgeUrl(bridgeUrlInput?.value || getBridgeUrl());
+      const bridgeUrl = normalizeBridgeUrl(bridgeUrlInput?.value || getBridgeUrl());
+      const renderers = await discoverBridgeRenderers(bridgeUrl, pairingInput?.value || undefined);
+      setBridgeUrl(bridgeUrl);
       if (bridgeUrlInput) bridgeUrlInput.value = bridgeUrl;
-      const renderers = await discoverBridgeRenderers(bridgeUrl);
+      if (pairingInput) pairingInput.value = getBridgePairingCode(bridgeUrl);
       showRenderers(renderers, bridgeUrl);
       if (rendererStatus) rendererStatus.textContent = `${renderers.length.toLocaleString()} renderer${renderers.length === 1 ? "" : "s"} found.`;
     } catch (error) {

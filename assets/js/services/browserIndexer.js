@@ -394,7 +394,8 @@ function albumIsUnchanged(album, audioEntries) {
 
   return audioEntries.every(({ file }) => {
     const track = tracksByName.get(file.name);
-    if (!track || track.file_size !== file.size || track.modified_ns == null) return false;
+    if (!track || !Object.hasOwn(track, "release_tag") ||
+        track.file_size !== file.size || track.modified_ns == null) return false;
 
     try {
       const oldNanoseconds = BigInt(Math.trunc(Number(track.modified_ns)));
@@ -462,7 +463,8 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
   }
 
   for (const [folderPath, folderEntries] of indexedByFolder) {
-    reportByFolder.set(folderPath, buildLocalAlbumReport(folderEntries));
+    const report = buildLocalAlbumReport(folderEntries);
+    reportByFolder.set(folderPath, report);
     const readableEntries = folderEntries.filter(({ relativePath, error }) => {
       if (!error) return true;
       warnings.push(`Could not read, skipped: ${relativePath} (${error?.message || error})`);
@@ -470,33 +472,29 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
     });
     if (!readableEntries.length) continue;
 
-    const album = readableEntries[0].metadata;
-    if (!album.album_mbid) {
-      warnings.push(`Skipped (Release MBID is missing): ${folderPath}`);
+    if (!report.mbid) {
+      warnings.push(`Skipped (Release MBID is missing, invalid or conflicting): ${folderPath}`);
       continue;
     }
 
-    const matchingEntries = readableEntries.filter(({ relativePath, metadata }) => {
-      if (!metadata.album_mbid || metadata.album_mbid.toLowerCase() === album.album_mbid.toLowerCase()) {
-        return true;
-      }
-      warnings.push(`Skipped (Release MBID differs from its folder): ${relativePath}`);
-      return false;
-    });
+    const album = readableEntries.find(({ metadata }) =>
+      metadata.album_mbid?.trim().toLowerCase() === report.mbid
+    ).metadata;
     const fallback = fallbackAlbumNames(folderPath);
     libraryByFolder.set(folderPath, {
       index_version: INDEX_VERSION,
       album_name: album.album_name || fallback.album,
       artist_name: album.artist_name || fallback.artist,
-      album_mbid: album.album_mbid,
+      album_mbid: report.mbid,
       release_year: album.release_year,
       country: album.country,
       label: album.label,
       media_format: album.media_format,
       folder_path: folderPath,
-      tracks: matchingEntries.map(({ file, metadata }) => ({
+      tracks: readableEntries.map(({ file, metadata }) => ({
         filename: metadata.filename,
         title: metadata.title,
+        release_tag: metadata.album_mbid,
         track_mbid: metadata.track_mbid,
         release_track_mbid: metadata.release_track_mbid,
         codec: metadata.codec,

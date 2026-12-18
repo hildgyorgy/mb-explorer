@@ -24,6 +24,13 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var healthTimer: Timer?
     private var rendererTask: URLSessionDataTask?
     private var rendererGeneration = 0
+    private lazy var pairingCode: String = {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: "pairingCode"), !saved.isEmpty { return saved }
+        let code = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
+        defaults.set(code, forKey: "pairingCode")
+        return code
+    }()
     private var idleIcon: NSImage?
     private var runningIcon: NSImage?
 
@@ -53,6 +60,8 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         detectedHeading.isEnabled = false
         menu.addItem(detectedHeading)
         rendererMenuItem = menu.addItem(withTitle: "Renderer IP: Automatic…", action: #selector(configureRendererIP), keyEquivalent: "")
+        menu.addItem(withTitle: "Configure Navidrome URLs…", action: #selector(configureNavidromeURLs), keyEquivalent: "")
+        menu.addItem(withTitle: "Copy Bridge Pairing Code", action: #selector(copyPairingCode), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Open MB Explorer online (UPnP via Tailscale)", action: #selector(openPublishedExplorer), keyEquivalent: "")
         menu.addItem(withTitle: "Open MB Explorer locally (easy UPnP playback)", action: #selector(openExplorer), keyEquivalent: "")
@@ -138,6 +147,7 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               process.isRunning, !isStopping,
               let url = URL(string: "http://127.0.0.1:9181/renderers") else { return }
         var request = URLRequest(url: url)
+        request.setValue("Bearer \(pairingCode)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 15
         let generation = rendererGeneration
         let task = URLSession.shared.dataTask(with: request) { [weak self, weak process] data, response, _ in
@@ -203,6 +213,50 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if address.isEmpty { UserDefaults.standard.removeObject(forKey: "rendererIP") }
         else { UserDefaults.standard.set(address, forKey: "rendererIP") }
         updateRendererMenuTitle()
+        restartBridgeIfRunning()
+    }
+
+    @objc private func copyPairingCode() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pairingCode, forType: .string)
+    }
+
+    @objc private func configureNavidromeURLs() {
+        let defaults = UserDefaults.standard
+        let alert = NSAlert()
+        alert.messageText = "Allowed Navidrome URLs"
+        alert.informativeText = "Enter the Navidrome base URLs used by Explorer and your renderer, separated by commas. Include the scheme, port and any path prefix."
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
+        input.stringValue = defaults.string(forKey: "navidromeURLs") ?? ""
+        input.placeholderString = "http://music.local:4533, https://music.example"
+        alert.accessoryView = input
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let urls = input.stringValue.split(separator: ",").map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+        guard urls.allSatisfy({ value in
+            guard let url = URLComponents(string: value),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = url.host, !host.isEmpty else { return false }
+            return url.user == nil && url.password == nil && url.query == nil && url.fragment == nil &&
+                (url.port.map { (1...65535).contains($0) } ?? true) &&
+                value.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil &&
+                !value.contains("\\")
+        }) else {
+            let error = NSAlert()
+            error.messageText = "Enter complete HTTP(S) Navidrome base URLs"
+            error.informativeText = "Use addresses without credentials, query parameters or fragments."
+            error.runModal()
+            return
+        }
+        defaults.set(urls.joined(separator: ","), forKey: "navidromeURLs")
+        restartBridgeIfRunning()
+    }
+
+    private func restartBridgeIfRunning() {
         if bridgeProcess?.isRunning == true {
             restartAfterStop = true
             stopBridge()
@@ -238,6 +292,8 @@ final class BridgeAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             environment["MUSICBRAINZ_EXPLORER_BRIDGE_PORT"] = "9181"
             environment["MUSICBRAINZ_EXPLORER_BRIDGE_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
             environment["MUSICBRAINZ_EXPLORER_RENDERER_IP"] = UserDefaults.standard.string(forKey: "rendererIP") ?? ""
+            environment["MUSICBRAINZ_EXPLORER_PAIRING_TOKEN"] = pairingCode
+            environment["MUSICBRAINZ_EXPLORER_NAVIDROME_URLS"] = UserDefaults.standard.string(forKey: "navidromeURLs") ?? ""
             process.environment = environment
             process.standardOutput = logHandle
             process.standardError = logHandle

@@ -61,11 +61,19 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
   }
 
   async function load() {
-    for (let offset = 0; ; offset += PAGE_SIZE) {
+    const seen = new Set();
+    for (let offset = 0; ;) {
       const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE });
       if (!isCurrent()) return;
       const albums = result.albumList2?.album || [];
+      if (!albums.length) break;
+      if (albums.every((album) => seen.has(album.id))) {
+        throw new Error("Navidrome repeated an album page. The catalogue could not be loaded.");
+      }
+      offset += albums.length;
       albums.forEach((album) => {
+        if (seen.has(album.id)) return;
+        seen.add(album.id);
         albumInventory.push({
           artist: album.artist || album.displayArtist || "Unknown artist",
           title: album.name || album.title || "Untitled album",
@@ -74,7 +82,6 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
         const mapped = mapAlbum(album);
         if (mapped && !albumsByRelease.has(mapped.album_mbid)) albumsByRelease.set(mapped.album_mbid, mapped);
       });
-      if (albums.length < PAGE_SIZE) break;
     }
     catalog = [...albumsByRelease.values()];
   }

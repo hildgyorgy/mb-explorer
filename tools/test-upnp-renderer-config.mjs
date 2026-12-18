@@ -26,6 +26,14 @@ assert.throws(
 
 const remote = upnp.setBridgeUrl("https://umbrel.example.ts.net");
 assert.equal(upnp.getBridgeUrl(), remote);
+await assert.rejects(upnp.discoverBridgeRenderers(remote), /pairing code/);
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, `${remote}/renderers`);
+  assert.equal(options.headers.Authorization, "Bearer fixture-code");
+  assert.equal(options.redirect, "error");
+  return { ok: true, json: async () => ({ protocol: 2, renderers: [{ id: "uuid:avm" }] }) };
+};
+await upnp.discoverBridgeRenderers(remote, "fixture-code");
 const activeRenderer = upnp.selectBridgeRenderer({ id: "uuid:avm", friendlyName: "AVM Audio" }, remote);
 assert.deepEqual(upnp.getSavedRendererPreference(), {
   bridgeUrl: remote,
@@ -39,6 +47,7 @@ globalThis.fetch = async (url, options) => {
 };
 // A selection change must not redirect requests for the active session.
 upnp.selectBridgeRenderer({ id: "new-renderer" }, "https://another.example.ts.net");
+assert.equal(upnp.getBridgePairingCode("https://another.example.ts.net"), "");
 await upnp.seekBridgeRenderer(activeRenderer, 42);
 assert.deepEqual(JSON.parse(requests[0].options.body), { seconds: 42 });
 const controller = new AbortController();
@@ -46,6 +55,7 @@ assert.deepEqual(await upnp.getRendererState(activeRenderer, controller.signal),
 assert.equal(requests[1].options.signal, controller.signal);
 await upnp.setBridgePlayback(activeRenderer, true);
 await upnp.setBridgePlayback(activeRenderer, false);
+assert.ok(requests.every(({ options }) => options.headers.Authorization === "Bearer fixture-code"));
 assert.deepEqual(requests.map(({ url }) => url.href), [
   `${remote}/renderers/uuid%3Aavm/seek`,
   `${remote}/renderers/uuid%3Aavm/state`,

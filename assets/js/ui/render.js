@@ -270,11 +270,11 @@ function renderTrackRow(row) {
     ? `<div class="trk-mov">${escHtml(row.title)}</div>`
     : `<div class="trk-title">${escHtml(row.title)}</div>`;
   const numberHtml = row.isLocal
-    ? `<span class="track-number">${row.pos ?? ""}</span>
+    ? `<span class="track-number">${escHtml(row.pos ?? "")}</span>
        <button class="track-play" type="button" data-play-track="${escAttr(row.index)}" aria-label="Play track" title="Play">
          <span class="track-play-glyph" aria-hidden="true"></span>
        </button>`
-    : row.pos ?? "";
+    : escHtml(row.pos ?? "");
 
   return `
     <tr class="track${row.isLocal ? " is-local" : ""}" data-i="${escAttr(row.index)}" data-rec="${escAttr(row.recId)}" data-local="${row.isLocal ? "1" : "0"}">

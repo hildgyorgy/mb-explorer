@@ -74,6 +74,7 @@ async function connectWith(fetchImplementation) {
         { title: "Another track", albumId: "other" },
       ] } });
     }
+    if (Number(options.body.get("offset"))) return ok({ albumList2: { album: [] } });
     return ok({ albumList2: { album: [
       { id: "miles", artist: "Miles Davis", name: "Kind of Blue", musicBrainzId: milesRelease },
       { id: "other", artist: "Other Artist", name: "Miles Davis Tribute", musicBrainzId: otherRelease },
@@ -90,9 +91,10 @@ async function connectWith(fetchImplementation) {
 
 {
   const requests = [];
-  const result = await connectWith(async (url) => {
+  const result = await connectWith(async (url, options) => {
     requests.push(String(url));
     if (String(url).includes("/rest/ping.view")) return ok({ openSubsonic: true, type: "navidrome" });
+    if (Number(options.body.get("offset"))) return ok({ albumList2: { album: [] } });
     return ok({ albumList2: { album: [{
       id: "album-1",
       name: "Test album",
@@ -330,11 +332,13 @@ async function connectWith(fetchImplementation) {
   const oldAlbum = { id: "old", name: "Old catalogue album", artist: "Artist", musicBrainzId: releaseMbid };
   const newAlbum = { ...oldAlbum, id: "new", name: "New catalogue album" };
   const pending = new Map();
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options) => {
     const url = new URL(input);
     if (url.pathname.endsWith("/ping.view")) return ok({ openSubsonic: true });
-    if (url.hostname === "newer.example.com") return ok({ albumList2: { album: [newAlbum] } });
-    if (url.pathname.endsWith("/getAlbumList2.view")) return ok({ albumList2: { album: [oldAlbum] } });
+    if (url.pathname.endsWith("/getAlbumList2.view")) {
+      const currentAlbum = url.hostname === "newer.example.com" ? newAlbum : oldAlbum;
+      return ok({ albumList2: { album: Number(options.body.get("offset")) ? [] : [currentAlbum] } });
+    }
     return new Promise((resolve) => pending.set(url.pathname, resolve));
   };
   await connectNavidrome({ serverUrl: "https://older.example.com", username: "older", userPassword: "old fixture" });
@@ -350,4 +354,29 @@ async function connectWith(fetchImplementation) {
   assert.deepEqual((await searchNavidromeLibrary("new catalogue")).map((item) => item.mbid), [releaseMbid]);
 }
 
-console.log("Navidrome endpoint selection and connection isolation regressions passed.");
+{
+  const { createNavidromeLibrary } = await import("../assets/js/services/navidromeLibrary.js");
+  const albums = Array.from({ length: 1300 }, (_, index) => ({
+    id: String(index),
+    musicBrainzId: `01234567-1234-4123-8123-${String(index).padStart(12, "0")}`,
+  }));
+  const offsets = [];
+  const library = createNavidromeLibrary({
+    isCurrent: () => true,
+    request: async (_, { offset }) => {
+      offsets.push(offset);
+      return { albumList2: { album: albums.slice(offset, offset + 200) } };
+    },
+  });
+  await library.load();
+  assert.deepEqual(offsets, [0, 200, 400, 600, 800, 1000, 1200, 1300]);
+  assert.ok(albums.every(({ musicBrainzId }) => library.getAlbum(musicBrainzId)));
+
+  const repeating = createNavidromeLibrary({
+    isCurrent: () => true,
+    request: async () => ({ albumList2: { album: albums.slice(0, 200) } }),
+  });
+  await assert.rejects(repeating.load(), /repeated an album page/);
+}
+
+console.log("Navidrome endpoint selection, connection isolation and catalogue paging regressions passed.");

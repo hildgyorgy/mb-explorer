@@ -1,6 +1,6 @@
 # Current status
 
-The source versions are Explorer 1.9.0 and Bridge 0.2.9. Explorer 1.9 adds progressive artist discography loading with retry and streaming links from digital editions on physical release pages. The Bridge build bundles the webapp from the same commit. See [GitHub Releases](https://github.com/hildgyorgy/mb-explorer/releases) for published downloads.
+The source versions are Explorer 1.10.0 and Bridge 0.3.0. Use these versions together for UPnP. Pair the Explorer to each Bridge and configure its permitted Navidrome URLs before first playback. The Bridge build bundles the webapp from the same commit. See [GitHub Releases](https://github.com/hildgyorgy/mb-explorer/releases) for published downloads.
 
 ## Working features
 

@@ -1,4 +1,4 @@
-import { didlMetadata } from "../services/upnpRenderer.js";
+const remoteTrackIds = new WeakMap();
 
 function didlDuration(value) {
   const seconds = Math.round(Number(value));
@@ -14,22 +14,23 @@ export function remoteItem(entry) {
   const album = entry.localTrack?.album || {};
   const uri = entry.localTrack.playbackUrl;
   const rendererUri = entry.localTrack.rendererPlaybackUrl || "";
+  if (!remoteTrackIds.has(entry)) remoteTrackIds.set(entry, crypto.randomUUID());
   return {
+    trackId: remoteTrackIds.get(entry),
     uri,
     ...(rendererUri ? { rendererUri } : {}),
-    metadata: didlMetadata({
-      id: track.providerItemId || track.track_mbid || track.recording_mbid || uri,
-      title: entry.title || track.title || "Navidrome track",
-      artist: entry.artist || album.artist_name || track.artist || "",
-      album: album.album_name || track.album || "",
-      mime: track.contentType || "audio/flac",
-      duration: didlDuration(track.duration),
-    }, uri),
+    title: entry.title || track.title || "Navidrome track",
+    artist: entry.artist || album.artist_name || track.artist || "",
+    album: album.album_name || track.album || "",
+    mime: track.contentType || "audio/flac",
+    duration: didlDuration(track.duration),
   };
 }
 
 export function remoteQueue(tracks, index, isPlayable) {
-  return tracks.slice(index).filter(isPlayable).map(remoteItem);
+  return tracks.flatMap((entry, trackIndex) =>
+    trackIndex >= index && isPlayable(entry) ? [remoteItem(entry)] : []
+  );
 }
 
 export function parseClock(value) {
@@ -39,12 +40,12 @@ export function parseClock(value) {
 }
 
 export function readRemoteState(state, tracks) {
-  const uri = state.CurrentURI || "";
+  const index = state.trackId ? tracks.findIndex((entry) => remoteTrackIds.get(entry) === state.trackId) : -1;
   return {
     playing: state.CurrentTransportState === "PLAYING",
     currentTime: parseClock(state.RelTime),
     duration: parseClock(state.TrackDuration),
-    index: tracks.findIndex((item) => item?.localTrack?.playbackUrl === uri),
+    index,
   };
 }
 

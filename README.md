@@ -88,9 +88,11 @@ There are two supported methods. Run either method separately for each source fo
 Indexing happens entirely in the browser. Embedded cover artwork is skipped;
 only the required tags, technical audio properties and relative file locations
 are read. The generated file uses index format version 2 and stores both the
-MusicBrainz recording and release-track IDs. When an existing version 2
-`library.json` is present, unchanged album folders are reused and only changed
-folders are read again.
+MusicBrainz recording and release-track IDs. A folder is indexed when its
+readable files identify one release MBID. Untagged tracks can remain in that
+folder, and conflicting release IDs are flagged in the report. An older
+version 2 index still loads. The first reindex rereads its folders once to
+record the per-file release tags needed for later reuse.
 
 At the end of indexing, the Explorer shows a local tagging report grouped into
 fully tagged, partially tagged, missing-release-MBID and incomplete-metadata

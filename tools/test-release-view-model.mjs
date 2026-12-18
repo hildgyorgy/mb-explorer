@@ -28,10 +28,12 @@ assert.equal(publicView.flatTracks[0].isLocal, false);
 assert.doesNotMatch(renderHeader(publicView.header), navidromeNotice);
 
 let loadAlbum = async () => response({ album: { ...album, song: [song] } });
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, options) => {
   const path = new URL(url).pathname;
   if (path.endsWith("/ping.view")) return response({ openSubsonic: true });
-  if (path.endsWith("/getAlbumList2.view")) return response({ albumList2: { album: [album] } });
+  if (path.endsWith("/getAlbumList2.view")) {
+    return response({ albumList2: { album: Number(options.body.get("offset")) ? [] : [album] } });
+  }
   assert.ok(path.endsWith("/getAlbum.view"));
   return loadAlbum();
 };

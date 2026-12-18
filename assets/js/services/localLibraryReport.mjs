@@ -71,7 +71,7 @@ export function reportEntryFromIndexedAlbum(album) {
     metadata: {
       artist_name: album?.artist_name,
       album_name: album?.album_name,
-      album_mbid: album?.album_mbid,
+      album_mbid: Object.hasOwn(track || {}, "release_tag") ? track.release_tag : album?.album_mbid,
       track_mbid: track?.track_mbid,
       release_track_mbid: track?.release_track_mbid,
     },

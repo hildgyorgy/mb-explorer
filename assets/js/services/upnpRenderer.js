@@ -1,7 +1,9 @@
 let renderer = null;
 let discoveredRenderers = [];
+const pairingCodes = new Map();
 const DEFAULT_BRIDGE_URL = "http://127.0.0.1:9181";
 const BRIDGE_URL_KEY = "musicbrainz-explorer.upnp.bridge-url";
+const PAIRING_KEY_PREFIX = "musicbrainz-explorer.upnp.pairing:";
 const RENDERER_KEY = "musicbrainz-explorer.upnp.renderer";
 
 function storageGet(key) {
@@ -22,9 +24,9 @@ export function normalizeBridgeUrl(value) {
   if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password || url.search || url.hash) {
     throw new Error("Enter a complete HTTP(S) bridge address without credentials or query parameters.");
   }
-  const loopback = ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase());
-  if (url.protocol === "http:" && !loopback && globalThis.location?.protocol === "https:") {
-    throw new Error("This HTTPS page needs an HTTPS bridge address. Use Tailscale Serve for an Umbrel bridge.");
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname.toLowerCase());
+  if (url.protocol === "http:" && !loopback) {
+    throw new Error("Use an HTTPS bridge address for remote pairing.");
   }
   url.pathname = url.pathname.replace(/\/+$/, "");
   return url.toString().replace(/\/$/, "");
@@ -58,21 +60,45 @@ export async function loadBridgeRenderer(bridgeUrl = getBridgeUrl()) {
   return selectBridgeRenderer(renderers[0], bridgeUrl);
 }
 
-export async function discoverBridgeRenderers(bridgeUrl = getBridgeUrl()) {
+export function getBridgePairingCode(bridgeUrl = getBridgeUrl()) {
+  return pairingCodes.get(bridgeUrl) || storageGet(PAIRING_KEY_PREFIX + bridgeUrl) || "";
+}
+
+function bridgeOptions(options, pairingCode) {
+  if (!pairingCode) throw new Error("Enter the Bridge pairing code in Output settings.");
+  return {
+    ...options,
+    redirect: "error",
+    headers: { ...options.headers, Authorization: `Bearer ${pairingCode}` },
+  };
+}
+
+function checkBridgeResponse(response, action) {
+  if (response.status === 401) throw new Error("The Bridge rejected the pairing code. Check Output settings.");
+  if (!response.ok) throw new Error(`${action} returned HTTP ${response.status}.`);
+}
+
+export async function discoverBridgeRenderers(bridgeUrl = getBridgeUrl(), pairingCode) {
   const normalized = normalizeBridgeUrl(bridgeUrl);
+  const code = pairingCode === undefined ? getBridgePairingCode(normalized) : pairingCode.trim();
+  if (code && !/^[A-Za-z0-9_-]+$/.test(code)) throw new Error("Enter a valid Bridge pairing code.");
+  const options = bridgeOptions({ headers: { Accept: "application/json" } }, code);
   let response;
   try {
-    response = await fetch(`${normalized}/renderers`, {
-      headers: { Accept: "application/json" },
-    });
+    response = await fetch(`${normalized}/renderers`, options);
   } catch (error) {
     if (globalThis.location?.protocol === "https:" && normalized.startsWith("http://")) {
       throw new Error("This browser may block the HTTP bridge from this HTTPS page. Use an HTTPS Bridge URL (for example, Tailscale Serve).");
     }
     throw error;
   }
-  if (!response.ok) throw new Error(`UPnP bridge returned HTTP ${response.status}.`);
+  checkBridgeResponse(response, "UPnP Bridge");
   const payload = await response.json();
+  if (payload.protocol !== 2) throw new Error("Update the Bridge to use pairing and playback with this version of Explorer.");
+  if (pairingCode !== undefined) {
+    pairingCodes.set(normalized, code);
+    storageSet(PAIRING_KEY_PREFIX + normalized, code);
+  }
   discoveredRenderers = Array.isArray(payload.renderers) ? payload.renderers : [];
   if (!discoveredRenderers.length) throw new Error("The bridge found no UPnP renderer.");
   return discoveredRenderers;
@@ -81,7 +107,7 @@ export async function discoverBridgeRenderers(bridgeUrl = getBridgeUrl()) {
 export function selectBridgeRenderer(found, bridgeUrl = getBridgeUrl(), remember = true) {
   if (!found?.id) throw new Error("The selected renderer has no device identifier.");
   const normalized = normalizeBridgeUrl(bridgeUrl);
-  renderer = { ...found, mode: "bridge", bridgeUrl: normalized };
+  renderer = { ...found, mode: "bridge", bridgeUrl: normalized, pairingCode: getBridgePairingCode(normalized) };
   if (remember) {
     storageSet(BRIDGE_URL_KEY, normalized);
     storageSet(RENDERER_KEY, JSON.stringify({
@@ -107,9 +133,9 @@ async function bridgeRequest(target, path, options = {}, action = "Bridge reques
   if (target?.mode !== "bridge") throw new Error("No UPnP renderer is connected.");
   const response = await fetch(
     `${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/${path}`,
-    options
+    bridgeOptions(options, target.pairingCode)
   );
-  if (!response.ok) throw new Error(`${action} returned HTTP ${response.status}.`);
+  checkBridgeResponse(response, action);
   return response;
 }
 
@@ -119,14 +145,6 @@ function postOptions(body = {}) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
-}
-
-function escapeXml(value) {
-  return String(value || "").replace(/[<>&'\"]/g, (character) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[character]));
-}
-
-export function didlMetadata({ id, title, artist, album, mime = "audio/flac", duration = "" }, uri) {
-  return `<?xml version="1.0" encoding="UTF-8"?><DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="${escapeXml(id)}" parentID="0" restricted="1"><dc:title>${escapeXml(title)}</dc:title><upnp:artist>${escapeXml(artist)}</upnp:artist><upnp:album>${escapeXml(album)}</upnp:album><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:${escapeXml(mime)}:*"${duration ? ` duration="${escapeXml(duration)}"` : ""}>${escapeXml(uri)}</res></item></DIDL-Lite>`;
 }
 
 export function setBridgeQueue(target, items) {

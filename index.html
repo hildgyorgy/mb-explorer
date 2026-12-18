@@ -143,6 +143,9 @@
     <label class="bridge-url-field">Bridge URL
       <input id="bridgeUrl" type="url" spellcheck="false" placeholder="http://127.0.0.1:9181">
     </label>
+    <label class="bridge-url-field">Bridge pairing code
+      <input id="bridgePairingCode" type="password" autocomplete="off" spellcheck="false">
+    </label>
     <p class="sheet-note bridge-url-note">Use <code>http://127.0.0.1:9181</code> with the bundled Explorer. The hosted Explorer uses an HTTPS Bridge URL. <a href="./support.html#upnp-bridge" target="_blank" rel="noopener">Bridge setup guide ↗</a></p>
     <details class="bridge-serve-help">
       <summary>Set up Tailscale Serve for the hosted Explorer</summary>
@@ -151,7 +154,7 @@
         <li>On that Mac, run this command in Terminal:
           <pre><code>/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg http://127.0.0.1:9181</code></pre>
         </li>
-        <li>Paste the HTTPS URL printed by Tailscale into <strong>Bridge URL</strong>, then select <strong>Discover UPnP renderers</strong>.</li>
+        <li>Paste the HTTPS URL into <strong>Bridge URL</strong> and the code from the Bridge menu into <strong>Bridge pairing code</strong>. Select <strong>Discover UPnP renderers</strong>.</li>
       </ol>
       <p>Keep the browser device on the same Tailscale network and the renderer on the Bridge’s local network.</p>
     </details>

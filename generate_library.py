@@ -160,7 +160,7 @@ def report_from_indexed_album(album):
         {
             "artist_name": album.get("artist_name"),
             "album_name": album.get("album_name"),
-            "album_mbid": album.get("album_mbid"),
+            "album_mbid": track.get("release_tag", album.get("album_mbid")),
             "track_mbid": track.get("track_mbid"),
             "release_track_mbid": track.get("release_track_mbid"),
         }
@@ -471,7 +471,7 @@ def album_is_unchanged(album, folder_path, audio_files):
     for filename in audio_files:
         track = tracks_by_name[filename]
         modified_ns = track.get("modified_ns")
-        if "file_size" not in track or type(modified_ns) is not int:
+        if "release_tag" not in track or "file_size" not in track or type(modified_ns) is not int:
             return False
         file_stat = os.stat(os.path.join(folder_path, filename))
         if (
@@ -489,7 +489,7 @@ def main():
     print(f"🎵 Music library indexing started: {music_dir}")
     library = []
     report_albums = []
-    skipped_missing_release_mbid = 0
+    skipped_release_mbid = 0
     existing_library = load_existing_library(output_path)
 
     for root, dirs, files in os.walk(music_dir):
@@ -518,7 +518,6 @@ def main():
 
         tracks = []
         folder_metadata = []
-        album_meta = None
 
         for audio_file in audio_files:
             file_path = os.path.join(root, audio_file)
@@ -530,23 +529,11 @@ def main():
 
             folder_metadata.append(metadata)
 
-            if album_meta is None:
-                album_meta = metadata
-            elif (
-                album_meta["album_mbid"]
-                and metadata["album_mbid"]
-                and album_meta["album_mbid"] != metadata["album_mbid"]
-            ):
-                print(
-                    "⚠️ Skipped (Release MBID differs from its folder): "
-                    f"{file_path}"
-                )
-                continue
-
             file_stat = os.stat(file_path)
             tracks.append({
                 "filename": metadata["filename"],
                 "title": metadata["title"],
+                "release_tag": metadata["album_mbid"],
                 "track_mbid": metadata["track_mbid"],
                 "release_track_mbid": metadata["release_track_mbid"],
                 "codec": metadata["codec"],
@@ -562,13 +549,16 @@ def main():
                 ).isoformat().replace("+00:00", "Z"),
             })
 
-        report_albums.append(build_album_report(folder_metadata, len(audio_files)))
-        if album_meta is None:
+        report = build_album_report(folder_metadata, len(audio_files))
+        report_albums.append(report)
+        if not folder_metadata:
             continue
-        if not album_meta["album_mbid"]:
-            print(f"⚠️ Skipped (Release MBID is missing): {root}")
-            skipped_missing_release_mbid += 1
+        if not report["mbid"]:
+            print(f"⚠️ Skipped (Release MBID is missing, invalid or conflicting): {root}")
+            skipped_release_mbid += 1
             continue
+        album_meta = next(item for item in folder_metadata
+                          if str(item["album_mbid"] or "").strip().lower() == report["mbid"])
 
         album_name = album_meta["album_name"] or os.path.basename(root)
         artist_name = album_meta["artist_name"] or os.path.basename(os.path.dirname(root))
@@ -582,7 +572,7 @@ def main():
             "index_version": INDEX_VERSION,
             "album_name": album_name,
             "artist_name": artist_name,
-            "album_mbid": album_meta["album_mbid"],
+            "album_mbid": report["mbid"],
             "release_year": album_meta["release_year"],
             "country": album_meta["country"],
             "label": album_meta["label"],
@@ -624,11 +614,11 @@ def main():
     elapsed_seconds = time.perf_counter() - started_at
     print(f"\n🎉 SUCCESS! The library index has been created: {output_path}")
     print(f"📋 Tagging report created: {report_path}")
-    if skipped_missing_release_mbid:
-        noun = "folder" if skipped_missing_release_mbid == 1 else "folders"
+    if skipped_release_mbid:
+        noun = "folder" if skipped_release_mbid == 1 else "folders"
         print(
-            f"⚠️ {skipped_missing_release_mbid} {noun} skipped "
-            "because Release MBID is missing."
+            f"⚠️ {skipped_release_mbid} {noun} skipped "
+            "because Release MBID is missing, invalid or conflicting."
         )
     print(f"⏱️ Indexing completed in {elapsed_seconds:.2f} seconds.")
 

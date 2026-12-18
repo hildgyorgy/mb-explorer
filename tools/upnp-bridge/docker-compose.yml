@@ -5,6 +5,9 @@ services:
       dockerfile: tools/upnp-bridge/Dockerfile
     container_name: musicbrainz-explorer-bridge
     network_mode: host
+    environment:
+      - MUSICBRAINZ_EXPLORER_PAIRING_TOKEN
+      - MUSICBRAINZ_EXPLORER_NAVIDROME_URLS
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9181/health"]

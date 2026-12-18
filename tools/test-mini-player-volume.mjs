@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { selectBridgeRenderer } from "../assets/js/services/upnpRenderer.js";
+import { discoverBridgeRenderers, selectBridgeRenderer } from "../assets/js/services/upnpRenderer.js";
 import { bindMiniPlayerVolume } from "../assets/js/ui/miniPlayerVolume.js";
 
 class Element {
@@ -20,6 +20,8 @@ class Element {
 
 globalThis.document = { addEventListener() {} };
 globalThis.window = { dispatchEvent() {} };
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ protocol: 2, renderers: [{ id: "renderer" }] }) });
+await discoverBridgeRenderers("https://bridge.example", "test-pairing-code");
 selectBridgeRenderer({ id: "renderer", renderingControlUrl: "https://renderer.example/control" }, "https://bridge.example", false);
 
 let resolveVolume;

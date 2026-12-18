@@ -8,10 +8,9 @@ stream even when it cannot reach the browser's Navidrome URL directly.
 The published download is a native macOS menu-bar app. This repository also
 contains Docker source files for people building their own deployment; no
 prebuilt Docker image or Umbrel package is currently released. The
-browser-control API accepts requests only through loopback
-and only from the published Explorer origin or a localhost development origin.
-Network devices can access only unguessable audio-proxy URLs created for the
-active queue.
+browser-control API requires loopback access, an allowed Host and Origin for
+browser requests, and the installation's pairing code. Renderers on the LAN
+can fetch audio using the temporary URL issued for the queued stream.
 
 ## macOS user instructions
 
@@ -42,10 +41,11 @@ and add that version’s changes at the end.
    Discovery first uses multicast SSDP, then a bounded local-network deep
    search if needed. If both miss a renderer, choose **Renderer IP** and enter
    its local address; the bridge restarts with direct discovery enabled.
-5. In the Explorer's Navidrome settings, optionally enter the server's
-   **Home network URL for UPnP** (for example `http://192.168.1.10:4533`).
-6. In the local MusicBrainz Explorer, choose **Output → UPnP renderer**, then select
-   **Discover UPnP renderers**.
+5. In the Bridge menu, open **Configure Navidrome URLs…** and enter the Navidrome
+   base addresses used by Explorer, including **Home network URL for UPnP** if
+   configured. Choose **Copy Bridge Pairing Code** from the same menu.
+6. In the local MusicBrainz Explorer, choose **Output → UPnP renderer**, paste the
+   pairing code, and select **Discover UPnP renderers**.
 7. Select the renderer and play a Navidrome-backed release.
 
 While UPnP playback is active, the speaker button between Next and the seek
@@ -64,10 +64,12 @@ or quit the app.
 python3 upnp_bridge.py
 ```
 
-When running from this repository, open `http://127.0.0.1:9181/` for the local
-webapp. The packaged Mac app includes a copy of the webapp; update the app to
-receive later website changes. The local and published websites have separate
-browser storage, so connect Navidrome once in the local copy.
+Set the pairing code and allowed Navidrome URLs in the environment before
+starting the Bridge. Generate a separate pairing code for each installation
+with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Keep the code
+private and enter it under **Output → UPnP renderer**. Open
+`http://127.0.0.1:9181/` for the bundled website. The local and published
+websites have separate browser storage.
 
 If multicast discovery does not find a known renderer, supply its local IP for
 direct SSDP discovery as well:
@@ -87,6 +89,13 @@ Environment variables:
 - `MUSICBRAINZ_EXPLORER_BRIDGE_PORT` — HTTP port, default `9181`.
 - `MUSICBRAINZ_EXPLORER_RENDERER_IP` — optional private IPv4 address for direct renderer
   discovery alongside multicast.
+- `MUSICBRAINZ_EXPLORER_PAIRING_TOKEN` — installation-specific pairing code.
+  Renderer discovery and control require it.
+- `MUSICBRAINZ_EXPLORER_NAVIDROME_URLS` — comma-separated trusted Navidrome base
+  URLs, including any port and path prefix. Queue items must point to a
+  configured server's `/rest/stream.view` endpoint. The Bridge audio proxy
+  blocks redirects. Use final stream URLs for direct renderer playback as well,
+  since the renderer handles its own HTTP requests.
 - `MUSICBRAINZ_EXPLORER_ALLOWED_ORIGINS` — additional comma-separated browser origins.
 - `MUSICBRAINZ_EXPLORER_ALLOWED_HOSTS` — additional comma-separated Host names for custom
   local proxy setups. The default accepts loopback names and, from an allowed
@@ -146,7 +155,8 @@ never place them in the repository or build script.
 
 This is a source-build example, not a downloadable Bridge release. A custom
 always-on Docker deployment on Linux, Raspberry Pi or Umbrel requires host
-networking for SSDP:
+networking for SSDP. Export the pairing token and Navidrome URL settings above
+before starting Compose:
 
 ```sh
 docker compose up -d --build
@@ -176,5 +186,6 @@ control. The bridge discovers and controls the renderer on the LAN, and the
 renderer fetches audio directly from the Navidrome **Home network URL** such as
 `http://umbrel.local:4533`.
 
-The computer running the hosted Explorer must be connected to the same tailnet as the
-Umbrel. Do not use Tailscale Funnel: the bridge is intended to remain private.
+Use [Tailscale grants or ACLs](https://tailscale.com/docs/features/access-control) to restrict the Serve endpoint to the devices or
+users that control playback. Enter the Bridge pairing code in Explorer before
+discovery. Keep Funnel off so the endpoint stays private.

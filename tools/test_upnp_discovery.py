@@ -3,6 +3,7 @@ import sys
 import threading
 import time
 import unittest
+from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
@@ -12,11 +13,137 @@ import upnp_bridge as bridge
 
 
 class DiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        token = patch.object(bridge, "PAIRING_TOKEN", "test-pairing-code")
+        allowed = patch.object(bridge, "ALLOWED_STREAMS", bridge.configured_streams(
+            "http://music.test, https://music.example.test/prefix"))
+        for setting in (token, allowed):
+            setting.start()
+            self.addCleanup(setting.stop)
+        self.control_headers = {"Host": "127.0.0.1:9181", "Authorization": "Bearer test-pairing-code"}
+
     def test_proxy_rejects_non_http_sources(self):
         state = bridge.BridgeState()
         for uri in ("file:///etc/passwd", "ftp://example.test/music"):
             with self.assertRaises(ValueError):
-                state.proxy_item({}, {"uri": uri})
+                state.prepare_queue({}, [{"uri": uri, "trackId": "track-0"}])
+
+    def test_queue_checks_direct_endpoint_before_registering_proxy_sources(self):
+        state = bridge.BridgeState()
+        stream = "https://music.example.test/prefix/rest/stream.view?id=fixture"
+        with patch.object(bridge, "local_address_for", return_value="192.168.0.185"):
+            with self.assertRaises(ValueError):
+                state.prepare_queue({}, [
+                    {"uri": stream, "trackId": "track-0"},
+                    {"uri": stream, "trackId": "track-1", "rendererUri": "http://music.test/wrong-path"},
+                ])
+        self.assertFalse(state.proxy_sources)
+        direct = "http://music.test/rest/stream.view?id=fixture"
+        items, sources = state.prepare_queue({}, [
+            {"uri": stream, "trackId": "track-0", "rendererUri": direct},
+        ])
+        self.assertEqual(items[0]["uri"], direct)
+        self.assertEqual(state.current_track_id("missing", direct), None)
+        self.assertFalse(sources)
+
+    def test_pairing_is_required_even_with_a_trusted_origin(self):
+        handler = bridge.Handler.__new__(bridge.Handler)
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.headers = {"Host": "bridge.example.ts.net", "Origin": "https://hildgyorgy.github.io"}
+        handler.path = "/renderers"
+        replies = []
+        handler.send_json = lambda status, payload: replies.append(status)
+        with patch.object(bridge.STATE, "refresh", return_value=[]) as refresh:
+            handler.do_GET()
+            refresh.assert_not_called()
+            handler.headers["Authorization"] = "Bearer test-pairing-code"
+            handler.do_GET()
+            refresh.assert_called_once()
+        self.assertEqual(replies, [401, 200])
+
+    def test_audio_proxy_preserves_range_and_blocks_redirects(self):
+        requests = []
+
+        class NavidromeFixture(bridge.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                requests.append((self.command, self.path, self.headers.get("Range")))
+                if self.path.endswith("?id=redirect"):
+                    self.send_response(302)
+                    self.send_header("Location", "/another-endpoint")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Type", "audio/flac")
+                self.send_header("Content-Range", "bytes 0-3/8")
+                self.send_header("Content-Length", "4")
+                self.end_headers()
+                if self.command == "GET":
+                    self.wfile.write(b"fLaC")
+
+            do_HEAD = do_GET
+
+        def start_server(handler_type):
+            server = bridge.ThreadingHTTPServer(("127.0.0.1", 0), handler_type)
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+            thread.start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            return server.server_port
+
+        upstream = f"http://127.0.0.1:{start_server(NavidromeFixture)}"
+        proxy = start_server(bridge.Handler)
+        state = bridge.BridgeState()
+        state.register_proxy_sources({
+            "audio": (upstream + "/rest/stream.view?id=audio", time.monotonic()),
+            "redirect": (upstream + "/rest/stream.view?id=redirect", time.monotonic()),
+        })
+        with patch.object(bridge, "STATE", state), \
+             patch.object(bridge, "ALLOWED_STREAMS", bridge.configured_streams(upstream)):
+            conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
+            try:
+                conn.request("OPTIONS", "/renderers", headers={
+                    "Host": "bridge.example.ts.net",
+                    "Origin": "https://hildgyorgy.github.io",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "authorization",
+                })
+                response = conn.getresponse()
+                self.assertEqual(response.status, 204)
+                self.assertEqual(response.getheader("Access-Control-Allow-Origin"),
+                                 "https://hildgyorgy.github.io")
+                self.assertIn("Authorization", response.getheader("Access-Control-Allow-Headers"))
+                response.read()
+            finally:
+                conn.close()
+            for method in ("HEAD", "GET"):
+                with self.subTest(method=method):
+                    conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
+                    try:
+                        conn.request(method, "/proxy/audio", headers={"Range": "bytes=0-3"})
+                        response = conn.getresponse()
+                        self.assertEqual(response.status, 206)
+                        self.assertEqual(response.getheader("Content-Range"), "bytes 0-3/8")
+                        self.assertEqual(response.read(), b"fLaC" if method == "GET" else b"")
+                    finally:
+                        conn.close()
+            conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
+            try:
+                conn.request("GET", "/proxy/redirect")
+                response = conn.getresponse()
+                self.assertEqual(response.status, 502)
+                self.assertIsNone(response.getheader("Location"))
+                response.read()
+            finally:
+                conn.close()
+        self.assertEqual(requests, [
+            ("HEAD", "/rest/stream.view?id=audio", "bytes=0-3"),
+            ("GET", "/rest/stream.view?id=audio", "bytes=0-3"),
+            ("GET", "/rest/stream.view?id=redirect", None),
+        ])
 
     def test_private_renderer_addresses(self):
         for value in ("192.168.0.185", "10.2.3.4", "172.16.2.3"):
@@ -91,27 +218,36 @@ class DiscoveryTests(unittest.TestCase):
         state = bridge.BridgeState()
         renderer = {"id": "test"}
         state.renderers["test"] = renderer
-        items = [{"uri": f"http://music.test/{index}"} for index in range(3)]
+        items = [{"uri": f"http://music.test/rest/stream.view?id={index}", "trackId": f"track-{index}",
+                  "title": "A & B"} for index in range(3)]
         handler = bridge.Handler.__new__(bridge.Handler)
         handler.client_address = ("127.0.0.1", 12345)
-        handler.headers = {"Host": "127.0.0.1:9181"}
+        handler.headers = self.control_headers
         handler.path = "/renderers/test/queue"
         handler.read_json = lambda: {"items": items}
         replies = []
         handler.send_json = lambda status, payload: replies.append((status, payload))
 
         with patch.object(bridge, "STATE", state), \
-             patch.object(state, "proxy_item", side_effect=lambda _renderer, item: item), \
+             patch.object(bridge, "local_address_for", return_value="192.168.0.185"), \
              patch.object(bridge, "soap_call") as write:
             handler.do_POST()
             self.assertEqual(replies, [(200, {"ok": True})])
-            self.assertEqual(state.queue["test"], items)
+            queued = state.queue["test"]
+            self.assertEqual([item["trackId"] for item in queued], ["track-0", "track-1", "track-2"])
+            self.assertEqual([state.proxy_source(item["uri"].rsplit("/", 1)[-1]) for item in queued],
+                             [item["uri"] for item in items])
+            self.assertIn("<dc:title>A &amp; B</dc:title>", queued[0]["metadata"])
             self.assertEqual(write.call_args_list, [
                 call(renderer, "SetAVTransportURI", [
-                    ("InstanceID", 0), ("CurrentURI", items[0]["uri"]), ("CurrentURIMetaData", "")]),
+                    ("InstanceID", 0), ("CurrentURI", queued[0]["uri"]), ("CurrentURIMetaData", queued[0]["metadata"])]),
                 call(renderer, "SetNextAVTransportURI", [
-                    ("InstanceID", 0), ("NextURI", items[1]["uri"]), ("NextURIMetaData", "")]),
+                    ("InstanceID", 0), ("NextURI", queued[1]["uri"]), ("NextURIMetaData", queued[1]["metadata"])]),
             ])
+            handler.path = "/renderers/test/state"
+            with patch.object(bridge, "soap_text", side_effect=[{}, {}, {"CurrentURI": queued[1]["uri"]}]):
+                handler.do_GET()
+            self.assertEqual(replies[-1], (200, {"trackId": "track-1"}))
 
     def test_queue_prepares_next_once_and_can_resume_final_track(self):
         state = bridge.BridgeState()
@@ -153,7 +289,7 @@ class DiscoveryTests(unittest.TestCase):
         state.renderers["test"] = renderer
         handler = bridge.Handler.__new__(bridge.Handler)
         handler.client_address = ("127.0.0.1", 12345)
-        handler.headers = {"Host": "127.0.0.1:9181"}
+        handler.headers = self.control_headers
         handler.path = "/renderers/test/stop"
         handler.read_json = lambda: {}
         handler.send_json = lambda status, _payload: self.assertEqual(status, 200)
@@ -188,7 +324,7 @@ class DiscoveryTests(unittest.TestCase):
                     "renderingControlUrl": "http://192.168.0.185/rendering"}
         handler = bridge.Handler.__new__(bridge.Handler)
         handler.client_address = ("127.0.0.1", 12345)
-        handler.headers = {"Host": "127.0.0.1:9181"}
+        handler.headers = self.control_headers
         handler.path = "/renderers/uuid%3Aspeaker/volume"
         replies = []
         handler.send_json = lambda status, payload: replies.append((status, payload))

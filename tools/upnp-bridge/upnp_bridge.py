@@ -28,7 +28,7 @@ def bridge_env(name, default=""):
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
 AVT_PREFIX = "urn:schemas-upnp-org:service:AVTransport:"
 RENDERING_PREFIX = "urn:schemas-upnp-org:service:RenderingControl:"
-BRIDGE_VERSION = "0.2.9"
+BRIDGE_VERSION = "0.3.0"
 PORT = int(bridge_env("BRIDGE_PORT", "9181"))
 HOST = bridge_env("BRIDGE_HOST", "0.0.0.0")
 PARENT_PID = int(bridge_env("BRIDGE_PARENT_PID", "0") or 0)
@@ -52,6 +52,75 @@ ALLOWED_ORIGINS = DEFAULT_ALLOWED_ORIGINS | {
 ALLOWED_HOSTS = {host.strip().lower() for host in
                  bridge_env("ALLOWED_HOSTS").split(",")
                  if host.strip()}
+
+
+PAIRING_TOKEN = bridge_env("PAIRING_TOKEN").strip()
+MAX_QUEUE_ITEMS = 2048
+MAX_PROXY_SOURCES = 8192
+MAX_CONTROL_BODY = 2 * 1024 * 1024
+
+
+def stream_destination(value):
+    if not isinstance(value, str) or re.search(r"[\s\x00-\x1f\x7f\\]", value):
+        raise ValueError("Invalid Navidrome stream URL")
+    url = urllib.parse.urlsplit(value)
+    if (url.scheme not in {"http", "https"} or not url.hostname
+            or url.username is not None or url.password is not None or "#" in value):
+        raise ValueError("Invalid Navidrome stream URL")
+    port = url.port
+    if port == 0:
+        raise ValueError("Invalid Navidrome stream port")
+    if port is None:
+        port = 443 if url.scheme == "https" else 80
+    return url.scheme, url.hostname, port, url.path
+
+
+def configured_streams(value):
+    streams = set()
+    for base in filter(None, (entry.strip() for entry in value.split(","))):
+        if "?" in base or "#" in base:
+            raise ValueError("Navidrome base URLs cannot contain a query or fragment")
+        streams.add(stream_destination(base.rstrip("/") + "/rest/stream.view"))
+    return streams
+
+
+ALLOWED_STREAMS = configured_streams(bridge_env("NAVIDROME_URLS"))
+
+
+def validate_stream(value):
+    if stream_destination(value) not in ALLOWED_STREAMS:
+        raise ValueError("Navidrome stream endpoint is not allowed by the Bridge settings")
+
+
+class NoStreamRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+STREAM_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoStreamRedirects())
+
+
+def track_metadata(item, uri):
+    def escaped_field(name, fallback=""):
+        value = item.get(name)
+        return html.escape(value if isinstance(value, str) and value else fallback, quote=True)
+
+    duration = item.get("duration")
+    duration_attr = (f' duration="{duration}"'
+                     if isinstance(duration, str) and re.fullmatch(r"[0-9]+:[0-5][0-9]:[0-5][0-9]", duration)
+                     else "")
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+        f'<item id="{item["trackId"]}" parentID="0" restricted="1">'
+        f'<dc:title>{escaped_field("title", "Navidrome track")}</dc:title>'
+        f'<upnp:artist>{escaped_field("artist")}</upnp:artist>'
+        f'<upnp:album>{escaped_field("album")}</upnp:album>'
+        '<upnp:class>object.item.audioItem.musicTrack</upnp:class>'
+        f'<res protocolInfo="http-get:*:{escaped_field("mime", "audio/flac")}:*"{duration_attr}>'
+        f'{html.escape(uri)}</res></item></DIDL-Lite>'
+    )
 
 
 def xml_value(node, name):
@@ -298,8 +367,6 @@ class BridgeState:
         self.last_current = {}
         self.transport_locks = {}
         self.proxy_sources = {}
-        self.proxy_uris = {}
-        self.proxy_originals = {}
         self.volume_ranges = {}
 
     def transport_lock(self, renderer_id):
@@ -351,62 +418,64 @@ class BridgeState:
             raise KeyError("renderer not found")
         return renderer
 
-    def proxy_item(self, renderer, item):
-        original_uri = str(item.get("uri") or "")
-        if not original_uri:
-            raise ValueError("queue item has no URI")
-        if urllib.parse.urlsplit(original_uri).scheme not in {"http", "https"}:
-            raise ValueError("queue item must use HTTP or HTTPS")
-        renderer_uri = str(item.get("rendererUri") or "")
-        if renderer_uri:
-            metadata = str(item.get("metadata") or "")
-            metadata = metadata.replace(
-                html.escape(original_uri, quote=False),
-                html.escape(renderer_uri, quote=False))
-            direct = {**item, "uri": renderer_uri, "metadata": metadata,
-                      "originalUri": original_uri}
-            with self.lock:
-                self.proxy_originals[renderer_uri] = original_uri
-                while len(self.proxy_originals) > 512:
-                    self.proxy_originals.pop(next(iter(self.proxy_originals)))
-            return direct
-        token = secrets.token_urlsafe(24)
-        proxy_uri = (f"http://{local_address_for(renderer)}:{PORT}"
-                     f"/proxy/{token}")
-        metadata = str(item.get("metadata") or "")
-        escaped_original = html.escape(original_uri, quote=False)
-        escaped_proxy = html.escape(proxy_uri, quote=False)
-        if metadata:
-            metadata = metadata.replace(escaped_original, escaped_proxy)
-        proxied = {**item, "uri": proxy_uri, "metadata": metadata,
-                   "originalUri": original_uri}
+    def prepare_queue(self, renderer, source_items):
+        items = []
+        sources = {}
+        track_ids = set()
+        proxy_base = None
+        for item in source_items:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid queue item")
+            track_id = item.get("trackId")
+            if (not isinstance(track_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", track_id)
+                    or track_id in track_ids):
+                raise ValueError("Invalid queue track identifier")
+            track_ids.add(track_id)
+            source = item.get("uri")
+            validate_stream(source)
+            uri = item.get("rendererUri", "")
+            if uri:
+                validate_stream(uri)
+            else:
+                if proxy_base is None:
+                    proxy_base = f"http://{local_address_for(renderer)}:{PORT}/proxy/"
+                token = secrets.token_urlsafe(24)
+                sources[token] = (source, time.monotonic())
+                uri = proxy_base + token
+            items.append({"uri": uri, "trackId": track_id, "metadata": track_metadata(item, uri)})
+        return items, sources
+
+    def register_proxy_sources(self, sources):
+        now = time.monotonic()
         with self.lock:
-            self.proxy_sources[token] = (original_uri, time.monotonic())
-            self.proxy_uris[token] = proxy_uri
-            self.proxy_originals[proxy_uri] = original_uri
-            while len(self.proxy_sources) > 256:
-                oldest_token = next(iter(self.proxy_sources))
-                self.proxy_sources.pop(oldest_token, None)
-                oldest_proxy_uri = self.proxy_uris.pop(oldest_token, "")
-                self.proxy_originals.pop(oldest_proxy_uri, None)
-        return proxied
+            expired = [token for token, (_, created) in self.proxy_sources.items()
+                       if now - created > PROXY_TTL_SECONDS]
+            for token in expired:
+                del self.proxy_sources[token]
+            self.proxy_sources.update(sources)
+            while len(self.proxy_sources) > MAX_PROXY_SOURCES:
+                del self.proxy_sources[next(iter(self.proxy_sources))]
+
+    def discard_proxy_sources(self, sources):
+        with self.lock:
+            for token in sources:
+                self.proxy_sources.pop(token, None)
 
     def proxy_source(self, token):
         with self.lock:
             entry = self.proxy_sources.get(token)
-            if not entry:
+            if entry is None:
                 return None
             source, created_at = entry
             if time.monotonic() - created_at <= PROXY_TTL_SECONDS:
                 return source
-            self.proxy_sources.pop(token, None)
-            proxy_uri = self.proxy_uris.pop(token, "")
-            self.proxy_originals.pop(proxy_uri, None)
+            del self.proxy_sources[token]
             return None
 
-    def original_uri(self, uri):
+    def current_track_id(self, renderer_id, uri):
         with self.lock:
-            return self.proxy_originals.get(uri, uri)
+            return next((item["trackId"] for item in self.queue.get(renderer_id, [])
+                         if item["uri"] == uri), None)
 
 
 STATE = BridgeState()
@@ -517,6 +586,20 @@ class Handler(BaseHTTPRequestHandler):
         return (self.is_loopback_client() and self.host_allowed() and
                 self.allowed_origin() is not None)
 
+    def paired(self):
+        expected = f"Bearer {PAIRING_TOKEN}".encode()
+        authorization = self.headers.get("Authorization", "").encode()
+        return bool(PAIRING_TOKEN) and secrets.compare_digest(authorization, expected)
+
+    def authorize_control(self):
+        if not self.allow_control_request():
+            self.send_json(403, {"error": "local control access denied"})
+            return False
+        if not self.paired():
+            self.send_json(401, {"error": "Bridge pairing code required"})
+            return False
+        return True
+
     def send_cors_headers(self):
         origin = self.allowed_origin()
         if origin:
@@ -530,7 +613,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_cors_headers()
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def serve_site(self, path, head_only=False):
         if not self.is_loopback_client() or not self.host_allowed():
@@ -569,7 +653,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "local control access denied"})
         self.send_response(204)
         self.send_cors_headers()
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
         if self.headers.get("Access-Control-Request-Private-Network") == "true":
             self.send_header("Access-Control-Allow-Private-Network", "true")
@@ -577,24 +661,40 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self):
         length = int(self.headers.get("Content-Length", "0"))
-        return json.loads(self.rfile.read(length) or b"{}")
+        if not 0 <= length <= MAX_CONTROL_BODY:
+            raise ValueError("Invalid control request size")
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError("Expected a JSON object")
+        return body
 
     def proxy_audio(self, token, head_only=False):
         source = STATE.proxy_source(token)
         if not source:
             return self.send_json(404, {"error": "stream token not found"})
-        if urllib.parse.urlsplit(source).scheme not in {"http", "https"}:
-            return self.send_json(400, {"error": "invalid stream URL"})
+        validate_stream(source)
         headers = {"User-Agent": f"MusicBrainz-Explorer-Bridge/{BRIDGE_VERSION}"}
         if self.headers.get("Range"):
             headers["Range"] = self.headers["Range"]
         request = urllib.request.Request(
             source, headers=headers, method="HEAD" if head_only else "GET")
         try:
-            response = urllib.request.urlopen(request, timeout=30)
+            response = STREAM_OPENER.open(request, timeout=30)
         except urllib.error.HTTPError as error:
-            response = error
+            with error:
+                if error.code == 416:
+                    self.send_response(416)
+                    if error.headers.get("Content-Range"):
+                        self.send_header("Content-Range", error.headers["Content-Range"])
+                    self.end_headers()
+                    return
+            return self.send_json(502, {"error": "Navidrome stream unavailable"})
         with response:
+            content_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+            if response.status not in {200, 206} or not (
+                content_type.startswith("audio/") or content_type in {"application/ogg", "application/octet-stream"}
+            ):
+                return self.send_json(502, {"error": "Navidrome did not return an audio stream"})
             self.send_response(response.status)
             for name in ("Content-Type", "Content-Length", "Content-Range",
                          "Accept-Ranges", "Last-Modified", "ETag"):
@@ -602,6 +702,8 @@ class Handler(BaseHTTPRequestHandler):
                 if value:
                     self.send_header(name, value)
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
             self.end_headers()
             if head_only:
                 return
@@ -626,15 +728,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "local control access denied"})
             if self.path == "/health":
                 return self.send_json(200, {"ok": True})
+            if not self.paired():
+                return self.send_json(401, {"error": "Bridge pairing code required"})
             if path == "/renderers":
-                return self.send_json(200, {"renderers": STATE.refresh()})
+                return self.send_json(200, {"protocol": 2, "renderers": STATE.refresh()})
             if len(parts) == 3 and parts[0] == "renderers" and parts[2] == "state":
                 renderer = STATE.get(urllib.parse.unquote(parts[1]))
                 transport = soap_text(renderer, "GetTransportInfo", [("InstanceID", 0)], ("CurrentTransportState", "CurrentTransportStatus"))
                 position = soap_text(renderer, "GetPositionInfo", [("InstanceID", 0)], ("TrackDuration", "RelTime", "Track"))
                 media = soap_text(renderer, "GetMediaInfo", [("InstanceID", 0)], ("CurrentURI",))
-                media["CurrentURI"] = STATE.original_uri(media.get("CurrentURI", ""))
-                return self.send_json(200, {**transport, **position, **media})
+                track_id = STATE.current_track_id(renderer["id"], media.get("CurrentURI", ""))
+                return self.send_json(200, {**transport, **position, "trackId": track_id})
             if len(parts) == 3 and parts[0] == "renderers" and parts[2] == "volume":
                 renderer = STATE.get(urllib.parse.unquote(parts[1]))
                 if not renderer.get("renderingControlUrl"):
@@ -645,8 +749,8 @@ class Handler(BaseHTTPRequestHandler):
                     ("Channel", "Master")], ("CurrentVolume",))["CurrentVolume"])
                 return self.send_json(200, {"volume": current, "min": minimum, "max": maximum})
             return self.send_json(404, {"error": "not found"})
-        except Exception as error:
-            self.send_json(500, {"error": str(error)})
+        except Exception:
+            self.send_json(502, {"error": "Bridge request failed"})
 
     def do_HEAD(self):
         try:
@@ -658,13 +762,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.serve_site(path, head_only=True)
             self.send_response(404)
             self.end_headers()
-        except Exception as error:
-            self.send_json(500, {"error": str(error)})
+        except Exception:
+            self.send_json(502, {"error": "Bridge request failed"})
 
     def do_POST(self):
         try:
-            if not self.allow_control_request():
-                return self.send_json(403, {"error": "local control access denied"})
+            if not self.authorize_control():
+                return
             parts = urllib.parse.urlsplit(self.path).path.strip("/").split("/")
             if len(parts) < 2 or parts[0] != "renderers":
                 return self.send_json(404, {"error": "not found"})
@@ -673,16 +777,21 @@ class Handler(BaseHTTPRequestHandler):
             action = parts[2] if len(parts) > 2 else ""
             if action == "queue":
                 source_items = body.get("items")
-                if not isinstance(source_items, list) or not source_items:
-                    return self.send_json(400, {"error": "items must be a non-empty queue"})
-                items = [STATE.proxy_item(renderer, item) for item in source_items]
+                if not isinstance(source_items, list) or not 0 < len(source_items) <= MAX_QUEUE_ITEMS:
+                    return self.send_json(400, {"error": "Invalid Bridge queue size"})
+                items, sources = STATE.prepare_queue(renderer, source_items)
                 current = items[0]
                 next_uri = items[1] if len(items) > 1 else None
                 renderer_id = renderer["id"]
                 with STATE.transport_lock(renderer_id):
-                    soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
-                        ("CurrentURI", current["uri"]),
-                        ("CurrentURIMetaData", current.get("metadata", ""))])
+                    STATE.register_proxy_sources(sources)
+                    try:
+                        soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
+                            ("CurrentURI", current["uri"]),
+                            ("CurrentURIMetaData", current.get("metadata", ""))])
+                    except Exception:
+                        STATE.discard_proxy_sources(sources)
+                        raise
                     STATE.last_next.pop(renderer_id, None)
                     if next_uri:
                         try:
@@ -725,10 +834,12 @@ class Handler(BaseHTTPRequestHandler):
                     soap_call(renderer, name, [("InstanceID", 0)] + args)
                 return self.send_json(200, {"ok": True})
             return self.send_json(404, {"error": "unknown action"})
-        except KeyError as error:
-            self.send_json(404, {"error": str(error)})
-        except Exception as error:
-            self.send_json(502, {"error": str(error)})
+        except KeyError:
+            self.send_json(404, {"error": "Renderer not found"})
+        except ValueError:
+            self.send_json(400, {"error": "Invalid request or Navidrome stream endpoint"})
+        except Exception:
+            self.send_json(502, {"error": "Renderer command failed"})
 
 
 if __name__ == "__main__":

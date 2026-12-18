@@ -53,9 +53,12 @@ globalThis.window = Object.assign(new EventTarget(), {
 });
 
 const { setActiveLibrarySource } = await import("../assets/js/core/librarySource.js");
-const { selectBridgeRenderer, disconnectRenderer } = await import("../assets/js/services/upnpRenderer.js");
+const { selectBridgeRenderer, disconnectRenderer, discoverBridgeRenderers } = await import("../assets/js/services/upnpRenderer.js");
+const { remoteItem } = await import("../assets/js/features/remotePlayback.js");
 const { bindTrackPlayback } = await import("../assets/js/features/player.js");
 setActiveLibrarySource("navidrome");
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ protocol: 2, renderers: [{ id: "renderer" }] }) });
+await discoverBridgeRenderers(undefined, "test-pairing-code");
 selectBridgeRenderer({ id: "renderer" });
 
 const writes = [];
@@ -77,7 +80,7 @@ globalThis.fetch = async (url, options) => {
     await new Promise((resolve) => pendingResponses.set(action, resolve));
   }
   const result = url.endsWith("/state")
-    ? { CurrentURI: polledTrack.localTrack.playbackUrl, CurrentTransportState: transportState, RelTime: "0:00:10", TrackDuration: "0:02:00" }
+    ? { trackId: remoteItem(polledTrack).trackId, CurrentTransportState: transportState, RelTime: "0:00:10", TrackDuration: "0:02:00" }
     : { ok: true };
   return { ok: true, json: async () => result };
 };

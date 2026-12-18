@@ -54,6 +54,53 @@ try {
 
   await writeFile(indexPath, JSON.stringify(browser.library));
   assert.equal((runPythonIndexer().match(/Unchanged:/g) || []).length, 2);
+
+  const oldIndex = browser.library.map((album) => ({
+    ...album,
+    tracks: album.tracks.map(({ release_tag, ...track }) => track),
+  }));
+  await writeFile(indexPath, JSON.stringify(oldIndex));
+  files.set("library.json", new File([await readFile(indexPath)], "library.json"));
+  assert.equal((await buildLibraryIndex(files)).reusedAlbumCount, 0);
+  assert.doesNotMatch(runPythonIndexer(), /Unchanged:/);
+
+  const fixture = Buffer.from(await files.get("01 FLAC/track.flac").arrayBuffer());
+  const tag = Buffer.from("MUSICBRAINZ_ALBUMID=");
+  const tagOffset = fixture.indexOf(tag);
+  assert.ok(tagOffset >= 0);
+  const untagged = Buffer.from(fixture);
+  untagged[tagOffset] = 88; // Change the key without altering the FLAC block length.
+  const conflicting = Buffer.from(fixture);
+  conflicting.write(expected[1].album_mbid, tagOffset + tag.length, "ascii");
+
+  for (const [name, first, last] of [
+    ["Missing first", untagged, fixture],
+    ["Missing last", fixture, untagged],
+    ["Conflicting", fixture, conflicting],
+  ]) {
+    await mkdir(join(folder, name));
+    for (const [basename, bytes] of [["a.flac", first], ["b.flac", last]]) {
+      const path = join(folder, name, basename);
+      await writeFile(path, bytes);
+      files.set(`${name}/${basename}`, new File([bytes], basename, { lastModified: (await stat(path)).mtimeMs }));
+    }
+  }
+  const mixed = await buildLibraryIndex(files);
+  for (const name of ["Missing first", "Missing last"]) {
+    const album = mixed.library.find(({ folder_path }) => folder_path === name);
+    assert.equal(album.album_mbid, expected[0].album_mbid);
+    assert.equal(album.tracks.length, 2);
+  }
+  assert.ok(!mixed.library.some(({ folder_path }) => folder_path === "Conflicting"));
+  assert.ok(mixed.report.albums.some(({ issues }) => issues.includes("multiple Release MBIDs")));
+  runPythonIndexer();
+  assert.deepEqual(withoutFileTimestamps(JSON.parse(await readFile(indexPath, "utf8"))),
+    withoutFileTimestamps(mixed.library));
+  assert.deepEqual(JSON.parse(await readFile(reportPath, "utf8")).albums, mixed.report.albums);
+  files.set("library.json", new File([await readFile(indexPath)], "library.json"));
+  const reused = await buildLibraryIndex(files);
+  assert.equal(reused.reusedAlbumCount, mixed.library.length);
+  assert.deepEqual(reused.report.albums, mixed.report.albums);
 } finally {
   await rm(folder, { recursive: true, force: true });
 }
