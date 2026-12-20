@@ -2406,7 +2406,8 @@ body.has-mini-player {
   --meta: #647d74;
   --border: #778d8560;
   --mini-player-time-width: 76px;
-  --mini-player-timeline-gap: 10px;
+  --mini-player-time-gap: 10px;
+  --mini-player-side-padding: max(var(--page-pad), (100% - var(--wrap)) / 2 + var(--page-pad));
   --mini-player-top-padding: 13px;
   --mini-player-bottom-padding: 4px;
   position: fixed;
@@ -2414,11 +2415,13 @@ body.has-mini-player {
   inset: auto 0 0;
   min-height: var(--mini-player-height);
   padding-block: var(--mini-player-top-padding) calc(var(--mini-player-bottom-padding) + var(--mini-player-bottom-space));
-  padding-left: max(15px, env(safe-area-inset-left), (100% - 900px) / 2);
-  padding-right: max(15px, env(safe-area-inset-right), (100% - 900px) / 2);
-  display: flex;
-  align-items: center;
-  gap: 15px;
+  padding-left: max(var(--mini-player-side-padding), env(safe-area-inset-left));
+  padding-right: max(var(--mini-player-side-padding), env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: 24px 14px auto;
+  align-content: center;
+  gap: 4px 15px;
   color: var(--text);
   border-width: 1px 0 0;
   box-shadow: 0 -12px 40px var(--floating-glass-shadow), inset 0 1px 0 var(--floating-glass-rim);
@@ -2455,10 +2458,12 @@ body.has-mini-player {
 }
 
 .mini-player-controls {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 2px;
-  flex: 0 0 auto;
 }
 
 .mini-player-button {
@@ -2532,13 +2537,13 @@ body.has-mini-player {
 
 .mini-player-main {
   min-width: 0;
-  flex: 1 1 auto;
+  grid-column: 2;
+  grid-row: 1 / -1;
   display: grid;
-  /* The first three columns have the same midpoint as the seek track. */
   grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr)
-    calc(var(--mini-player-time-width) + var(--mini-player-timeline-gap));
-  grid-template-rows: 24px 14px auto;
-  row-gap: 4px;
+    calc(var(--mini-player-time-width) + var(--mini-player-time-gap));
+  /* The seek and transport controls share the footer's middle row. */
+  grid-template-rows: subgrid;
   align-items: center;
 }
 
@@ -2597,19 +2602,12 @@ body.has-mini-player {
   content: "OUTPUT  ";
 }
 
-.mini-player-timeline {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--mini-player-timeline-gap);
-}
-
 .mini-player-progress {
   --player-progress: 0%;
+  grid-column: 1 / 4;
+  grid-row: 2;
   width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
   height: 14px;
   margin: 0;
   appearance: none;
@@ -2661,8 +2659,9 @@ body.has-mini-player {
 }
 
 .mini-player-time {
-  flex: 0 0 auto;
-  width: var(--mini-player-time-width);
+  grid-column: 4;
+  grid-row: 2;
+  margin-left: var(--mini-player-time-gap);
   color: var(--muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -2735,16 +2734,14 @@ body.has-mini-player {
 }
 
 @media (max-width: 640px) {
-  :root {
-    --mini-player-height: calc(126px + var(--mini-player-bottom-space));
-  }
-
   .mini-player {
     --mini-player-time-width: 56px;
-    --mini-player-timeline-gap: 6px;
+    --mini-player-time-gap: 6px;
+    --mini-player-side-padding: 15px;
     --mini-player-top-padding: 11px;
     --mini-player-bottom-padding: 2px;
-    gap: 9px;
+    grid-template-rows: auto 14px auto;
+    column-gap: 9px;
   }
 
   .mini-player-controls {
@@ -2766,26 +2763,24 @@ body.has-mini-player {
   }
 
   .mini-player-title {
-    grid-column: 1 / -1;
     font-size: 12px;
   }
 
   .mini-player-main {
-    grid-template-rows: auto 24px 14px auto;
-    row-gap: 5px;
+    grid-template-columns: minmax(0, 1fr) auto
+      calc(var(--mini-player-time-width) + var(--mini-player-time-gap));
   }
 
   .mini-player .mini-player-meter {
-    grid-row: 2;
+    margin-left: 4px;
   }
 
-  .mini-player-timeline {
-    grid-row: 3;
+  .mini-player-progress {
+    grid-column: 1 / 3;
   }
 
   .mini-player-artist {
     grid-column: 1 / -1;
-    grid-row: 4;
     font-size: 10px;
   }
 
@@ -2795,6 +2790,7 @@ body.has-mini-player {
   }
 
   .mini-player-time {
+    grid-column: 3;
     font-size: 9px;
   }
 }

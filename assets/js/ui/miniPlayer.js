@@ -84,10 +84,8 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
       <span class="mini-player-title"></span>
       <button class="mini-player-button mini-player-meter" type="button" aria-label="Open stereo meter" aria-haspopup="dialog" aria-expanded="false" title="Stereo meter" hidden>${ICONS.meter}</button>
       <span class="mini-player-quality"></span>
-      <div class="mini-player-timeline">
-        <input class="mini-player-progress" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position">
-        <span class="mini-player-time">0:00 / 0:00</span>
-      </div>
+      <input class="mini-player-progress" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position">
+      <span class="mini-player-time">0:00 / 0:00</span>
       <span class="mini-player-artist"></span>
       <span class="mini-player-output"></span>
     </div>`;
