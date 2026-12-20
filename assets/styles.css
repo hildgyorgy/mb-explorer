@@ -18,7 +18,8 @@ html {
   --mini-player-bottom-space: max(clamp(14px, 4dvh, 38px), env(safe-area-inset-bottom));
   --mini-player-height: calc(74px + var(--mini-player-bottom-space));
   --mini-player-clearance: calc(var(--mini-player-height) + 16px);
-  --top-h: 90px;
+  --header-height: 90px;
+  --top-h: calc(var(--header-height) + env(safe-area-inset-top));
   --hdr-font: 13px;
   --hdr-track: 0.22em;
 
@@ -143,6 +144,7 @@ body {
   isolation: isolate;
   margin: 0;
   padding: 0;
+  padding-bottom: env(safe-area-inset-bottom);
   width: 100%;
   overflow-x: hidden;
   background: var(--glass);
@@ -152,7 +154,8 @@ body {
 .container {
   max-width: var(--wrap);
   margin: 0 auto;
-  padding-inline: var(--page-pad);
+  padding-left: max(var(--page-pad), env(safe-area-inset-left));
+  padding-right: max(var(--page-pad), env(safe-area-inset-right));
 }
 
 a {
@@ -205,6 +208,7 @@ a:hover {
   right: 0;
   z-index: 1000;
   transform: translateZ(0);
+  padding-top: env(safe-area-inset-top);
 
   font-size: var(--hdr-font);
   letter-spacing: var(--hdr-track);
@@ -452,7 +456,10 @@ a:hover {
   position: fixed;
   inset: 0;
   min-height: 0;
-  padding: 80px 20px 24px;
+  padding: calc(80px + env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: safe center;
@@ -1656,10 +1663,6 @@ a:hover {
 }
 
 @media (max-width: 640px) {
-  .empty-state {
-    padding: 80px 20px 24px;
-  }
-
   .empty-inner,
   .empty-help,
   .local-library-start {
@@ -1880,12 +1883,12 @@ a:hover {
   z-index: 3;
 }
 
-#lbPrev { left: 14px; }
-#lbNext { right: 14px; }
+#lbPrev { left: max(14px, env(safe-area-inset-left)); }
+#lbNext { right: max(14px, env(safe-area-inset-right)); }
 
 #lbCount {
   position: absolute;
-  bottom: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 10px;
@@ -2408,7 +2411,8 @@ body.has-mini-player {
   --border: #778d8560;
   --mini-player-time-width: 76px;
   --mini-player-time-gap: 10px;
-  --mini-player-side-padding: max(var(--page-pad), (100% - var(--wrap)) / 2 + var(--page-pad));
+  --mini-player-offset: max(0px, (100% - var(--wrap)) / 2);
+  --mini-player-gutter: var(--page-pad);
   --mini-player-top-padding: 13px;
   --mini-player-bottom-padding: 4px;
   position: fixed;
@@ -2416,8 +2420,8 @@ body.has-mini-player {
   inset: auto 0 0;
   min-height: var(--mini-player-height);
   padding-block: var(--mini-player-top-padding) calc(var(--mini-player-bottom-padding) + var(--mini-player-bottom-space));
-  padding-left: max(var(--mini-player-side-padding), env(safe-area-inset-left));
-  padding-right: max(var(--mini-player-side-padding), env(safe-area-inset-right));
+  padding-left: calc(var(--mini-player-offset) + max(var(--mini-player-gutter), env(safe-area-inset-left)));
+  padding-right: calc(var(--mini-player-offset) + max(var(--mini-player-gutter), env(safe-area-inset-right)));
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   grid-template-rows: 24px 14px auto;
@@ -2738,7 +2742,7 @@ body.has-mini-player {
   .mini-player {
     --mini-player-time-width: 56px;
     --mini-player-time-gap: 6px;
-    --mini-player-side-padding: 15px;
+    --mini-player-gutter: 15px;
     --mini-player-top-padding: 11px;
     --mini-player-bottom-padding: 2px;
     grid-template-rows: auto 14px auto;
@@ -3283,15 +3287,11 @@ tr.track.is-open+tr.details .perf {
 ------------------------------------------------------------ */
 
   :root[data-hdr="closed"] {
-    --top-h: 20px;
+    --header-height: 20px;
   }
 
   :root[data-hdr="open"] {
-    --top-h: 80px;
-  }
-
-  .wrap {
-    padding-top: var(--top-h);
+    --header-height: 80px;
   }
 
   .top {
