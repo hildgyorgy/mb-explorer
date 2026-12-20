@@ -886,10 +886,11 @@ a:hover {
 }
 
 .search-help-dialog {
+  --dialog-radius: 22px;
   width: min(480px, calc(100vw - 32px));
   padding: 24px 26px 26px;
   color: var(--text);
-  border-radius: 22px;
+  border-radius: var(--dialog-radius);
 }
 
 .search-help-dialog[open] {
@@ -959,11 +960,9 @@ a:hover {
 }
 
 :is(#searchHelpDialog, #helpDialog, #onboardingDialog) {
-  --dialog-radius: 22px;
   width: min(480px, calc(100vw - 32px));
   max-height: min(calc(100vh - 52px), 760px);
   padding: var(--dialog-top-padding, 34px) 38px 32px;
-  border-radius: var(--dialog-radius);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -985,8 +984,11 @@ a:hover {
   --dialog-top-padding: 44px;
 }
 
-#onboardingDialog .search-help-head {
+:is(#onboardingDialog, #navidromeDialog, #outputDialog) .search-help-head {
   min-height: 32px;
+}
+
+#onboardingDialog .search-help-head {
   margin-bottom: 24px;
 }
 
@@ -996,7 +998,7 @@ a:hover {
   letter-spacing: -.015em;
 }
 
-:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-close {
+:is(#searchHelpDialog, #helpDialog, #onboardingDialog, #navidromeDialog, #outputDialog) .search-help-close {
   --close-size: 32px;
   /* Absolute insets start inside the dialog's 1px border. */
   --close-inset: calc(var(--dialog-radius) - var(--close-size) / 2 - 1px);
@@ -1081,6 +1083,10 @@ a:hover {
   width: min(540px, calc(100vw - 32px));
   max-height: min(82vh, 760px);
   overflow-y: auto;
+}
+
+#outputDialog {
+  scrollbar-width: none;
 }
 
 .source-panel[hidden] {
