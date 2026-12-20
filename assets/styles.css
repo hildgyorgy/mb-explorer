@@ -23,7 +23,7 @@ html {
   --hdr-font: 13px;
   --hdr-track: 0.22em;
 
-  --home-logo-color: #ae402c;
+  --home-logo-color: var(--accent);
   --home-prompt: rgba(46, 48, 50, .78);
   --floating-glass-tint: #dfebe5;
   --floating-glass-rim: #f7fbf4;
@@ -61,7 +61,6 @@ html {
    Dark = explicit opt-in
 ------------------------------------------------------------ */
 :root[data-theme="dark"] {
-  --home-logo-color: #ff886d;
   --home-prompt: rgba(247, 247, 247, .77);
   --floating-glass-tint: #263d39;
   --floating-glass-rim: #587168;
@@ -96,6 +95,7 @@ html {
 }
 
 :root[data-glass-theme="petrol"] {
+  --home-logo-color: #ae402c;
   --panel-2: #f5e9e3;
   --border: #633d3027;
   --border-2: #713e33;
@@ -111,6 +111,7 @@ html {
 }
 
 :root[data-glass-theme="petrol"][data-theme="dark"] {
+  --home-logo-color: #ff886d;
   --panel-2: #362925;
   --border: #4a3832;
   --border-2: #63483f;
@@ -522,14 +523,19 @@ a:hover {
 }
 
 .empty-logo {
+  --home-logo-image: url("./icons/MB_go.png");
   width: 72px;
   height: 72px;
   display: block;
   position: relative;
   z-index: 1;
-  background: var(--home-logo-color);
-  mask: url("./icons/MB_go.png") center / contain no-repeat;
+  background: var(--home-logo-image) center / contain no-repeat;
   animation: setup-logo-breathe 2.8s ease-in-out infinite;
+}
+
+:root[data-glass-theme="petrol"] .empty-logo {
+  background: var(--home-logo-color);
+  mask: var(--home-logo-image) center / contain no-repeat;
 }
 
 .empty-logo-button {
@@ -953,10 +959,11 @@ a:hover {
 }
 
 :is(#searchHelpDialog, #helpDialog, #onboardingDialog) {
+  --dialog-radius: 22px;
   width: min(480px, calc(100vw - 32px));
   max-height: min(calc(100vh - 52px), 760px);
-  padding: 34px 38px 32px;
-  border-radius: 22px;
+  padding: var(--dialog-top-padding, 34px) 38px 32px;
+  border-radius: var(--dialog-radius);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -974,24 +981,35 @@ a:hover {
   display: none;
 }
 
-:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-head {
+:is(#searchHelpDialog, #helpDialog) {
+  --dialog-top-padding: 44px;
+}
+
+#onboardingDialog .search-help-head {
+  min-height: 32px;
   margin-bottom: 24px;
 }
 
-:is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-head h2 {
+#onboardingDialog .search-help-head h2 {
   font-size: 17px;
   font-weight: 680;
   letter-spacing: -.015em;
 }
 
 :is(#searchHelpDialog, #helpDialog, #onboardingDialog) .search-help-close {
-  width: 32px;
-  height: 32px;
-  border: 0;
+  --close-size: 32px;
+  /* Absolute insets start inside the dialog's 1px border. */
+  --close-inset: calc(var(--dialog-radius) - var(--close-size) / 2 - 1px);
+  position: absolute;
+  top: var(--close-inset);
+  right: var(--close-inset);
+  display: grid;
+  place-items: center;
+  width: var(--close-size);
+  height: var(--close-size);
   color: var(--text);
   background: transparent;
-  font-size: 18px;
-  font-weight: 400;
+  font: 400 18px / 1 system-ui, sans-serif;
 }
 
 .guide-section {
@@ -1006,7 +1024,7 @@ a:hover {
   border-top: 1px solid var(--border);
 }
 
-.guide-section h3 {
+.guide-section h2 {
   margin: 0 0 8px;
   color: var(--text);
   font-size: 14px;
@@ -1031,7 +1049,7 @@ a:hover {
 
 @media (max-width: 520px) {
   :is(#searchHelpDialog, #helpDialog, #onboardingDialog) {
-    padding: 26px 24px 28px;
+    padding: var(--dialog-top-padding, 26px) 24px 28px;
   }
 
   .setup-choice-row {
