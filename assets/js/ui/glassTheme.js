@@ -1,3 +1,5 @@
+import { syncBrowserThemeColor } from "./theme.js";
+
 const STORAGE_KEY = "mb-explorer-glass-theme-v1";
 
 export function bindGlassThemeControls() {
@@ -5,6 +7,7 @@ export function bindGlassThemeControls() {
 
   function applyTheme(selection) {
     document.documentElement.dataset.glassTheme = selection;
+    syncBrowserThemeColor();
     for (const button of buttons) {
       const selected = button.dataset.glassTheme === selection;
       button.classList.toggle("is-selected", selected);

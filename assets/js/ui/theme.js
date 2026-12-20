@@ -12,9 +12,16 @@ export function getPreferredTheme() {
   return prefersDark ? "dark" : "light";
 }
 
+export function syncBrowserThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  meta.content = getComputedStyle(document.documentElement).getPropertyValue("--glass").trim();
+}
+
 export function applyTheme(theme) {
   const t = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = t;
+  syncBrowserThemeColor();
 
   const btn = document.getElementById("themeToggle");
   if (btn) {
