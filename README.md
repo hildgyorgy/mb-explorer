@@ -160,7 +160,7 @@ Search normally in the same field used for MusicBrainz:
 - A small play triangle marks releases found in the connected library.
 - Open a marked release.
 - Hover over a track number and select the play icon.
-- The floating mini-player remains active while you explore another release.
+- The mini-player at the bottom of the window remains active while you explore another release.
 
 Playability is matched per track. An exact MusicBrainz release-track ID is
 preferred; recording ID is used only when release-track data is unavailable.
@@ -193,7 +193,7 @@ Keep playback URLs private, since they carry the login token.
 Playback uses the browser's native HTML audio pipeline. The Explorer requests
 the original local file and does not deliberately transcode it.
 
-The mini-player can display source properties stored in the index, for example:
+The mini-player can display source properties stored in the index when the window is wide enough, for example:
 
 ```text
 SOURCE LOCAL FILE • ALAC · 16-bit / 44.1 kHz • STEREO
