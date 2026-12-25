@@ -1,4 +1,8 @@
 let renderer = null;
+let rendererRestoreState = "system";
+let rendererRestoreGeneration = 0;
+let rendererRestorePromise = null;
+let finishRendererRestore = null;
 let discoveredRenderers = [];
 const pairingCodes = new Map();
 const DEFAULT_BRIDGE_URL = "http://127.0.0.1:9181";
@@ -113,6 +117,7 @@ export function selectBridgeRenderer(found, bridgeUrl = getBridgeUrl(), remember
   if (!found?.id) throw new Error("The selected renderer has no device identifier.");
   const normalized = normalizeBridgeUrl(bridgeUrl);
   renderer = { ...found, mode: "bridge", bridgeUrl: normalized, pairingCode: getBridgePairingCode(normalized) };
+  finishSavedRendererRestore(rendererRestoreGeneration, true);
   if (remember) {
     storageSet(BRIDGE_URL_KEY, normalized);
     storageSet(RENDERER_KEY, JSON.stringify({
@@ -189,7 +194,37 @@ export function seekBridgeRenderer(target, seconds) {
 
 export function getRenderer() { return renderer; }
 
+export function beginSavedRendererRestore() {
+  const generation = ++rendererRestoreGeneration;
+  rendererRestoreState = "restoring";
+  rendererRestorePromise = new Promise((resolve) => { finishRendererRestore = resolve; });
+  return generation;
+}
+
+export function finishSavedRendererRestore(generation, success) {
+  if (generation !== rendererRestoreGeneration) return;
+  rendererRestoreState = success ? "renderer" : "failed";
+  const finish = finishRendererRestore;
+  finishRendererRestore = null;
+  rendererRestorePromise = null;
+  finish?.(rendererRestoreState);
+}
+
+export async function waitForSavedRendererRestore() {
+  const pending = rendererRestorePromise;
+  if (pending) await pending;
+  return rendererRestoreState;
+}
+
+export function getRendererRestoreState() { return rendererRestoreState; }
+
 export function disconnectRenderer() {
+  rendererRestoreGeneration += 1;
+  rendererRestoreState = "system";
+  const finish = finishRendererRestore;
+  finishRendererRestore = null;
+  rendererRestorePromise = null;
+  finish?.("system");
   renderer = null;
   storageRemove(RENDERER_KEY);
   window.dispatchEvent(new CustomEvent("playback-output-change"));

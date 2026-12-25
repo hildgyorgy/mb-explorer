@@ -35,6 +35,7 @@ globalThis.fetch = async (url, options) => {
 };
 await upnp.discoverBridgeRenderers(remote, "fixture-code");
 const activeRenderer = upnp.selectBridgeRenderer({ id: "uuid:avm", friendlyName: "AVM Audio" }, remote);
+assert.equal(upnp.getRendererRestoreState(), "renderer");
 assert.deepEqual(upnp.getSavedRendererPreference(), {
   bridgeUrl: remote,
   id: "uuid:avm",
@@ -74,5 +75,15 @@ assert.deepEqual(requests.map(({ url }) => url.href), [
 ]);
 upnp.disconnectRenderer();
 assert.equal(upnp.getSavedRendererPreference(), null);
+const restoreGeneration = upnp.beginSavedRendererRestore();
+const waitingForRestore = upnp.waitForSavedRendererRestore();
+upnp.finishSavedRendererRestore(restoreGeneration, false);
+assert.equal(await waitingForRestore, "failed");
+const canceledGeneration = upnp.beginSavedRendererRestore();
+const canceledRestore = upnp.waitForSavedRendererRestore();
+upnp.disconnectRenderer();
+assert.equal(await canceledRestore, "system");
+upnp.finishSavedRendererRestore(canceledGeneration, false);
+assert.equal(upnp.getRendererRestoreState(), "system");
 
 console.log("UPnP bridge configuration regressions passed.");

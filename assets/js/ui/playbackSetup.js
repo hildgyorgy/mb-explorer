@@ -8,10 +8,13 @@ import { getNavidromeSummary } from "../services/navidrome.js";
 import { isPhoneBrowser } from "../core/config.js";
 import {
   discoverBridgeRenderers,
+  beginSavedRendererRestore,
   disconnectRenderer,
+  finishSavedRendererRestore,
   getBridgePairingCode,
   getBridgeUrl,
   getRenderer,
+  getRendererRestoreState,
   getSavedRendererPreference,
   normalizeBridgeUrl,
   selectBridgeRenderer,
@@ -62,14 +65,15 @@ export function refreshPlaybackSetup(root = document) {
   const renderer = getRenderer();
   const phone = isPhoneBrowser();
   const activeRenderer = source === "navidrome" && !phone ? renderer : null;
+  const restoreUnavailable = ["failed", "restoring"].includes(getRendererRestoreState());
   const compatibility = root.getElementById("homeCompatibilityStatus");
   const compatibilityLabel = root.getElementById("homeCompatibilityLabel");
   const compatibilityState = compatibilitySummary(source, local, navidrome);
 
   setSelected(root.getElementById("homeSourceLocal"), source === "local");
   setSelected(root.getElementById("homeSourceNavidrome"), source === "navidrome");
-  setSelected(root.getElementById("homeOutputSystem"), !activeRenderer);
-  setSelected(root.getElementById("homeOutputRenderer"), !!activeRenderer);
+  setSelected(root.getElementById("homeOutputSystem"), !activeRenderer && !restoreUnavailable);
+  setSelected(root.getElementById("homeOutputRenderer"), !!activeRenderer || restoreUnavailable);
   if (compatibility) compatibility.textContent = compatibilityState.value;
   if (compatibilityLabel) compatibilityLabel.textContent = compatibilityState.label;
 
@@ -150,6 +154,7 @@ function bindPersistentSetup(root) {
     if (bridgeUrlInput) bridgeUrlInput.value = saved.bridgeUrl;
     if (pairingInput) pairingInput.value = getBridgePairingCode(saved.bridgeUrl);
     const generation = discoveryGeneration;
+    const restoreGeneration = beginSavedRendererRestore();
     restoreTask = (async () => {
       try {
         if (rendererStatus) rendererStatus.textContent = `Reconnecting to ${saved.friendlyName || "the saved renderer"}…`;
@@ -159,8 +164,10 @@ function bindPersistentSetup(root) {
         const found = renderers.find((candidate) => String(candidate.id) === String(saved.id));
         if (!found) throw new Error(`${saved.friendlyName || "The saved renderer"} was not found.`);
         selectBridgeRenderer(found, saved.bridgeUrl, false);
+        finishSavedRendererRestore(restoreGeneration, true);
         if (rendererStatus) rendererStatus.textContent = `${rendererName(found)} reconnected.`;
       } catch (error) {
+        finishSavedRendererRestore(restoreGeneration, false);
         if (rendererStatus && generation === discoveryGeneration) {
           rendererStatus.textContent = error?.message || "The saved renderer could not be restored.";
         }
@@ -247,7 +254,8 @@ export function bindPlaybackSetup(root = document) {
   if (systemChoice?.dataset.bound !== "1") {
     systemChoice.dataset.bound = "1";
     systemChoice.addEventListener("click", () => {
-      if (getRenderer()) disconnectRenderer();
+      discoveryGeneration += 1;
+      disconnectRenderer();
     });
   }
   if (rendererChoice?.dataset.bound !== "1") {

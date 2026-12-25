@@ -3,7 +3,9 @@
    ============================================================ */
 
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
-import { getRenderer } from "../services/upnpRenderer.js";
+import {
+  getRenderer, getRendererRestoreState, getSavedRendererPreference, waitForSavedRendererRestore,
+} from "../services/upnpRenderer.js";
 import { playbackSource, isSamePlaybackTrack } from "./playbackTrack.js";
 import { createMiniPlayer, renderMiniPlayer } from "../ui/miniPlayer.js";
 import { bindTrackPlaybackControls, renderTrackPlaybackControls } from "../ui/trackPlaybackControls.js";
@@ -184,6 +186,13 @@ async function playIndex(index) {
   if (!source) return;
 
   const requestId = ++playRequestId;
+  let restoreState = getRendererRestoreState();
+  if (restoreState === "restoring") restoreState = await waitForSavedRendererRestore();
+  if (requestId !== playRequestId) return;
+  if (restoreState === "failed" && getSavedRendererPreference() && !getRenderer()) {
+    setPlaybackError("The saved renderer is unavailable. Choose System audio in Output settings to play on this device.");
+    return;
+  }
   if (remotePlaybackEnabled(entry)) {
     return remoteCommands.runWhenReady(getRenderer(), (renderer, waitedForQueue) =>
       playRemoteIndex(index, entry, requestId, renderer, waitedForQueue));
