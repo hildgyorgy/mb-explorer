@@ -411,6 +411,7 @@ export function bindLocalLibraryPicker(root, reportView) {
     };
     if (!current(generation)) return;
     if (!sources.includes(source)) sources.push(source);
+    source.restoreGeneration = (source.restoreGeneration || 0) + 1;
     source.name = name;
     source.handle = handle;
     await connectLocalFolder(source, filesByPath, { activate: true, isCurrent: () => current(generation) });
@@ -462,6 +463,7 @@ export function bindLocalLibraryPicker(root, reportView) {
       const existing = await matchingSource(name, directoryHandle);
       if (!current(generation)) return;
       if (existing) {
+        existing.restoreGeneration = (existing.restoreGeneration || 0) + 1;
         existing.filesByPath = filesByPath;
         existing.library = validateLibrary(result.library);
         existing.report = result.report;
@@ -519,19 +521,27 @@ export function bindLocalLibraryPicker(root, reportView) {
   (async () => {
     try {
       const remembered = await loadDirectoryHandles();
-      if (requestGeneration || sources.length) return;
-      sources = remembered.map(({ id, name, handle }) => ({ id, name, handle, filesByPath: new Map(), library: null, report: null, errorMessage: "" }));
+      if (sources.length) return;
+      sources = remembered.map(({ id, name, handle }) => ({ id, name, handle, filesByPath: new Map(), library: null, report: null, errorMessage: "", restoreGeneration: 0 }));
       render();
       for (const source of sources) {
-        if (requestGeneration) return;
-        const permission = await directoryPermission(source.handle);
-        if (requestGeneration) return;
-        if (permission !== "granted") continue;
-        const files = await collectDirectoryHandle(source.handle);
-        if (requestGeneration) return;
-        await connectLocalFolder(source, files, { activate: false, isCurrent: () => !requestGeneration });
-        render();
-        reportView.refresh();
+        const restoreGeneration = source.restoreGeneration;
+        const isCurrentRestore = () => sources.includes(source) && source.restoreGeneration === restoreGeneration;
+        if (!isCurrentRestore()) continue;
+        try {
+          const permission = await directoryPermission(source.handle);
+          if (!isCurrentRestore() || permission !== "granted") continue;
+          const files = await collectDirectoryHandle(source.handle);
+          if (!isCurrentRestore()) continue;
+          await connectLocalFolder(source, files, { activate: false, isCurrent: isCurrentRestore });
+        } catch (error) {
+          if (!isCurrentRestore()) continue;
+          source.errorMessage = error?.message || "Could not restore this folder.";
+        }
+        if (isCurrentRestore()) {
+          render();
+          reportView.refresh();
+        }
       }
     } catch (error) { console.warn("Could not restore Music folders:", error); }
   })();
