@@ -502,6 +502,8 @@ def main():
     existing_library = load_existing_library(output_path)
 
     def on_walk_error(error):
+        if os.path.abspath(error.filename or music_dir) == os.path.abspath(music_dir):
+            raise error
         walk_errors.append(f"Could not read folder, skipped: {error.filename or music_dir} ({error})")
 
     for root, dirs, files in os.walk(music_dir, onerror=on_walk_error):

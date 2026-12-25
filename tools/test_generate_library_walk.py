@@ -29,6 +29,17 @@ class DirectoryWalkWarningTests(unittest.TestCase):
             self.assertIn("broken", output.getvalue())
             self.assertTrue(os.path.isfile(os.path.join(folder, "library.json")))
 
+    def test_unreadable_root_still_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def walk(root, onerror):
+                onerror(PermissionError(13, "Permission denied", root))
+                yield root, [], []
+
+            with patch.object(sys, "argv", ["generate_library.py", folder]), \
+                    patch.object(generate_library.os, "walk", walk), \
+                    self.assertRaises(PermissionError):
+                generate_library.main()
+
 
 if __name__ == "__main__":
     unittest.main()
