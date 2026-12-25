@@ -91,5 +91,46 @@ const rankingLibrary = createNavidromeLibrary({
 await rankingLibrary.load();
 assertEqual((await rankingLibrary.search("love", 50))[0]?.title, "Artist — Love");
 
+const multiRelease = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const discOneRecording = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const discTwoRecording = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const multiRequest = async (name, params) => {
+  if (name === "getAlbumList2") return { albumList2: { album: params.offset ? [] : [
+    { id: "disc-one", name: "Two Disc", artist: "Artist", musicBrainzId: multiRelease },
+    { id: "disc-two", name: "Two Disc", artist: "Artist", musicBrainzId: multiRelease },
+  ] } };
+  return { album: {
+    id: params.id, name: "Two Disc", artist: "Artist", musicBrainzId: multiRelease,
+    song: params.id === "disc-one"
+      ? [{ id: "one", title: "First", musicBrainzId: discOneRecording, discNumber: 1, track: 1, suffix: "FLAC" }]
+      : [{ id: "two", title: "Second", musicBrainzId: discTwoRecording, discNumber: 2, track: 1, suffix: "FLAC" }],
+  } };
+};
+const multiLibrary = createNavidromeLibrary({ request: multiRequest,
+  streamUrl: (id) => `https://music.example/${id}`, rendererStreamUrl: () => "", isCurrent: () => true });
+await multiLibrary.load();
+assertEqual(multiLibrary.albumCount, 1);
+assertEqual(multiLibrary.totalAlbumCount, 2);
+const combined = await multiLibrary.prepareRelease(multiRelease);
+assertEqual(combined.tracks.length, 2);
+assertEqual(multiLibrary.getTrack(multiRelease, discOneRecording, 1, 1, false)?.track.providerItemId, "one");
+assertEqual(multiLibrary.getTrack(multiRelease, discTwoRecording, 2, 1, false)?.track.providerItemId, "two");
+
+const partialLibrary = createNavidromeLibrary({
+  request: async (name, params) => {
+    if (name === "getAlbumList2") return { albumList2: { album: params.offset ? [] : [
+      { id: "offline", name: "Two Disc", musicBrainzId: multiRelease },
+      { id: "available", name: "Two Disc", musicBrainzId: multiRelease },
+    ] } };
+    if (params.id === "offline") throw new Error("This album is unavailable");
+    return { album: { id: "available", name: "Two Disc", musicBrainzId: multiRelease,
+      song: [{ id: "available-track", title: "Second", musicBrainzId: discTwoRecording, discNumber: 2, track: 1 }] } };
+  },
+  streamUrl: (id) => `https://music.example/${id}`, rendererStreamUrl: () => "", isCurrent: () => true,
+});
+await partialLibrary.load();
+assertEqual((await partialLibrary.prepareRelease(multiRelease)).tracks.length, 1);
+assertEqual(partialLibrary.getTrack(multiRelease, discTwoRecording, 2, 1, false)?.track.providerItemId, "available-track");
+
 if (typeof console !== "undefined") console.log("Navidrome matching regressions passed.");
 else if (typeof print === "function") print("Navidrome matching regressions passed.");

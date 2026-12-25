@@ -28,6 +28,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
   let catalog = [];
   const albumInventory = [];
   const albumsByRelease = new Map();
+  const albumEntriesByRelease = new Map();
   const tracksByRelease = new Map();
 
   function mapAlbum(album, songs = null) {
@@ -45,6 +46,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
       media_format: albumFormat(albumSongs),
       detailsLoaded: Array.isArray(songs) || Array.isArray(album.song),
       tracks: albumSongs.map((song) => ({
+        providerAlbumId: album.id,
         providerItemId: song.id,
         title: song.title || "Untitled track",
         track_mbid: canonicalMbid(song.musicBrainzId),
@@ -84,7 +86,11 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
           mbid: canonicalMbid(album.musicBrainzId),
         });
         const mapped = mapAlbum(album);
-        if (mapped && !albumsByRelease.has(mapped.album_mbid)) albumsByRelease.set(mapped.album_mbid, mapped);
+        if (mapped) {
+          if (!albumEntriesByRelease.has(mapped.album_mbid)) albumEntriesByRelease.set(mapped.album_mbid, []);
+          albumEntriesByRelease.get(mapped.album_mbid).push(mapped);
+          if (!albumsByRelease.has(mapped.album_mbid)) albumsByRelease.set(mapped.album_mbid, mapped);
+        }
       });
     }
     catalog = [...albumsByRelease.values()];
@@ -223,12 +229,31 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
   async function prepareRelease(releaseMbid) {
     const album = getAlbum(releaseMbid);
     if (!album) return null;
-    const detail = await request("getAlbum", { id: album.providerAlbumId }, ALBUM_DETAILS_TIMEOUT_MS);
-    if (!isCurrent()) return null;
-    const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
-    if (!mapped) return album;
+    const entries = albumEntriesByRelease.get(key(releaseMbid)) || [album];
+    const mappedAlbums = [];
+    let firstError = null;
+    for (const entry of entries) {
+      try {
+        const detail = await request("getAlbum", { id: entry.providerAlbumId }, ALBUM_DETAILS_TIMEOUT_MS);
+        if (!isCurrent()) return null;
+        const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
+        if (mapped) mappedAlbums.push(mapped);
+      } catch (error) {
+        if (!isCurrent()) return null;
+        firstError ||= error;
+      }
+    }
+    if (!mappedAlbums.length) {
+      if (firstError) throw firstError;
+      return album;
+    }
+    const mapped = {
+      ...mappedAlbums[0],
+      detailsLoaded: true,
+      tracks: mappedAlbums.flatMap((entry) => entry.tracks),
+    };
     albumsByRelease.set(key(releaseMbid), mapped);
-    catalog = catalog.map((item) => item.providerAlbumId === mapped.providerAlbumId ? mapped : item);
+    catalog = catalog.map((item) => item.album_mbid === mapped.album_mbid ? mapped : item);
     const byRecording = new Map();
     mapped.tracks.forEach((track) => {
       if (!track.track_mbid) return;
