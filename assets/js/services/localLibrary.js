@@ -400,7 +400,7 @@ export function bindLocalLibraryPicker(root, reportView) {
     input.value = "";
   });
 
-  async function createIndex(filesByPath, generation, { directoryHandle = null, folderName = "" } = {}) {
+  async function createIndex(filesByPath, generation, { directoryHandle = null, sourceHandle = directoryHandle, folderName = "" } = {}) {
     libraryError = "";
     indexButton.disabled = true;
     try {
@@ -415,8 +415,8 @@ export function bindLocalLibraryPicker(root, reportView) {
       }
       const savedTo = await saveLibraryIndexFiles(result, directoryHandle);
       if (!current(generation)) return;
-      const name = directoryHandle?.name || folderName;
-      const existing = await matchingSource(name, directoryHandle);
+      const name = sourceHandle?.name || folderName;
+      const existing = await matchingSource(name, sourceHandle);
       if (!current(generation)) return;
       if (existing) {
         existing.restoreGeneration = (existing.restoreGeneration || 0) + 1;
@@ -426,7 +426,7 @@ export function bindLocalLibraryPicker(root, reportView) {
         existing.errorMessage = "";
         publishSources();
       } else {
-        sources.push({ id: newSourceId(), name, handle: directoryHandle,
+        sources.push({ id: newSourceId(), name, handle: sourceHandle,
           filesByPath, library: validateLibrary(result.library), report: result.report, errorMessage: "" });
         void saveSources();
         publishSources();
@@ -458,7 +458,10 @@ export function bindLocalLibraryPicker(root, reportView) {
         // be saved elsewhere and placed in the source folder separately.
         try {
           const handle = await window.showDirectoryPicker({ id: "musicbrainz-explorer-music", mode: "read", startIn: "music" });
-          if (current(generation)) await createIndex(await collectDirectoryHandle(handle), generation, { folderName: handle.name });
+          if (current(generation)) await createIndex(await collectDirectoryHandle(handle), generation, {
+            sourceHandle: handle,
+            folderName: handle.name,
+          });
         } catch (readError) {
           if (current(generation) && readError?.name !== "AbortError") {
             libraryError = readError?.message || "Could not open the Music folder.";

@@ -132,4 +132,35 @@ await choose("Bandcamp", makeAlbum("Unicode", [
   { filename: nfcFilename, track_mbid: recordingA, release_track_mbid: trackA },
 ]), [nfdFilename]);
 assert.equal(getLocalTrack(release, recordingA, trackA).file.name, nfdFilename);
+const readOnlyHandle = {
+  name: "Read-only archive",
+  async isSameEntry(other) { return other === this; },
+  async *entries() {
+    for (const file of makeFiles(this.name, makeAlbum("Archive", [
+      { filename: "archive.flac", track_mbid: recordingA, release_track_mbid: trackA },
+    ]), ["archive.flac"])) {
+      yield [file.name, { kind: "file", getFile: async () => file }];
+    }
+  },
+};
+window.showDirectoryPicker = async () => readOnlyHandle;
+root.getElementById("openMusicFolder").click();
+await tick();
+await tick();
+const folderCountBeforeReindex = root.getElementById("connectedMusicFolders").children.length;
+let indexPickerCalls = 0;
+window.showDirectoryPicker = async ({ mode }) => {
+  indexPickerCalls += 1;
+  if (mode === "readwrite") throw new Error("read-only folder");
+  return readOnlyHandle;
+};
+window.confirm = () => true;
+window.showSaveFilePicker = async () => ({
+  async createWritable() { return { async write() {}, async close() {} }; },
+});
+root.getElementById("createLibraryIndex").click();
+for (let index = 0; index < 8; index += 1) await tick();
+assert.equal(indexPickerCalls, 2);
+assert.equal(root.getElementById("connectedMusicFolders").children.length, folderCountBeforeReindex);
+assert.equal(records.get("local-music-folders")?.filter((source) => source.name === "Read-only archive").length, 1);
 console.log("Multiple local sources, duplicate releases, track lookup, removal and refresh passed.");
