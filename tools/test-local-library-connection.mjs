@@ -72,12 +72,13 @@ await choose("CDs", makeAlbum("Release", [{ filename: "one.flac", track_mbid: re
 const firstFile = getLocalTrack(release, recordingA, trackA).file;
 await choose("Bandcamp", makeAlbum("Release", [
   { filename: "one-copy.flac", track_mbid: recordingA, release_track_mbid: trackA },
-  { filename: "two.flac", track_mbid: recordingB, release_track_mbid: trackB },
+  { filename: "two.flac", title: "Moonlight", track_mbid: recordingB, release_track_mbid: trackB },
 ]), ["one-copy.flac", "two.flac"]);
 assert.equal(getLocalTrack(release, recordingA, trackA).file, firstFile);
 assert.equal(getLocalTrack(release, recordingB, trackB).file.name, "two.flac");
 assert.equal(getLocalLibrary().length, 1);
 assert.equal(searchLocalLibrary("Release").length, 1);
+assert.equal(searchLocalLibrary("Moonlight").length, 1);
 assert.equal(getLocalLibrarySummary().detectedAlbumCount, 2);
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
 root.getElementById("connectedMusicFolders").children[0].children[2].click();

@@ -16,6 +16,7 @@ import { setActiveLibrarySource } from "../core/librarySource.js";
 let selectedFilesByPath = new Map();
 let sources = [];
 let selectedLibrary = null;
+let searchableLocalAlbums = [];
 let localLibraryReport = null;
 let libraryError = "";
 let localAlbumsByMbid = new Map();
@@ -86,6 +87,7 @@ function publishSources(activate = true) {
   const { albumsByMbid, tracksByRelease } = buildLocalLookups(ready);
   selectedFilesByPath = new Map(ready.flatMap((source) => [...source.filesByPath].map(([path, file]) => [`${source.id}/${path}`, file])));
   selectedLibrary = ready.length ? [...albumsByMbid.values()] : null;
+  searchableLocalAlbums = ready.flatMap((source) => source.library || []);
   localLibraryReport = ready.some((source) => source.report)
     ? { report_version: 1, albums: ready.flatMap((source) => source.report?.albums || []) }
     : null;
@@ -328,10 +330,16 @@ function scoreLocalAlbum(album, query) {
 
 export function searchLocalLibrary(query, limit = 50) {
   if (!selectedLibrary) return [];
+  const bestByMbid = new Map();
+  for (const album of searchableLocalAlbums) {
+    if (!album?.album_mbid) continue;
+    const match = scoreLocalAlbum(album, String(query || "").trim());
+    if (!match) continue;
+    const previous = bestByMbid.get(mbidKey(album.album_mbid));
+    if (!previous || match.score > previous.match.score) bestByMbid.set(mbidKey(album.album_mbid), { album, match });
+  }
 
-  return selectedLibrary
-    .map((album) => ({ album, match: scoreLocalAlbum(album, String(query || "").trim()) }))
-    .filter((item) => item.match && item.album.album_mbid)
+  return [...bestByMbid.values()]
     .sort((a, b) => b.match.score - a.match.score)
     .slice(0, limit)
     .map(({ album }) => {
