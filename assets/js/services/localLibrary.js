@@ -40,6 +40,10 @@ function mbidKey(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+function normalizedPathKey(value) {
+  return String(value || "").normalize("NFC");
+}
+
 function relativeTrackPath(album, track) {
   const folderPath = album?.folder_path === "." ? "" : album?.folder_path;
   return [folderPath, track?.filename].filter(Boolean).join("/");
@@ -56,6 +60,8 @@ function buildLocalLookups(sourceList) {
     if (!albumsByMbid.has(releaseKey)) albumsByMbid.set(releaseKey, album);
     if (!tracksByRelease.has(releaseKey)) tracksByRelease.set(releaseKey, { tracksByReleaseTrack: new Map(), tracksByRecording: new Map() });
     const { tracksByRecording, tracksByReleaseTrack } = tracksByRelease.get(releaseKey);
+    const filesByNormalizedPath = new Map([...source.filesByPath]
+      .map(([path, file]) => [normalizedPathKey(path), file]));
 
     for (const track of album.tracks || []) {
       const recordingKey = mbidKey(track.track_mbid);
@@ -65,7 +71,7 @@ function buildLocalLookups(sourceList) {
         track,
         sourceId: source.id,
         relativePath,
-        file: source.filesByPath.get(relativePath) || null,
+        file: filesByNormalizedPath.get(normalizedPathKey(relativePath)) || null,
       };
 
       const releaseTrackKey = mbidKey(track.release_track_mbid);
@@ -86,7 +92,8 @@ function buildLocalLookups(sourceList) {
 function publishSources(activate = true) {
   const ready = sources.filter((source) => source.library);
   const { albumsByMbid, tracksByRelease } = buildLocalLookups(ready);
-  selectedFilesByPath = new Map(ready.flatMap((source) => [...source.filesByPath].map(([path, file]) => [`${source.id}/${path}`, file])));
+  selectedFilesByPath = new Map(ready.flatMap((source) => [...source.filesByPath]
+    .map(([path, file]) => [normalizedPathKey(`${source.id}/${path}`), file])));
   selectedLibrary = ready.length ? [...albumsByMbid.values()] : null;
   searchableLocalAlbums = ready.flatMap((source) => source.library || []);
   localLibraryReport = ready.some((source) => source.report)
@@ -203,7 +210,7 @@ function statusText() {
 }
 
 export function getLocalFile(relativePath) {
-  return selectedFilesByPath.get(String(relativePath || "")) || null;
+  return selectedFilesByPath.get(normalizedPathKey(relativePath)) || null;
 }
 
 export function getLocalLibrary() {

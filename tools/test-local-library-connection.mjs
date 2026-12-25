@@ -126,4 +126,10 @@ finishPicker(handle);
 await tick();
 assert.equal(root.getElementById("connectedMusicFolders").children.length, 2);
 assert.equal(getLocalTrack(release, recordingA, trackA).file.name, "latest.flac");
+const nfcFilename = "Résumé.flac";
+const nfdFilename = nfcFilename.normalize("NFD");
+await choose("Bandcamp", makeAlbum("Unicode", [
+  { filename: nfcFilename, track_mbid: recordingA, release_track_mbid: trackA },
+]), [nfdFilename]);
+assert.equal(getLocalTrack(release, recordingA, trackA).file.name, nfdFilename);
 console.log("Multiple local sources, duplicate releases, track lookup, removal and refresh passed.");

@@ -2,6 +2,7 @@ import { buildLocalAlbumReport, createLocalLibraryReport, reportEntryFromIndexed
 
 const SUPPORTED_EXTENSIONS = [".flac", ".m4a"];
 const INDEX_VERSION = 2;
+const normalizedPathKey = (value) => String(value || "").normalize("NFC");
 
 function extensionOf(name) {
   const dot = String(name || "").lastIndexOf(".");
@@ -363,7 +364,7 @@ async function loadExistingLibrary(filesByPath) {
       albumsByFolder: new Map(
         library
           .filter((album) => album && typeof album === "object" && album.folder_path)
-          .map((album) => [album.folder_path, album])
+          .map((album) => [normalizedPathKey(album.folder_path), album])
       ),
       warning: "",
     };
@@ -389,12 +390,12 @@ function albumIsUnchanged(album, audioEntries) {
   const tracksByName = new Map(
     album.tracks
       .filter((track) => track && typeof track === "object" && track.filename)
-      .map((track) => [track.filename, track])
+      .map((track) => [normalizedPathKey(track.filename), track])
   );
   if (tracksByName.size !== audioEntries.length) return false;
 
   return audioEntries.every(({ file }) => {
-    const track = tracksByName.get(file.name);
+    const track = tracksByName.get(normalizedPathKey(file.name));
     if (!track || !Object.hasOwn(track, "release_tag") ||
         !Object.hasOwn(track, "source_artist_name") || !Object.hasOwn(track, "source_album_name") ||
         track.file_size !== file.size || track.modified_ns == null) return false;
@@ -424,7 +425,7 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
   let reusedAlbumCount = 0;
 
   for (const [folderPath, folderEntries] of folders) {
-    const existingAlbum = existing.albumsByFolder.get(folderPath);
+    const existingAlbum = existing.albumsByFolder.get(normalizedPathKey(folderPath));
     if (existingAlbum && albumIsUnchanged(existingAlbum, folderEntries)) {
       libraryByFolder.set(folderPath, existingAlbum);
       reportByFolder.set(folderPath, reportEntryFromIndexedAlbum(existingAlbum));

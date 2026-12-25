@@ -5,6 +5,7 @@ import os
 import re
 import struct
 import time
+import unicodedata
 
 
 SUPPORTED_EXTENSIONS = (".flac", ".m4a")
@@ -81,6 +82,10 @@ def first(tags, *names):
 
 def is_mbid(value):
     return bool(MBID_PATTERN.fullmatch(str(value or "").strip()))
+
+
+def normalized_path_key(value):
+    return unicodedata.normalize("NFC", str(value or ""))
 
 
 def metadata_field_summary(items, field):
@@ -447,7 +452,7 @@ def load_existing_library(output_path):
         if not isinstance(library, list):
             raise ValueError("the top-level JSON value is not an array")
         return {
-            album.get("folder_path"): album
+            normalized_path_key(album.get("folder_path")): album
             for album in library
             if isinstance(album, dict) and album.get("folder_path")
         }
@@ -463,15 +468,15 @@ def album_is_unchanged(album, folder_path, audio_files):
     if not isinstance(tracks, list) or len(tracks) != len(audio_files):
         return False
     tracks_by_name = {
-        track.get("filename"): track
+        normalized_path_key(track.get("filename")): track
         for track in tracks
         if isinstance(track, dict) and track.get("filename")
     }
-    if set(tracks_by_name) != set(audio_files):
+    if set(tracks_by_name) != {normalized_path_key(filename) for filename in audio_files}:
         return False
 
     for filename in audio_files:
-        track = tracks_by_name[filename]
+        track = tracks_by_name[normalized_path_key(filename)]
         modified_ns = track.get("modified_ns")
         if ("release_tag" not in track or "source_artist_name" not in track or
                 "source_album_name" not in track or "file_size" not in track or type(modified_ns) is not int):
@@ -507,7 +512,7 @@ def main():
         # JSON paths always use forward slashes so the web player and native
         # apps can resolve the same index on Windows, macOS and Linux.
         relative_path = os.path.relpath(root, music_dir).replace(os.sep, "/")
-        existing_album = existing_library.get(relative_path)
+        existing_album = existing_library.get(normalized_path_key(relative_path))
         if existing_album and album_is_unchanged(existing_album, root, audio_files):
             library.append(existing_album)
             report_albums.append(report_from_indexed_album(existing_album))

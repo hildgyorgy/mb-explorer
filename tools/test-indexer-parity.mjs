@@ -122,6 +122,41 @@ try {
   assert.equal(reused.reusedAlbumCount, mixed.library.length);
   assert.deepEqual(reused.report.albums, mixed.report.albums);
 
+  const normalizationRoot = join(folder, "path-normalization");
+  await mkdir(normalizationRoot);
+  const nfcFolder = "Café";
+  const nfdFolder = nfcFolder.normalize("NFD");
+  const nfcFilename = "Résumé.flac";
+  const nfdFilename = nfcFilename.normalize("NFD");
+  const physicalPath = join(normalizationRoot, nfdFolder, nfdFilename);
+  await mkdir(dirname(physicalPath), { recursive: true });
+  const normalizationBytes = Buffer.from(await readFile(fileURLToPath(new URL("01 FLAC/track.flac", fixtures))));
+  await writeFile(physicalPath, normalizationBytes);
+  const normalizationStat = await stat(physicalPath, { bigint: true });
+  const existingTrack = {
+    ...expected[0].tracks[0],
+    filename: nfcFilename,
+    file_size: Number(normalizationStat.size),
+    modified_ns: Number(normalizationStat.mtimeNs),
+  };
+  const normalizationAlbum = { ...expected[0], folder_path: nfcFolder, tracks: [existingTrack] };
+  const normalizationIndex = join(normalizationRoot, "library.json");
+  await writeFile(normalizationIndex, JSON.stringify([normalizationAlbum]));
+  const normalizationFiles = new Map([
+    ["library.json", new File([await readFile(normalizationIndex)], "library.json")],
+    [`${nfdFolder}/${nfdFilename}`, new File([normalizationBytes], nfdFilename, { lastModified: Number(normalizationStat.mtimeNs / 1000000n) })],
+  ]);
+  const normalizedBrowser = await buildLibraryIndex(normalizationFiles);
+  assert.equal(normalizedBrowser.reusedAlbumCount, 1);
+  assert.equal(normalizedBrowser.library[0].folder_path, nfcFolder);
+  assert.equal(normalizedBrowser.library[0].tracks[0].filename, nfcFilename);
+  const pythonOutput = execFileSync("python3", ["-B", pythonIndexer, normalizationRoot], { encoding: "utf8" });
+  assert.match(pythonOutput, /Unchanged:/);
+  const normalizedPython = JSON.parse(await readFile(normalizationIndex, "utf8"));
+  assert.equal(normalizedPython[0].folder_path, nfcFolder);
+  assert.equal(normalizedPython[0].tracks[0].filename, nfcFilename);
+  await rm(normalizationRoot, { recursive: true, force: true });
+
   const replaceEqualLength = (bytes, before, after) => {
     assert.equal(before.length, after.length);
     const result = Buffer.from(bytes);

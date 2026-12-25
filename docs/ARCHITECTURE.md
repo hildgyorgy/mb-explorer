@@ -41,7 +41,7 @@ Local indexing runs in the browser or through the standalone `generate_library.p
 
 Connecting a local folder or applying a newly saved index republishes the combined file registry, report and playback lookups. A new selection or removal invalidates publication from a pending read, automatic restore or index build. Each source retains its own relative paths, so identical paths in different folders do not collide.
 
-Both indexers require matching file names and sizes and allow up to one millisecond of difference in modification time when reusing an album. This accounts for browser file timestamps in an index made by either tool.
+Both indexers require matching file names and sizes and allow up to one millisecond of difference in modification time when reusing an album. Matching keys normalize Unicode paths and filenames to NFC while preserving the original spelling in the index and on disk. This accounts for browser file timestamps in an index made by either tool and macOS NFC/NFD filename representations.
 
 `tools/test-indexer-parity.mjs` compares the browser and Python indexers against the same FLAC and M4A metadata fixtures, including report categories and index reuse in both directions.
 
