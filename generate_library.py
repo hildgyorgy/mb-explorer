@@ -73,7 +73,9 @@ def first(tags, *names):
     for name in names:
         values = tags.get(name.lower())
         if values:
-            return values[0]
+            for value in values:
+                if str(value or "").strip():
+                    return value
     return None
 
 

@@ -131,6 +131,48 @@ try {
     return result;
   };
   const baseFlac = Buffer.from(await readFile(fileURLToPath(new URL("01 FLAC/track.flac", fixtures))));
+  const withComment = (bytes, comment) => {
+    let offset = 4;
+    while (offset + 4 <= bytes.length) {
+      const blockType = bytes[offset] & 0x7f;
+      const blockSize = bytes[offset + 1] * 65536 + bytes[offset + 2] * 256 + bytes[offset + 3];
+      if (blockType === 4) {
+        const oldPayload = bytes.subarray(offset + 4, offset + 4 + blockSize);
+        let cursor = 0;
+        const vendorSize = oldPayload.readUInt32LE(cursor);
+        cursor += 4;
+        const vendor = oldPayload.subarray(cursor, cursor + vendorSize);
+        cursor += vendorSize;
+        const count = oldPayload.readUInt32LE(cursor);
+        cursor += 4;
+        const comments = [];
+        for (let index = 0; index < count; index += 1) {
+          const length = oldPayload.readUInt32LE(cursor);
+          cursor += 4;
+          comments.push(oldPayload.subarray(cursor, cursor + length));
+          cursor += length;
+        }
+        const values = [...comments.filter((value) => !value.toString("utf8").toLowerCase().startsWith("albumartist=")), Buffer.from(comment)];
+        const parts = [Buffer.alloc(4), vendor, Buffer.alloc(4)];
+        parts[0].writeUInt32LE(vendor.length);
+        parts[2].writeUInt32LE(values.length);
+        for (const value of values) {
+          const length = Buffer.alloc(4);
+          length.writeUInt32LE(value.length);
+          parts.push(length, value);
+        }
+        const payload = Buffer.concat(parts);
+        const header = Buffer.from(bytes.subarray(offset, offset + 4));
+        header[1] = (payload.length >> 16) & 255;
+        header[2] = (payload.length >> 8) & 255;
+        header[3] = payload.length & 255;
+        return Buffer.concat([bytes.subarray(0, offset), header, payload, bytes.subarray(offset + 4 + blockSize)]);
+      }
+      offset += 4 + blockSize;
+    }
+    throw new Error("Fixture has no FLAC comment block");
+  };
+  const emptyAlbumArtist = withComment(baseFlac, "ALBUMARTIST=");
   const metadataCases = [
     ["Different artists", [
       replaceEqualLength(baseFlac, "Test Artist", "Artist One!"),
@@ -144,6 +186,7 @@ try {
       replaceEqualLength(baseFlac, "ARTIST", "XXXXXX"),
       replaceEqualLength(baseFlac, "ARTIST", "XXXXXX"),
     ], "album artist missing"],
+    ["Empty album artist", [emptyAlbumArtist, emptyAlbumArtist], ""],
   ];
   for (const [name, tracks] of metadataCases) {
     for (const [index, bytes] of tracks.entries()) {
@@ -158,7 +201,15 @@ try {
   }
   const firstPass = await buildLibraryIndex(files);
   for (const [name, , expectedIssue] of metadataCases) {
-    assert.ok(firstPass.report.albums.some(({ issues, trackCount }) => issues.includes(expectedIssue) && trackCount === 2), name);
+    const report = firstPass.report.albums.find((entry) => entry.trackCount === 2 && (expectedIssue
+      ? entry.issues.includes(expectedIssue)
+      : entry.category === "ready" && entry.artist === "Test Artist" && entry.title === "FLAC fixture"));
+    assert.ok(report, name);
+    if (expectedIssue) assert.ok(report.issues.includes(expectedIssue), name);
+    else {
+      assert.equal(report.category, "ready", name);
+      assert.equal(report.artist, "Test Artist", name);
+    }
   }
   runPythonIndexer();
   const pythonFirstReport = JSON.parse(await readFile(reportPath, "utf8")).albums;
