@@ -22,9 +22,9 @@ The local index uses embedded MusicBrainz IDs rather than folder names as album 
 
 The webapp is served as static files. Browser-authorized local files remain on the user's device; the app does not upload music or indexes. UPnP needs a separate local Bridge because renderers and audio sources are on a private network. The Bridge also bundles the current Explorer for a loopback setup, while hosted use can connect through HTTPS/Tailscale Serve. Public Mac DMGs are expected to be signed and notarized; unsigned Actions artifacts are test packages, not public releases.
 
-## Stereo meter and glass appearance
+## Now Playing display and glass appearance
 
-The meter is a listening view with two analog-inspired needles and equal gutters between and around the scales. Horizontal rows of dBFS and full-scale amplitude markings make the wide face easy to read. Gentle needle response and shadows give it depth, and the pivots sit behind the glass footer used while browsing. The same meter button opens and closes the view while playback continues.
+Now Playing is a full-screen listening view. It keeps two analog-inspired VU needles and their dBFS/full-scale markings, with a two-channel logarithmic frequency analyzer below. The spectrum covers 20 Hz–20 kHz, subject to the browser audio context's Nyquist limit, and uses a longer FFT window for better bass resolution. Rounded, muted bars and short frequency ticks keep it readable without crowding the gauges. The upper area stays open for future track details. The shared mini-player remains at the bottom, and its button opens or closes the view while playback continues. The VU needles currently extend through the spectrum; keep that appearance until a later visual review.
 
 Slate is the default glass palette, with Petrol as an option. Both share the same grain and lighting across the release view, fixed search header and meter. Petrol pairs its glass tones with red-orange interface accents and coral meter needles. Header buttons, release links and tabs use the same subtle overlay as track highlights, with a stronger overlay and an accented label for the selected tab. Selected Settings buttons use a frosted surface with the palette accent on the label. The glass palette is independent of the light/dark preference.
 

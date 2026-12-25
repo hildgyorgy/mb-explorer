@@ -3,6 +3,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
   let directAudio;
   let meterContext;
   let samplePeaks;
+  let sampleSpectrum;
   let objectUrl = "";
   let playIntent = 0;
 
@@ -105,23 +106,56 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
       if (!hasMeterSignal() || meterContext.state !== "running") return false;
       if (!samplePeaks) {
         const split = meterContext.createChannelSplitter(2);
-        const channels = Array.from({ length: 2 }, (_, index) => {
+        const peakChannels = Array.from({ length: 2 }, (_, index) => {
           const analyser = meterContext.createAnalyser();
           analyser.fftSize = 1024;
           split.connect(analyser, index);
           return analyser;
         });
-        const buffer = new Float32Array(channels[0].fftSize);
+        const spectrumChannels = Array.from({ length: 2 }, (_, index) => {
+          const analyser = meterContext.createAnalyser();
+          // A longer window gives the low bass enough frequency resolution to avoid
+          // drawing several logarithmic bars from the same FFT bin.
+          analyser.fftSize = 8192;
+          split.connect(analyser, index);
+          return analyser;
+        });
+        const buffer = new Float32Array(peakChannels[0].fftSize);
+        const frequencyBuffers = spectrumChannels.map((channel) => new Float32Array(channel.frequencyBinCount));
         // Attaching reroutes the media element. Install the output connection immediately.
         const node = meterContext.createMediaElementSource(audio);
         node.connect(meterContext.destination);
         node.connect(split);
         samplePeaks = (peaks) => {
-          for (let index = 0; index < channels.length; index += 1) {
-            channels[index].getFloatTimeDomainData(buffer);
+          for (let index = 0; index < peakChannels.length; index += 1) {
+            peakChannels[index].getFloatTimeDomainData(buffer);
             let peak = 0;
             for (const sample of buffer) peak = Math.max(peak, Math.abs(sample));
             peaks[index] = peak;
+          }
+        };
+        sampleSpectrum = (bars) => {
+          const minFrequency = 20;
+          const maxFrequency = Math.min(20000, meterContext.sampleRate / 2);
+          for (let channel = 0; channel < spectrumChannels.length; channel += 1) {
+            spectrumChannels[channel].getFloatFrequencyData(frequencyBuffers[channel]);
+            const data = frequencyBuffers[channel];
+            for (let bar = 0; bar < bars[channel].length; bar += 1) {
+              const low = minFrequency * (maxFrequency / minFrequency) ** (bar / bars[channel].length);
+              const high = minFrequency * (maxFrequency / minFrequency) ** ((bar + 1) / bars[channel].length);
+              const first = Math.max(1, Math.floor(low * data.length * 2 / meterContext.sampleRate));
+              const last = Math.max(first + 1, Math.ceil(high * data.length * 2 / meterContext.sampleRate));
+              let sum = 0;
+              let count = 0;
+              for (let index = first; index < Math.min(last, data.length); index += 1) {
+                const db = data[index];
+                if (Number.isFinite(db) && db > -100) {
+                  sum += 10 ** (db / 10);
+                  count += 1;
+                }
+              }
+              bars[channel][bar] = count ? 10 * Math.log10(sum / count) : -100;
+            }
           }
         };
       }
@@ -144,6 +178,11 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
       } else {
         peaks.fill(0);
       }
+    },
+    readSpectrum(bars) {
+      if (currentAudio === audio && sampleSpectrum && meterContext.state === "running" &&
+          !currentAudio.paused && !currentAudio.ended) sampleSpectrum(bars);
+      else bars.forEach((channel) => channel.fill(-100));
     },
     toggle() { return setPlaying(currentAudio.paused); },
     seek(seconds) { currentAudio.currentTime = seconds; },

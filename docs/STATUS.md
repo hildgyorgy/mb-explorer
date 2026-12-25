@@ -7,7 +7,7 @@
 - MusicBrainz release search and exact MBID/URL loading, with local or Navidrome results when a library is connected.
 - Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links. Physical releases show service links from the latest linked digital edition in their release group.
 - Optional multi-folder local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
-- Full-viewport stereo peak meter with the shared mini-player for local files and Navidrome through System audio.
+- Full-viewport Now Playing display with stereo peak meters, a two-channel frequency analyzer and the shared mini-player for local files and Navidrome through System audio.
 - Local and Navidrome compatibility reports, Focus/Desktop layout, Slate/Petrol glass palettes, light/dark modes and responsive controls.
 - Minimal home screen with a logo-triggered guide, Settings for playback and appearance, and Help for the version and Support link.
 

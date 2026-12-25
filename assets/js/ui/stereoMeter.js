@@ -7,20 +7,27 @@ const amplitudeLabels = new Set([.1, 1, 3, 10, 30, 100]);
 const compactAmplitudeLabels = new Set([1, 10, 100]);
 const meterColors = ["ink", "faint", "accent", "needle", "gleam", "shadow"];
 
-export function createStereoMeter({ player, startMeter, readPeaks }) {
+const spectrumBarCount = 96;
+const spectrumMarks = [20, 100, 500, 2000, 10000, 20000];
+
+export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum }) {
   const room = document.createElement("dialog");
   room.className = "stereo-meter glass-surface";
   room.setAttribute("aria-label", "Stereo level");
   room.innerHTML = `
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
+    <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>
     <p class="stereo-meter-status" role="status" hidden>The audio signal is unavailable.</p>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
+  const spectrum = room.querySelector(".stereo-meter-spectrum");
   const status = room.querySelector(".stereo-meter-status");
   const theme = document.documentElement;
   const levels = [0, 0];
   const peaks = [0, 0];
+  const spectrumLevels = Array.from({ length: 2 }, () => new Float32Array(spectrumBarCount).fill(-100));
+  const spectrumPeaks = Array.from({ length: 2 }, () => new Float32Array(spectrumBarCount).fill(-100));
   let palette;
   let layout;
   let playing = false;
@@ -107,14 +114,58 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     const maxSlope = fanWidth / (2 * radius);
     const offset = (fanWidth + gutter) / 2;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    for (const canvas of [scales, needles]) {
+    for (const canvas of [scales, needles, spectrum]) {
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       canvas.getContext("2d").setTransform(ratio, 0, 0, ratio, 0, 0);
     }
-    layout = { width, height, pivot, centers: [width / 2 - offset, width / 2 + offset], radius, maxSlope, compact };
+    layout = { width, height, pivot, centers: [width / 2 - offset, width / 2 + offset], radius, maxSlope, fanWidth, compact };
     drawScales();
     drawNeedles();
+    drawSpectrum();
+  }
+
+  function drawSpectrum() {
+    if (!layout) return;
+    const { width, height, centers, fanWidth, compact } = layout;
+    const ctx = spectrum.getContext("2d");
+    ctx.clearRect(0, 0, width, height);
+    const bounds = player.getBoundingClientRect();
+    const bottom = bounds.top - room.getBoundingClientRect().top + 1;
+    const top = bottom - Math.max(compact ? 66 : 88, Math.min(120, height * .12));
+    const chartWidth = fanWidth;
+    const minFrequency = 20;
+    const maxFrequency = 20000;
+    const barGap = compact ? 1.15 : 1.7;
+    const labelFormat = (frequency) => frequency >= 1000 ? `${frequency / 1000}k` : String(frequency);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `500 ${compact ? 8 : 10}px ui-monospace, monospace`;
+    for (let channel = 0; channel < 2; channel += 1) {
+      const x = centers[channel] - chartWidth / 2;
+      for (const frequency of spectrumMarks) {
+        const ratio = Math.log(frequency / minFrequency) / Math.log(maxFrequency / minFrequency);
+        const tickX = x + ratio * chartWidth;
+        ctx.strokeStyle = palette.faint;
+        ctx.lineWidth = .7;
+        ctx.beginPath();
+        ctx.moveTo(tickX, top + 18);
+        ctx.lineTo(tickX, top + 18 + (bottom - (top + 18)) * .2);
+        ctx.stroke();
+        ctx.fillStyle = palette.ink;
+        ctx.fillText(labelFormat(frequency), tickX, top + 8);
+      }
+      const step = chartWidth / spectrumBarCount;
+      for (let index = 0; index < spectrumBarCount; index += 1) {
+        const db = spectrumLevels[channel][index];
+        const level = Math.max(0, Math.min(1, (db + 90) / 66));
+        const barHeight = level * (bottom - top - 22);
+        if (barHeight < .8) continue;
+        const barX = x + index * step + barGap / 2;
+        ctx.fillStyle = palette.faint;
+        ctx.fillRect(barX, bottom - barHeight, Math.max(1, step - barGap), barHeight);
+      }
+    }
   }
 
   function drawNeedles() {
@@ -148,6 +199,7 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     palette = Object.fromEntries(meterColors.map((key) => [key, style.getPropertyValue(`--meter-${key}`).trim()]));
     drawScales();
     drawNeedles();
+    drawSpectrum();
   }
 
   function frame(now) {
@@ -157,6 +209,8 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     const signalActive = playing && hasSignal && !meterFailed;
     if (signalActive) readPeaks(peaks);
     else peaks.fill(0);
+    if (signalActive) readSpectrum(spectrumPeaks);
+    else spectrumPeaks.forEach((channel) => channel.fill(-100));
     for (let index = 0; index < levels.length; index += 1) {
       const target = fraction(20 * Math.log10(Math.max(peaks[index], .00001)));
       const response = target > levels[index] ? .052 : .32;
@@ -164,7 +218,16 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
       if (!signalActive && levels[index] < .001) levels[index] = 0;
     }
     drawNeedles();
-    if (signalActive || levels.some(Boolean)) wakeMeter();
+    for (let channel = 0; channel < spectrumLevels.length; channel += 1) {
+      for (let index = 0; index < spectrumBarCount; index += 1) {
+        const target = spectrumPeaks[channel][index];
+        const response = target > spectrumLevels[channel][index] ? .075 : .28;
+        spectrumLevels[channel][index] += (target - spectrumLevels[channel][index]) * (1 - Math.exp(-dt / response));
+        if (!signalActive && spectrumLevels[channel][index] < -99.5) spectrumLevels[channel][index] = -100;
+      }
+    }
+    drawSpectrum();
+    if (signalActive || levels.some(Boolean) || spectrumLevels.some((channel) => channel.some((value) => value > -99.5))) wakeMeter();
     else lastFrame = undefined;
   }
 
@@ -190,10 +253,11 @@ export function createStereoMeter({ player, startMeter, readPeaks }) {
     pendingFrame = 0;
     lastFrame = undefined;
     levels.fill(0);
+    spectrumLevels.forEach((channel) => channel.fill(-100));
     room.before(player);
     room.close();
     opener.setAttribute("aria-expanded", "false");
-    opener.setAttribute("aria-label", "Open stereo meter");
+    opener.setAttribute("aria-label", "Open now playing display");
     focusToggle(fromPointer);
   }
 

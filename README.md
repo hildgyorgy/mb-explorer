@@ -29,15 +29,15 @@ calm navigation and an optional local playback layer.
 - System-audio playback and optional UPnP network-renderer output through the Mac Bridge app
 - MusicBrainz compatibility reports for connected libraries
 - Minimal playback controls that stay available while browsing other releases
-- Full-screen stereo meter with playback controls for local files and Navidrome playback through System audio
+- Full-screen Now Playing view with analog stereo VU meters, a two-channel frequency analyzer and playback controls for local files and Navidrome through System audio
 - Source information such as codec, bit depth, sample rate and channel count
 
 The Explorer remains a complete MusicBrainz viewer without a connected music
 folder. Local playback is an optional additional layer.
 
 During System audio playback, the round meter button above the seek bar
-opens and closes the stereo meter. Esc also returns to browsing. **Settings → Theme**
-chooses Slate or Petrol for the release view, search header, player and meter.
+opens and closes the Now Playing view. Esc also returns to browsing. **Settings → Theme**
+chooses Slate or Petrol for the release view, search header and player.
 Slate is the default. The sun/moon button controls light or dark mode.
 
 ## Searching MusicBrainz

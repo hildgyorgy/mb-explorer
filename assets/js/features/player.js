@@ -105,6 +105,7 @@ function ensureMiniPlayer() {
         player: miniPlayer,
         startMeter: browserPlayback.startMeter,
         readPeaks: browserPlayback.readPeaks,
+        readSpectrum: browserPlayback.readSpectrum,
       });
       stereoMeter.update(true, browserPlayback.playing, browserPlayback.hasMeterSignal);
       void stereoMeter.toggle(event.currentTarget, event.detail > 0);
