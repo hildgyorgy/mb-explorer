@@ -55,6 +55,16 @@ try {
   } });
   assert.deepEqual([...walked.keys()], ["visible.flac"]);
   assert.equal(hiddenRead, false);
+  const partialWalk = await collectDirectoryHandle({ async *entries() {
+    yield ["broken", { kind: "directory", async *entries() { throw new Error("offline share"); } }];
+    yield ["unreadable.flac", { kind: "file", getFile: async () => { throw new Error("permission denied"); } }];
+    yield ["visible.flac", { kind: "file", getFile: async () => visibleFile }];
+  } });
+  assert.deepEqual([...partialWalk.keys()], ["visible.flac"]);
+  assert.equal(partialWalk.warnings.length, 2);
+  await assert.rejects(collectDirectoryHandle({ entries() { throw new Error("root offline"); } }), /root offline/);
+  const partialIndex = await buildLibraryIndex(partialWalk);
+  assert.equal(partialIndex.warnings.length, 2);
 
   const browser = await buildLibraryIndex(files);
   assert.equal(browser.audioFileCount, 2);

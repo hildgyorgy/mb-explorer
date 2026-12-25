@@ -417,7 +417,7 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
   const startedAt = performance.now();
   const { audioEntries, folders } = groupAudioEntries(filesByPath);
   const existing = await loadExistingLibrary(filesByPath);
-  const warnings = existing.warning ? [existing.warning] : [];
+  const warnings = [...(filesByPath.warnings || []), ...(existing.warning ? [existing.warning] : [])];
   const libraryByFolder = new Map();
   const reportByFolder = new Map();
   const entriesToIndex = [];
@@ -533,15 +533,30 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
 
 export async function collectDirectoryHandle(directoryHandle) {
   const files = new Map();
-  async function walk(handle, prefix = "") {
-    for await (const [name, entry] of handle.entries()) {
-      if (name.startsWith(".")) continue;
-      const path = prefix ? `${prefix}/${name}` : name;
-      if (entry.kind === "directory") await walk(entry, path);
-      else files.set(path, await entry.getFile());
+  files.warnings = [];
+  async function walk(handle, prefix = "", isRoot = false) {
+    let entries;
+    try {
+      entries = handle.entries();
+      for await (const [name, entry] of entries) {
+        if (name.startsWith(".")) continue;
+        const path = prefix ? `${prefix}/${name}` : name;
+        if (entry.kind === "directory") {
+          await walk(entry, path);
+        } else {
+          try {
+            files.set(path, await entry.getFile());
+          } catch (error) {
+            files.warnings.push(`Could not read, skipped: ${path} (${error?.message || error})`);
+          }
+        }
+      }
+    } catch (error) {
+      if (isRoot) throw error;
+      files.warnings.push(`Could not read folder, skipped: ${prefix} (${error?.message || error})`);
     }
   }
-  await walk(directoryHandle);
+  await walk(directoryHandle, "", true);
   return files;
 }
 

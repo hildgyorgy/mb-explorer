@@ -498,9 +498,13 @@ def main():
     library = []
     report_albums = []
     skipped_release_mbid = 0
+    walk_errors = []
     existing_library = load_existing_library(output_path)
 
-    for root, dirs, files in os.walk(music_dir):
+    def on_walk_error(error):
+        walk_errors.append(f"Could not read folder, skipped: {error.filename or music_dir} ({error})")
+
+    for root, dirs, files in os.walk(music_dir, onerror=on_walk_error):
         dirs[:] = sorted(directory for directory in dirs if not directory.startswith("."))
         audio_files = sorted(
             filename for filename in files
@@ -630,6 +634,8 @@ def main():
             f"⚠️ {skipped_release_mbid} {noun} skipped "
             "because Release MBID is missing, invalid or conflicting."
         )
+    for warning in walk_errors:
+        print(f"⚠️ {warning}")
     print(f"⏱️ Indexing completed in {elapsed_seconds:.2f} seconds.")
 
 
