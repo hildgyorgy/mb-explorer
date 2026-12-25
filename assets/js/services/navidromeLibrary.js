@@ -140,10 +140,28 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
     if (comma === -1) {
       const words = tokens(query);
       if (!words.length) return [];
-      matches = catalog.filter((album) => includesAll(
+      const matchedAlbums = new Set(catalog.filter((album) => includesAll(
         [album.artist_name, album.album_name, ...album.tracks.map((track) => track.title)].join(" "),
         words,
-      ));
+      )));
+      if (matchedAlbums.size < limit && catalog.some((album) => !album.detailsLoaded)) {
+        try {
+          const result = await request("search3", {
+            query: String(query).trim(), songCount: 100, albumCount: 0, artistCount: 0,
+          }, 2500);
+          if (!isCurrent()) return [];
+          const albumIds = new Set((result.searchResult3?.song || [])
+            .filter((song) => includesAll(song.title, words))
+            .map((song) => song.albumId));
+          catalog.forEach((album) => {
+            if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
+          });
+        } catch {
+          if (!isCurrent()) return [];
+          // Keep matches from the loaded catalogue if track search is unavailable.
+        }
+      }
+      matches = [...matchedAlbums];
     } else {
       const artistWords = tokens(query.slice(0, comma));
       const title = query.slice(comma + 1).trim();
@@ -191,6 +209,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
     const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
     if (!mapped) return album;
     albumsByRelease.set(key(releaseMbid), mapped);
+    catalog = catalog.map((item) => item.providerAlbumId === mapped.providerAlbumId ? mapped : item);
     const byRecording = new Map();
     mapped.tracks.forEach((track) => {
       if (!track.track_mbid) return;

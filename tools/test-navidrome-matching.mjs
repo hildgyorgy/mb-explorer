@@ -48,5 +48,29 @@ await Promise.resolve();
 assertEqual(timeoutCalls[0][1], 30_000);
 assertEqual(timeoutCalls.at(-1)[1], 10_000);
 
+const searchRequests = [];
+const searchLibrary = createNavidromeLibrary({
+  request: async (name, params, timeoutMs) => {
+    searchRequests.push({ name, params, timeoutMs });
+    if (name === "getAlbumList2") return { albumList2: { album: params.offset ? [] : [{
+      id: "search-album", name: "Archive", artist: "Artist", musicBrainzId: releaseId,
+    }] } };
+    if (name === "search3") return { searchResult3: { song: [{ title: "Moonlight", albumId: "search-album" }] } };
+    return { album: { id: "search-album", name: "Archive", artist: "Artist", musicBrainzId: releaseId,
+      song: [{ id: "moonlight", title: "Moonlight", musicBrainzId: "33333333-3333-4333-8333-333333333333", discNumber: 1, track: 1 }] } };
+  },
+  streamUrl: (id) => `https://music.example/${id}`,
+  rendererStreamUrl: () => "",
+  isCurrent: () => true,
+});
+await searchLibrary.load();
+assertEqual((await searchLibrary.search("Moonlight"))[0]?.mbid, releaseId);
+assertEqual(searchRequests.find(({ name }) => name === "search3").timeoutMs, 2500);
+await searchLibrary.prepareRelease(releaseId);
+const searchCount = searchRequests.filter(({ name }) => name === "search3").length;
+assertEqual((await searchLibrary.search("Moonlight"))[0]?.mbid, releaseId);
+assertEqual(searchRequests.filter(({ name }) => name === "search3").length, searchCount);
+assertEqual((await searchLibrary.search("Artist, Moonlight"))[0]?.mbid, releaseId);
+
 if (typeof console !== "undefined") console.log("Navidrome matching regressions passed.");
 else if (typeof print === "function") print("Navidrome matching regressions passed.");

@@ -358,6 +358,9 @@ async function connectWith(fetchImplementation) {
       const currentAlbum = url.hostname === "newer.example.com" ? newAlbum : oldAlbum;
       return ok({ albumList2: { album: Number(options.body.get("offset")) ? [] : [currentAlbum] } });
     }
+    if (url.pathname.endsWith("/search3.view") && options.body.get("query") !== "Hidden track") {
+      return ok({ searchResult3: { song: [] } });
+    }
     return new Promise((resolve) => pending.set(url.pathname, resolve));
   };
   await connectNavidrome({ serverUrl: "https://older.example.com", username: "older", userPassword: "old fixture" });
