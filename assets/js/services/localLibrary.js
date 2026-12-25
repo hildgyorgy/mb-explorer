@@ -61,6 +61,7 @@ function buildLocalLookups(sourceList) {
       const localTrack = {
         album,
         track,
+        sourceId: source.id,
         relativePath,
         file: source.filesByPath.get(relativePath) || null,
       };

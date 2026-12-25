@@ -15,6 +15,7 @@ function resetConnection(nextProfile = null, nextClient = null) {
   profile = nextProfile;
   client = nextClient;
   library = nextProfile ? createNavidromeLibrary({
+    sourceIdentity: `${nextProfile.remoteBaseUrl?.href || nextProfile.baseUrl?.href || ""}|${nextProfile.username}`,
     request: (name, params, timeoutMs) => nextClient.request(nextProfile.baseUrl, name, params, timeoutMs),
     streamUrl: (songId) => nextClient.streamUrl(nextProfile.baseUrl, songId),
     rendererStreamUrl: (songId) => isPhoneBrowser() ? "" : nextClient.streamUrl(nextProfile.homeBaseUrl, songId),

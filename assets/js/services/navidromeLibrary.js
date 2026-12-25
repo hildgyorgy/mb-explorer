@@ -21,7 +21,7 @@ function albumFormat(songs) {
   return [...new Set(songs.map((song) => String(song.suffix || "").toUpperCase()).filter(Boolean))].join("/");
 }
 
-export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, isCurrent }) {
+export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, sourceIdentity = "", isCurrent }) {
   let catalog = [];
   const albumInventory = [];
   const albumsByRelease = new Map();
@@ -32,6 +32,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
     if (!releaseMbid) return null;
     const albumSongs = songs || album.song || [];
     return {
+      providerSourceId: sourceIdentity,
       source: "navidrome",
       providerAlbumId: album.id,
       album_mbid: releaseMbid,
@@ -119,6 +120,8 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
     return {
       album,
       track: matched,
+      providerItemId: matched.providerItemId,
+      providerSourceId: sourceIdentity,
       playbackUrl: matched.playbackUrl,
       rendererPlaybackUrl: matched.rendererPlaybackUrl,
     };
