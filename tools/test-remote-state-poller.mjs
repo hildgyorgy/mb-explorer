@@ -35,6 +35,7 @@ assert.equal(reads.length, 2, "An old completion cannot release the current in-f
 reads[1].resolve("new");
 await second;
 assert.deepEqual(seen, ["new"]);
+
 const third = tick();
 poller.stop();
 poller.stop();
@@ -45,5 +46,29 @@ await third;
 await tick();
 assert.equal(reads.length, 3);
 assert.deepEqual(seen, ["new"]);
+
+let attempts = 0;
+let unavailable = 0;
+const recovered = [];
+const connectionPoller = createRemoteStatePoller({
+  canPoll: () => true,
+  sessionId: () => 10,
+  readState: async () => {
+    attempts += 1;
+    if (attempts <= 5) throw new Error("Bridge offline");
+    return "playing";
+  },
+  onState: (state) => recovered.push(state),
+  onUnavailable: () => { unavailable += 1; },
+});
+connectionPoller.start();
+for (let index = 0; index < 4; index += 1) await tick();
+assert.equal(unavailable, 0);
+await tick();
+assert.equal(unavailable, 1);
+await tick();
+assert.deepEqual(recovered, ["playing"]);
+assert.equal(unavailable, 1);
+connectionPoller.stop();
 
 console.log("Remote state polling regressions passed.");

@@ -99,6 +99,7 @@ export function createRemotePlaybackCommands({ onPositionChange, onPlaybackChang
     get displayTime() { return status.displayTime; },
     readState(signal) { return getRendererState(activeRenderer, signal); },
     updateStatus: status.update,
+    markUnavailable() { status.setPlaying(false); onPlaybackChange?.(); },
     setSeekPreview: status.setSeekPreview,
     resetStatus: status.reset,
     seek,

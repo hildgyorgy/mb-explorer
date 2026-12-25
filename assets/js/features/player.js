@@ -53,6 +53,7 @@ const remoteStatePoller = createRemoteStatePoller({
   sessionId: () => remoteCommands.sessionId,
   readState: remoteCommands.readState,
   onState: applyRemoteState,
+  onUnavailable: () => remoteCommands.markUnavailable(),
 });
 
 function remotePlaybackEnabled(entry) {
