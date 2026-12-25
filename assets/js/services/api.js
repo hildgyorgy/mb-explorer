@@ -175,7 +175,7 @@ export async function loadRelease(mbid, isCurrent = () => true) {
   const { covers, front } = await loadReleaseCoverGallery(mbid);
   const cover = front ? (front.large || front.full || front.thumb) : null;
 
-  return { rel, cover, covers };
+  return { rel, requestedMbid: mbid, cover, covers };
 }
 
 /* ---------- Search endpoint ---------- */

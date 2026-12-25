@@ -52,6 +52,13 @@ loadAlbum = async () => response({ album: { ...album, song: [
 const duplicatedCopy = await prepareReleaseView(release);
 assert.equal(duplicatedCopy.viewState.localTrackCount, 1);
 assert.equal(duplicatedCopy.flatTracks[0].localTrack.track.providerItemId, "song-lossless");
+const mergedRelease = await prepareReleaseView({
+  ...release,
+  requestedMbid: releaseId,
+  rel: { ...release.rel, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+});
+assert.equal(mergedRelease.viewState.localTrackCount, 1);
+assert.equal(mergedRelease.flatTracks[0].localTrack.track.providerItemId, "song-lossless");
 loadAlbum = async () => response({ album: { ...album, song: [song] } });
 loadAlbum = async () => { throw new Error("Offline"); };
 const warn = console.warn;

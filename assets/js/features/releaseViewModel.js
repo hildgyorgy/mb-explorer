@@ -4,7 +4,7 @@ import { getLocalAlbum, getLocalTrack } from "../services/localLibrary.js";
 import { getActiveLibrarySource } from "../core/librarySource.js";
 import { getNavidromeAlbum, getNavidromeTrack, isNavidromeConnected, prepareNavidromeRelease } from "../services/navidrome.js";
 
-export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () => true) {
+export async function prepareReleaseView({ rel, requestedMbid = "", cover, covers }, isCurrent = () => true) {
   const title = rel.title || "(untitled)";
   const artist = artistCreditToText(rel["artist-credit"]);
   const date = rel.date || rel["release-events"]?.[0]?.date || "";
@@ -71,7 +71,7 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
       tracks,
     };
   });
-  const playback = await prepareReleasePlayback(rel, flatTracks, isCurrent);
+  const playback = await prepareReleasePlayback(rel, flatTracks, isCurrent, requestedMbid);
   if (!playback) return null;
   return {
     header: {
@@ -93,13 +93,21 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
   };
 }
 
-export async function prepareReleasePlayback(rel, flatTracks, isCurrent = () => true) {
+export async function prepareReleasePlayback(rel, flatTracks, isCurrent = () => true, requestedMbid = "") {
   const activeSource = getActiveLibrarySource();
-  let localAlbum = activeSource === "navidrome" ? null : getLocalAlbum(rel.id);
+  const fallbackMbid = String(requestedMbid || "").trim();
+  let releaseMbid = rel.id;
+  if (activeSource === "local" && !getLocalAlbum(releaseMbid) && fallbackMbid && getLocalAlbum(fallbackMbid)) {
+    releaseMbid = fallbackMbid;
+  } else if (activeSource === "navidrome" && isNavidromeConnected() &&
+      !getNavidromeAlbum(releaseMbid) && fallbackMbid && getNavidromeAlbum(fallbackMbid)) {
+    releaseMbid = fallbackMbid;
+  }
+  let localAlbum = activeSource === "navidrome" ? null : getLocalAlbum(releaseMbid);
   let navidromeLookupFailed = false;
   if (activeSource === "navidrome" && isNavidromeConnected()) {
     try {
-      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
+      localAlbum = await prepareNavidromeRelease(releaseMbid) || getNavidromeAlbum(releaseMbid);
     } catch (error) {
       if (!isCurrent()) return null;
       console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
@@ -111,8 +119,8 @@ export async function prepareReleasePlayback(rel, flatTracks, isCurrent = () => 
   flatTracks.forEach((entry) => {
     const localTrack = localAlbum
       ? activeSource === "navidrome"
-        ? getNavidromeTrack(rel.id, entry.rec?.id, entry.mediumPosition, entry.pos, entry.allowRecordingFallback)
-        : getLocalTrack(rel.id, entry.rec?.id, entry.releaseTrackId)
+        ? getNavidromeTrack(releaseMbid, entry.rec?.id, entry.mediumPosition, entry.pos, entry.allowRecordingFallback)
+        : getLocalTrack(releaseMbid, entry.rec?.id, entry.releaseTrackId)
       : null;
     entry.localTrack = localTrack;
     entry.isLocal = !!(localTrack?.file || localTrack?.playbackUrl);

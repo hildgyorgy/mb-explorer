@@ -110,7 +110,7 @@ async function refreshCurrentReleasePlayback() {
   if (!current) return;
   const generation = ++playbackRefreshGeneration;
   const isCurrent = () => generation === playbackRefreshGeneration && activeReleasePlayback === current;
-  const result = await prepareReleasePlayback(current.rel, current.view.flatTracks, isCurrent);
+  const result = await prepareReleasePlayback(current.rel, current.view.flatTracks, isCurrent, current.requestedMbid);
   if (!result || !isCurrent()) return;
   Object.assign(current.view.header, result);
   Object.assign(current.view.viewState, result);
@@ -203,7 +203,7 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
   </div>`;
 
   hydrateUI(out, view.flatTracks, onLoadRelease, onNavigateToRelease, view.coverImages);
-  activeReleasePlayback = { out, rel: data.rel, view };
+  activeReleasePlayback = { out, rel: data.rel, requestedMbid: data.requestedMbid || "", view };
   void addDigitalStreamingLinks(out, data.rel, view.header, isCurrent);
 
   layoutSync(out);
