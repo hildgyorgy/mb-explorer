@@ -10,6 +10,7 @@ let profile = null;
 let client = null;
 let library = null;
 let navidromeError = "";
+let connectionAttempt = 0;
 
 function resetConnection(nextProfile = null, nextClient = null) {
   profile = nextProfile;
@@ -139,6 +140,7 @@ function matchesSavedConnection(saved, target) {
 export async function connectNavidrome({
   name, serverUrl, homeServerUrl = "", username, userPassword = "", preserveSavedHomeUrl = false,
 }) {
+  const attempt = ++connectionAttempt;
   const remoteBaseUrl = normalizeBaseUrl(serverUrl);
   const saved = !userPassword || preserveSavedHomeUrl ? loadNavidromeProfile() : null;
   if (preserveSavedHomeUrl) {
@@ -163,17 +165,26 @@ export async function connectNavidrome({
   }
   const login = reuseSavedLogin ? { token: saved.token, salt: saved.salt } : createNavidromeLogin(userPassword);
   const nextClient = createNavidromeClient({ username: nextProfile.username, ...login });
-  resetConnection(nextProfile, nextClient);
-  const nextLibrary = library;
+  const nextLibrary = createNavidromeLibrary({
+    sourceIdentity: `${nextProfile.remoteBaseUrl.href}|${nextProfile.username}`,
+    request: (name, params, timeoutMs) => nextClient.request(nextProfile.baseUrl, name, params, timeoutMs),
+    streamUrl: (songId) => nextClient.streamUrl(nextProfile.baseUrl, songId),
+    rendererStreamUrl: (songId) => isPhoneBrowser() ? "" : nextClient.streamUrl(nextProfile.homeBaseUrl, songId),
+    isCurrent: () => connectionAttempt === attempt,
+  });
 
   try {
     const endpoint = await nextClient.selectEndpoint(nextProfile);
-    if (profile !== nextProfile) return null;
+    if (connectionAttempt !== attempt) return null;
     nextProfile.baseUrl = endpoint.url;
     nextProfile.activeEndpoint = endpoint.kind;
 
     await nextLibrary.load();
-    if (profile !== nextProfile) return null;
+    if (connectionAttempt !== attempt) return null;
+    profile = nextProfile;
+    client = nextClient;
+    library = nextLibrary;
+    navidromeError = "";
     saveNavidromeProfile({
       name: nextProfile.name,
       baseUrl: nextProfile.baseUrl.toString(),
@@ -186,9 +197,9 @@ export async function connectNavidrome({
     notifyLibraryState();
     return { profile: nextProfile, albumCount: nextLibrary.albumCount, totalAlbumCount: nextLibrary.totalAlbumCount };
   } catch (error) {
-    if (profile !== nextProfile) return null;
-    resetConnection();
-    notifyLibraryState();
+    if (connectionAttempt !== attempt) return null;
+    navidromeError = error?.message || "Navidrome is not reachable.";
+    if (!profile) notifyLibraryState();
     if (reuseSavedLogin && error.subsonicCode === 40) {
       throw new Error("Navidrome rejected the saved login. Re-enter your password.");
     }
@@ -201,6 +212,7 @@ export async function prepareNavidromeRelease(releaseMbid) {
 }
 
 export function disconnectNavidrome() {
+  connectionAttempt += 1;
   resetConnection();
   setActiveLibrarySource("local");
   notifyLibraryState();

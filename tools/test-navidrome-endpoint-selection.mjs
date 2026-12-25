@@ -34,6 +34,7 @@ globalThis.window = {
 const {
   connectNavidrome,
   getNavidromeAlbum,
+  isNavidromeConnected,
   getSavedNavidromeSettings,
   prepareNavidromeRelease,
   refreshNavidromeEndpoint,
@@ -46,6 +47,24 @@ function ok(payload) {
     ok: true,
     async json() { return { "subsonic-response": { status: "ok", ...payload } }; },
   };
+}
+
+{
+  const releaseMbid = "22222222-2222-4222-8222-222222222222";
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/ping.view")) return ok({ openSubsonic: true });
+    return ok({ albumList2: { album: Number(options.body.get("offset"))
+      ? [] : [{ id: "working", musicBrainzId: releaseMbid }] } });
+  };
+  await connectWith(globalThis.fetch);
+  assert.equal(getNavidromeAlbum(releaseMbid)?.providerAlbumId, "working");
+  globalThis.fetch = async () => ok({ status: "failed", error: { code: 40, message: "Invalid login" } });
+  await assert.rejects(connectNavidrome({
+    serverUrl: "https://music.example.com", username: "listener", userPassword: "wrong",
+  }), /Invalid login/);
+  assert.equal(isNavidromeConnected(), true);
+  assert.equal(getNavidromeAlbum(releaseMbid)?.providerAlbumId, "working");
 }
 
 async function connectWith(fetchImplementation) {
