@@ -281,6 +281,72 @@ class DiscoveryTests(unittest.TestCase):
                 call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)]),
             ])
 
+    def test_queue_falls_back_when_renderer_rejects_set_next(self):
+        state = bridge.BridgeState()
+        renderer = {"id": "test"}
+        items = [{"uri": "http://renderer.test/one", "metadata": "one"},
+                 {"uri": "http://renderer.test/two", "metadata": "two"}]
+        state.queue["test"] = items
+        state.last_current["test"] = items[0]["uri"]
+        current = [items[0]["uri"]]
+        calls = []
+
+        def soap(renderer_arg, action, arguments=()):
+            calls.append((action, arguments))
+            if action == "SetNextAVTransportURI":
+                fault = b"<Fault><errorCode>401</errorCode></Fault>"
+                raise bridge.urllib.error.HTTPError("http://renderer.test", 500, "UPnP fault", {}, io.BytesIO(fault))
+            if action == "SetAVTransportURI":
+                current[0] = dict(arguments)["CurrentURI"]
+            return None
+
+        def read_text(renderer_arg, action, arguments=(), names=()):
+            values = {
+                "GetMediaInfo": {"CurrentURI": current[0]},
+                "GetTransportInfo": {"CurrentTransportState": "STOPPED"},
+                "GetPositionInfo": {"RelTime": "0:00:29", "TrackDuration": "0:00:30"},
+            }[action]
+            return {name: values.get(name, "") for name in names}
+
+        with patch.object(bridge, "STATE", state), \
+             patch.object(bridge, "soap_call", side_effect=soap), \
+             patch.object(bridge, "soap_text", side_effect=read_text):
+            bridge.poll_renderer_queue(renderer, items)
+            self.assertIn("test", state.set_next_unsupported)
+            self.assertEqual(current[0], items[1]["uri"])
+            self.assertEqual([action for action, _ in calls], [
+                "SetNextAVTransportURI", "SetAVTransportURI", "Play",
+            ])
+            bridge.poll_renderer_queue(renderer, items)
+            self.assertEqual(sum(action == "SetNextAVTransportURI" for action, _ in calls), 1)
+
+    def test_transient_set_next_failure_is_retried(self):
+        state = bridge.BridgeState()
+        renderer = {"id": "test"}
+        items = [{"uri": "http://renderer.test/one"}, {"uri": "http://renderer.test/two"}]
+        state.queue["test"] = items
+        state.last_current["test"] = items[0]["uri"]
+        attempts = []
+
+        def read_text(_renderer, action, _arguments=(), names=()):
+            values = {"GetMediaInfo": {"CurrentURI": items[0]["uri"]},
+                      "GetTransportInfo": {"CurrentTransportState": "PLAYING"}}[action]
+            return {name: values.get(name, "") for name in names}
+
+        def call(_renderer, action, _arguments=()):
+            if action == "SetNextAVTransportURI":
+                attempts.append(action)
+                if len(attempts) == 1:
+                    raise OSError("temporary network failure")
+
+        with patch.object(bridge, "STATE", state), \
+             patch.object(bridge, "soap_call", side_effect=call), \
+             patch.object(bridge, "soap_text", side_effect=read_text):
+            bridge.poll_renderer_queue(renderer, items)
+            bridge.poll_renderer_queue(renderer, items)
+        self.assertEqual(len(attempts), 2)
+        self.assertNotIn("test", state.set_next_unsupported)
+
     def test_stopped_queue_ignores_stale_poll(self):
         state = bridge.BridgeState()
         renderer = {"id": "test"}

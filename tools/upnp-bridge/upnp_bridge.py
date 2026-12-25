@@ -134,6 +134,20 @@ def upnp_clock(value):
     return f"{hours}:{minutes:02d}:{seconds:02d}"
 
 
+def clock_seconds(value):
+    try:
+        parts = str(value or "").split(":")
+        if len(parts) != 3:
+            return None
+        hours, minutes = int(parts[0]), int(parts[1])
+        seconds = float(parts[2])
+        if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+            return None
+        return hours * 3600 + minutes * 60 + seconds
+    except (TypeError, ValueError):
+        return None
+
+
 def private_lan_address(value):
     try:
         address = ipaddress.IPv4Address(value)
@@ -365,6 +379,7 @@ class BridgeState:
         self.queue = {}
         self.last_next = {}
         self.last_current = {}
+        self.set_next_unsupported = set()
         self.transport_locks = {}
         self.proxy_sources = {}
         self.volume_ranges = {}
@@ -483,10 +498,22 @@ STATE = BridgeState()
 
 def set_renderer_next(renderer, item):
     renderer_id = renderer["id"]
+    if renderer_id in STATE.set_next_unsupported:
+        return
     if STATE.last_next.get(renderer_id) == item["uri"]:
         return
-    soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
-        ("NextURI", item["uri"]), ("NextURIMetaData", item.get("metadata", ""))])
+    try:
+        soap_call(renderer, "SetNextAVTransportURI", [("InstanceID", 0),
+            ("NextURI", item["uri"]), ("NextURIMetaData", item.get("metadata", ""))])
+    except urllib.error.HTTPError as error:
+        try:
+            fault = ET.fromstring(error.read())
+            code = int(xml_value(fault, "errorCode") or 0)
+        except (ET.ParseError, ValueError):
+            code = 0
+        if code in {401, 501}:
+            STATE.set_next_unsupported.add(renderer_id)
+        raise
     STATE.last_next[renderer_id] = item["uri"]
 
 
@@ -500,11 +527,28 @@ def poll_renderer_queue(renderer, items):
         if index < 0:
             return
         if index + 1 < len(items):
-            set_renderer_next(renderer, items[index + 1])
-        if STATE.last_current.get(renderer_id) != current:
-            state = soap_text(renderer, "GetTransportInfo", [("InstanceID", 0)], ("CurrentTransportState",)).get("CurrentTransportState", "")
-            if state == "TRANSITIONING":
+            try:
+                set_renderer_next(renderer, items[index + 1])
+            except Exception:
+                pass
+        state = soap_text(renderer, "GetTransportInfo", [("InstanceID", 0)], ("CurrentTransportState",)).get("CurrentTransportState", "")
+        if state == "TRANSITIONING":
+            return
+        if state == "STOPPED":
+            position = soap_text(renderer, "GetPositionInfo", [("InstanceID", 0)],
+                                 ("RelTime", "TrackDuration"))
+            elapsed = clock_seconds(position.get("RelTime"))
+            duration = clock_seconds(position.get("TrackDuration"))
+            if (index + 1 < len(items) and elapsed is not None and duration is not None and
+                    duration > 0 and elapsed >= duration - 3):
+                next_item = items[index + 1]
+                soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
+                    ("CurrentURI", next_item["uri"]), ("CurrentURIMetaData", next_item.get("metadata", ""))])
+                soap_call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)])
+                STATE.last_current[renderer_id] = next_item["uri"]
+                STATE.last_next.pop(renderer_id, None)
                 return
+        if STATE.last_current.get(renderer_id) != current:
             if state == "STOPPED":
                 soap_call(renderer, "Play", [("InstanceID", 0), ("Speed", 1)])
             STATE.last_current[renderer_id] = current
