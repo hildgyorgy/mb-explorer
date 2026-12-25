@@ -1,4 +1,4 @@
-export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, onPositionChange, onEnded }) {
+export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, onPositionChange, onEnded, onError }) {
   let currentAudio = audio;
   let directAudio;
   let meterContext;
@@ -84,6 +84,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
       bind("pause", () => onPlayingChange(false));
     }
     bind("ended", onEnded);
+    if (onError) bind("error", () => onError(element.error));
     for (const event of ["timeupdate", "durationchange", "loadedmetadata", "ratechange"]) bind(event, onPositionChange);
   }
   bindAudioEvents(audio);

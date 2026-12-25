@@ -121,6 +121,12 @@ try {
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [0, 0]);
   assert.equal(playbackChanges.length, 3);
+  let audioError = null;
+  const errorPlayback = createBrowserPlayback({ onError: (error) => { audioError = error; } });
+  errorPlayback.setSource({ kind: "url", value: "https://music.example/broken" });
+  elements.at(-1).error = { code: 4 };
+  elements.at(-1).dispatchEvent(new Event("error"));
+  assert.deepEqual(audioError, { code: 4 });
   elements[0].dispatchEvent(new Event("pause"));
   assert.equal(playbackChanges.length, 3);
 
