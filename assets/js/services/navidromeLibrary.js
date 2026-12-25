@@ -1,6 +1,8 @@
 import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
 
 const PAGE_SIZE = 500;
+const ALBUM_DETAILS_TIMEOUT_MS = 10_000;
+const CATALOG_PAGE_TIMEOUT_MS = 30_000;
 
 function key(value) {
   return String(value || "").trim().toLowerCase();
@@ -64,7 +66,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
   async function load() {
     const seen = new Set();
     for (let offset = 0; ;) {
-      const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE });
+      const result = await request("getAlbumList2", { type: "alphabeticalByName", offset, size: PAGE_SIZE }, CATALOG_PAGE_TIMEOUT_MS);
       if (!isCurrent()) return;
       const albums = result.albumList2?.album || [];
       if (!albums.length) break;
@@ -184,7 +186,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
   async function prepareRelease(releaseMbid) {
     const album = getAlbum(releaseMbid);
     if (!album) return null;
-    const detail = await request("getAlbum", { id: album.providerAlbumId });
+    const detail = await request("getAlbum", { id: album.providerAlbumId }, ALBUM_DETAILS_TIMEOUT_MS);
     if (!isCurrent()) return null;
     const mapped = mapAlbum(detail.album || {}, detail.album?.song || []);
     if (!mapped) return album;
