@@ -1,4 +1,5 @@
 import { matchNavidromeTrack, positiveInteger } from "./navidromeMatching.mjs";
+import { scoreAlbumSearch } from "../core/albumSearchScoring.js";
 
 const PAGE_SIZE = 500;
 const ALBUM_DETAILS_TIMEOUT_MS = 10_000;
@@ -137,6 +138,7 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
     };
     const comma = query.indexOf(",");
     let matches;
+    const trackSearchTitles = new Map();
     if (comma === -1) {
       const words = tokens(query);
       if (!words.length) return [];
@@ -150,9 +152,12 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
             query: String(query).trim(), songCount: 100, albumCount: 0, artistCount: 0,
           }, 2500);
           if (!isCurrent()) return [];
-          const albumIds = new Set((result.searchResult3?.song || [])
-            .filter((song) => includesAll(song.title, words))
-            .map((song) => song.albumId));
+          const matchingSongs = (result.searchResult3?.song || []).filter((song) => includesAll(song.title, words));
+          const albumIds = new Set(matchingSongs.map((song) => song.albumId));
+          matchingSongs.forEach((song) => {
+            if (!trackSearchTitles.has(song.albumId)) trackSearchTitles.set(song.albumId, []);
+            trackSearchTitles.get(song.albumId).push(song.title);
+          });
           catalog.forEach((album) => {
             if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
           });
@@ -180,9 +185,12 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
             query: title, songCount: 100, albumCount: 0, artistCount: 0,
           }, 2500);
           if (!isCurrent()) return [];
-          const albumIds = new Set((result.searchResult3?.song || [])
-            .filter((song) => includesAll(song.title, titleWords))
-            .map((song) => song.albumId));
+          const matchingSongs = (result.searchResult3?.song || []).filter((song) => includesAll(song.title, titleWords));
+          const albumIds = new Set(matchingSongs.map((song) => song.albumId));
+          matchingSongs.forEach((song) => {
+            if (!trackSearchTitles.has(song.albumId)) trackSearchTitles.set(song.albumId, []);
+            trackSearchTitles.get(song.albumId).push(song.title);
+          });
           candidates.forEach((album) => {
             if (albumIds.has(album.providerAlbumId)) matchedAlbums.add(album);
           });
@@ -193,12 +201,23 @@ export function createNavidromeLibrary({ request, streamUrl, rendererStreamUrl, 
       }
       matches = [...matchedAlbums];
     }
-    return matches.slice(0, limit).map((album) => ({
+    return matches
+      .map((album) => ({
+        album,
+        match: scoreAlbumSearch({
+          ...album,
+          tracks: [...album.tracks, ...(trackSearchTitles.get(album.providerAlbumId) || []).map((title) => ({ title }))],
+        }, query),
+      }))
+      .filter(({ match }) => !!match)
+      .sort((left, right) => right.match.score - left.match.score)
+      .slice(0, limit)
+      .map(({ album }) => ({
       mbid: album.album_mbid,
       title: `${album.artist_name} — ${album.album_name}`,
       sub: [album.release_year, album.media_format, "NAVIDROME"].filter(Boolean).join(" · "),
       source: "navidrome",
-    }));
+      }));
   }
 
   async function prepareRelease(releaseMbid) {

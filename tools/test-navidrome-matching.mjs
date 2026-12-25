@@ -72,5 +72,24 @@ assertEqual((await searchLibrary.search("Moonlight"))[0]?.mbid, releaseId);
 assertEqual(searchRequests.filter(({ name }) => name === "search3").length, searchCount);
 assertEqual((await searchLibrary.search("Artist, Moonlight"))[0]?.mbid, releaseId);
 
+const rankedAlbums = Array.from({ length: 120 }, (_, index) => ({
+  id: `prefix-${index}`,
+  name: `A Love Story ${String(index).padStart(3, "0")}`,
+  artist: "Various Artists",
+  musicBrainzId: `01234567-1234-4123-8123-${String(index).padStart(12, "0")}`,
+}));
+rankedAlbums.push({ id: "exact", name: "Love", artist: "Artist", musicBrainzId: "99999999-9999-4999-8999-999999999999" });
+const rankingLibrary = createNavidromeLibrary({
+  request: async (name, params) => {
+    if (name === "getAlbumList2") return { albumList2: { album: params.offset ? [] : rankedAlbums } };
+    return { searchResult3: { song: [] } };
+  },
+  streamUrl: () => "",
+  rendererStreamUrl: () => "",
+  isCurrent: () => true,
+});
+await rankingLibrary.load();
+assertEqual((await rankingLibrary.search("love", 50))[0]?.title, "Artist — Love");
+
 if (typeof console !== "undefined") console.log("Navidrome matching regressions passed.");
 else if (typeof print === "function") print("Navidrome matching regressions passed.");
