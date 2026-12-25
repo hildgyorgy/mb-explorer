@@ -55,6 +55,16 @@ assert.deepEqual(await upnp.getRendererState(activeRenderer, controller.signal),
 assert.equal(requests[1].options.signal, controller.signal);
 await upnp.setBridgePlayback(activeRenderer, true);
 await upnp.setBridgePlayback(activeRenderer, false);
+globalThis.fetch = async () => ({
+  ok: false,
+  status: 400,
+  json: async () => ({ error: "Navidrome stream rejected https://music.example/rest/stream.view?token=secret" }),
+});
+await assert.rejects(upnp.setBridgeQueue(activeRenderer, []), (error) => {
+  assert.match(error.message, /Navidrome stream rejected/);
+  assert.doesNotMatch(error.message, /https:\/\/|token=secret/);
+  return true;
+});
 assert.ok(requests.every(({ options }) => options.headers.Authorization === "Bearer fixture-code"));
 assert.deepEqual(requests.map(({ url }) => url.href), [
   `${remote}/renderers/uuid%3Aavm/seek`,

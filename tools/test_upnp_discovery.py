@@ -320,6 +320,23 @@ class DiscoveryTests(unittest.TestCase):
             bridge.poll_renderer_queue(renderer, items)
             self.assertEqual(sum(action == "SetNextAVTransportURI" for action, _ in calls), 1)
 
+    def test_queue_reports_disallowed_navidrome_address_without_echoing_url(self):
+        state = bridge.BridgeState()
+        state.renderers["test"] = {"id": "test"}
+        handler = bridge.Handler.__new__(bridge.Handler)
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.headers = self.control_headers
+        handler.path = "/renderers/test/queue"
+        stream_url = "https://private.example/rest/stream.view?token=secret"
+        handler.read_json = lambda: {"items": [{"trackId": "track-1", "uri": stream_url}]}
+        replies = []
+        handler.send_json = lambda status, payload: replies.append((status, payload))
+        with patch.object(bridge, "STATE", state):
+            handler.do_POST()
+        self.assertEqual(replies[0][0], 400)
+        self.assertIn("Configure Navidrome URLs", replies[0][1]["error"])
+        self.assertNotIn(stream_url, replies[0][1]["error"])
+
     def test_transient_set_next_failure_is_retried(self):
         state = bridge.BridgeState()
         renderer = {"id": "test"}

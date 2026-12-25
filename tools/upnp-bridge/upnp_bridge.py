@@ -880,8 +880,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "unknown action"})
         except KeyError:
             self.send_json(404, {"error": "Renderer not found"})
-        except ValueError:
-            self.send_json(400, {"error": "Invalid request or Navidrome stream endpoint"})
+        except ValueError as error:
+            if str(error) == "Navidrome stream endpoint is not allowed by the Bridge settings":
+                self.send_json(400, {"error": "Navidrome stream address is not allowed. Configure Navidrome URLs in the Bridge menu."})
+            else:
+                self.send_json(400, {"error": "Invalid request or Navidrome stream endpoint"})
         except Exception:
             self.send_json(502, {"error": "Renderer command failed"})
 

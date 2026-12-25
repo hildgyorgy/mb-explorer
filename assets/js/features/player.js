@@ -16,6 +16,9 @@ import { createRemotePlaybackCommands } from "./remotePlaybackCommands.js";
 import { createStereoMeter } from "../ui/stereoMeter.js";
 
 const browserPlayback = createBrowserPlayback({
+  onError() {
+    setPlaybackError("The audio stream stopped unexpectedly. Try the track again or choose another output.");
+  },
   onPlayingChange(playing) {
     syncPlayerUi();
     if (activeLocalSource) mediaSession.setPlaybackState(playing ? "playing" : "paused");
@@ -38,6 +41,7 @@ let activeLocalSource = null;
 let playRequestId = 0;
 let volumeControl = null;
 let stereoMeter = null;
+let playbackError = "";
 const mediaSession = createMediaSessionController({
   onPlay: () => controlSystemPlayback(true),
   onPause: () => controlSystemPlayback(false),
@@ -144,6 +148,7 @@ function syncMiniPlayer() {
     currentTime,
     duration,
     meterAvailable,
+    statusMessage: playbackError,
   });
   stereoMeter?.update(meterAvailable, playing, browserPlayback.hasMeterSignal);
   if (!entry && playableTrackCount === 0) volumeControl.close();
@@ -195,9 +200,11 @@ async function playIndex(index) {
     }
     if (resuming) await browserPlayback.toggle();
     else await browserPlayback.setPlaying(true);
+    setPlaybackError("");
   } catch (error) {
     if (requestId !== playRequestId) return;
     console.warn(resuming ? "Could not resume local track:" : "Could not play local track:", error);
+    setPlaybackError("Could not start playback. Check the selected file or stream and try again.");
     clearCurrentPlayback();
   }
 }
@@ -218,6 +225,7 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
     await queueRequest;
   } catch (error) {
     console.warn("Could not set the remote playback queue:", error);
+    setPlaybackError(`Could not start on the renderer. Browser audio was stopped. ${error?.message || "Check the renderer and Navidrome settings."}`);
     return;
   }
   if (sessionId !== remoteCommands.sessionId || requestId !== playRequestId) return;
@@ -226,7 +234,13 @@ async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue
   remoteStatePoller.start();
   syncPlayerUi();
   mediaSession.updateMetadata(entry, currentQueue.coverImages);
+  setPlaybackError("");
   return remoteCommands.setPlaying(true);
+}
+
+function setPlaybackError(message) {
+  playbackError = String(message || "").replace(/https?:\/\/\S+/gi, "[address]");
+  syncMiniPlayer();
 }
 
 function applyRemoteState(state) {

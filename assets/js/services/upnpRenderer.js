@@ -73,9 +73,14 @@ function bridgeOptions(options, pairingCode) {
   };
 }
 
-function checkBridgeResponse(response, action) {
+async function checkBridgeResponse(response, action) {
   if (response.status === 401) throw new Error("The Bridge rejected the pairing code. Check Output settings.");
-  if (!response.ok) throw new Error(`${action} returned HTTP ${response.status}.`);
+  if (!response.ok) {
+    let message = "";
+    try { message = String((await response.json())?.error || ""); } catch (error) { /* response may not contain JSON */ }
+    message = message.replace(/https?:\/\/\S+/gi, "[address]").trim();
+    throw new Error(message || `${action} returned HTTP ${response.status}.`);
+  }
 }
 
 export async function discoverBridgeRenderers(bridgeUrl = getBridgeUrl(), pairingCode) {
@@ -92,7 +97,7 @@ export async function discoverBridgeRenderers(bridgeUrl = getBridgeUrl(), pairin
     }
     throw error;
   }
-  checkBridgeResponse(response, "UPnP Bridge");
+  await checkBridgeResponse(response, "UPnP Bridge");
   const payload = await response.json();
   if (payload.protocol !== 2) throw new Error("Update the Bridge to use pairing and playback with this version of Explorer.");
   if (pairingCode !== undefined) {
@@ -135,7 +140,7 @@ async function bridgeRequest(target, path, options = {}, action = "Bridge reques
     `${target.bridgeUrl}/renderers/${encodeURIComponent(target.id)}/${path}`,
     bridgeOptions(options, target.pairingCode)
   );
-  checkBridgeResponse(response, action);
+  await checkBridgeResponse(response, action);
   return response;
 }
 

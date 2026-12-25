@@ -2457,6 +2457,21 @@ body.has-mini-player {
   animation: mini-player-in 180ms ease-out both;
 }
 
+.mini-player-status:not([hidden]) {
+  position: absolute;
+  right: max(var(--mini-player-gutter), env(safe-area-inset-right));
+  bottom: calc(100% + 8px);
+  max-width: min(520px, calc(100vw - 2 * var(--mini-player-gutter)));
+  margin: 0;
+  padding: 9px 13px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px var(--floating-glass-shadow);
+  font-size: 12px;
+}
+
 :root[data-theme="dark"] .mini-player {
   --text: #e7ede2;
   --muted: #b2c5bd;

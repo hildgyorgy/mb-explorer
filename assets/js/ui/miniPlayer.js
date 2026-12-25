@@ -80,6 +80,7 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
         </div>
       </div>
     </div>
+    <p class="mini-player-status" role="status" aria-live="polite" hidden></p>
     <div class="mini-player-main">
       <span class="mini-player-title"></span>
       <button class="mini-player-button mini-player-meter" type="button" aria-label="Open stereo meter" aria-haspopup="dialog" aria-expanded="false" title="Stereo meter" hidden>${ICONS.meter}</button>
@@ -110,13 +111,18 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
   return miniPlayer;
 }
 
-export function renderMiniPlayer(player, { entry, playableTrackCount, playing, source, rendererName, currentTime, duration, meterAvailable }) {
+export function renderMiniPlayer(player, { entry, playableTrackCount, playing, source, rendererName, currentTime, duration, meterAvailable, statusMessage = "" }) {
   const hasTrack = !!entry;
   const visible = hasTrack || playableTrackCount > 0;
   player.hidden = !visible;
   player.querySelector(".mini-player-meter").hidden = !meterAvailable;
   document.body.classList.toggle("has-mini-player", visible);
   if (!visible) return;
+  const status = player.querySelector(".mini-player-status");
+  if (status) {
+    status.textContent = statusMessage;
+    status.hidden = !statusMessage;
+  }
 
   const toggle = player.querySelector(".mini-player-toggle");
   toggle.innerHTML = playing ? ICONS.pause : ICONS.play;
