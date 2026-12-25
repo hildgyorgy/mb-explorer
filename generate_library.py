@@ -158,8 +158,8 @@ def build_album_report(metadata, total_file_count):
 def report_from_indexed_album(album):
     metadata = [
         {
-            "artist_name": album.get("artist_name"),
-            "album_name": album.get("album_name"),
+            "artist_name": track.get("source_artist_name", album.get("artist_name")),
+            "album_name": track.get("source_album_name", album.get("album_name")),
             "album_mbid": track.get("release_tag", album.get("album_mbid")),
             "track_mbid": track.get("track_mbid"),
             "release_track_mbid": track.get("release_track_mbid"),
@@ -471,7 +471,8 @@ def album_is_unchanged(album, folder_path, audio_files):
     for filename in audio_files:
         track = tracks_by_name[filename]
         modified_ns = track.get("modified_ns")
-        if "release_tag" not in track or "file_size" not in track or type(modified_ns) is not int:
+        if ("release_tag" not in track or "source_artist_name" not in track or
+                "source_album_name" not in track or "file_size" not in track or type(modified_ns) is not int):
             return False
         file_stat = os.stat(os.path.join(folder_path, filename))
         if (
@@ -534,6 +535,8 @@ def main():
                 "filename": metadata["filename"],
                 "title": metadata["title"],
                 "release_tag": metadata["album_mbid"],
+                "source_artist_name": metadata["artist_name"] or "",
+                "source_album_name": metadata["album_name"] or "",
                 "track_mbid": metadata["track_mbid"],
                 "release_track_mbid": metadata["release_track_mbid"],
                 "codec": metadata["codec"],

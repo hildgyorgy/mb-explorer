@@ -23,6 +23,8 @@ class LibraryIndexReuseTests(unittest.TestCase):
             "filename": self.filename,
             "file_size": self.stat.st_size if size is None else size,
             "release_tag": None,
+            "source_artist_name": "Test Artist",
+            "source_album_name": "Test Album",
             "modified_ns": modified_ns,
         }]}
         return album_is_unchanged(album, self.folder, [self.filename])

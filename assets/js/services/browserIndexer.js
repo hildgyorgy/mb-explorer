@@ -395,6 +395,7 @@ function albumIsUnchanged(album, audioEntries) {
   return audioEntries.every(({ file }) => {
     const track = tracksByName.get(file.name);
     if (!track || !Object.hasOwn(track, "release_tag") ||
+        !Object.hasOwn(track, "source_artist_name") || !Object.hasOwn(track, "source_album_name") ||
         track.file_size !== file.size || track.modified_ns == null) return false;
 
     try {
@@ -495,6 +496,8 @@ export async function buildLibraryIndex(filesByPath, onProgress = () => {}) {
         filename: metadata.filename,
         title: metadata.title,
         release_tag: metadata.album_mbid,
+        source_artist_name: metadata.artist_name || "",
+        source_album_name: metadata.album_name || "",
         track_mbid: metadata.track_mbid,
         release_track_mbid: metadata.release_track_mbid,
         codec: metadata.codec,

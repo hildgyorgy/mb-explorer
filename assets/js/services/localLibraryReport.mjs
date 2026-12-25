@@ -69,8 +69,8 @@ export function reportEntryFromIndexedAlbum(album) {
   const tracks = Array.isArray(album?.tracks) ? album.tracks : [];
   return buildLocalAlbumReport(tracks.map((track) => ({
     metadata: {
-      artist_name: album?.artist_name,
-      album_name: album?.album_name,
+      artist_name: Object.hasOwn(track || {}, "source_artist_name") ? track.source_artist_name : album?.artist_name,
+      album_name: Object.hasOwn(track || {}, "source_album_name") ? track.source_album_name : album?.album_name,
       album_mbid: Object.hasOwn(track || {}, "release_tag") ? track.release_tag : album?.album_mbid,
       track_mbid: track?.track_mbid,
       release_track_mbid: track?.release_track_mbid,

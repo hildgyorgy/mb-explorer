@@ -101,6 +101,55 @@ try {
   const reused = await buildLibraryIndex(files);
   assert.equal(reused.reusedAlbumCount, mixed.library.length);
   assert.deepEqual(reused.report.albums, mixed.report.albums);
+
+  const replaceEqualLength = (bytes, before, after) => {
+    assert.equal(before.length, after.length);
+    const result = Buffer.from(bytes);
+    const offset = result.indexOf(Buffer.from(before));
+    assert.ok(offset >= 0, `Fixture contains ${before}`);
+    result.write(after, offset, "ascii");
+    return result;
+  };
+  const baseFlac = Buffer.from(await readFile(fileURLToPath(new URL("01 FLAC/track.flac", fixtures))));
+  const metadataCases = [
+    ["Different artists", [
+      replaceEqualLength(baseFlac, "Test Artist", "Artist One!"),
+      replaceEqualLength(baseFlac, "Test Artist", "Artist Two!"),
+    ], "album artist differs between files"],
+    ["Different titles", [
+      Buffer.from(baseFlac),
+      replaceEqualLength(baseFlac, "FLAC fixture", "Other title!"),
+    ], "album title differs between files"],
+    ["Missing artists", [
+      replaceEqualLength(baseFlac, "ARTIST", "XXXXXX"),
+      replaceEqualLength(baseFlac, "ARTIST", "XXXXXX"),
+    ], "album artist missing"],
+  ];
+  for (const [name, tracks] of metadataCases) {
+    for (const [index, bytes] of tracks.entries()) {
+      const filename = `${String.fromCharCode(97 + index)}.flac`;
+      const path = join(folder, name, filename);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, bytes);
+      const timestamp = new Date("2024-01-02T00:00:00.125Z");
+      await utimes(path, timestamp, timestamp);
+      files.set(`${name}/${filename}`, new File([bytes], filename, { lastModified: (await stat(path)).mtimeMs }));
+    }
+  }
+  const firstPass = await buildLibraryIndex(files);
+  for (const [name, , expectedIssue] of metadataCases) {
+    assert.ok(firstPass.report.albums.some(({ issues, trackCount }) => issues.includes(expectedIssue) && trackCount === 2), name);
+  }
+  runPythonIndexer();
+  const pythonFirstReport = JSON.parse(await readFile(reportPath, "utf8")).albums;
+  assert.deepEqual(pythonFirstReport, firstPass.report.albums);
+  files.set("library.json", new File([await readFile(indexPath)], "library.json"));
+  const secondPass = await buildLibraryIndex(files);
+  assert.equal(secondPass.reusedAlbumCount, firstPass.library.length);
+  assert.deepEqual(secondPass.report.albums, firstPass.report.albums);
+  await writeFile(indexPath, JSON.stringify(secondPass.library));
+  runPythonIndexer();
+  assert.deepEqual(JSON.parse(await readFile(reportPath, "utf8")).albums, firstPass.report.albums);
 } finally {
   await rm(folder, { recursive: true, force: true });
 }
