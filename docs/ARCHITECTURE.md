@@ -29,7 +29,7 @@ Release pages use MusicBrainz metadata and Cover Art Archive images. Track detai
 
 The artist popup fetches fresh artist data and release groups each time it opens. Release groups arrive in 100-item pages and are shown as they arrive, even if artist details fail. Artist details and failed discography pages can be retried independently. A failed page leaves the groups already fetched visible with an incomplete-list notice. Artist and release-group responses are not retained across popup openings. Release availability is checked after the group list completes.
 
-`releaseViewModel.js` prepares release metadata, artwork and playback matches. `releasePage.js` applies the result to the page and connects its controls after checking that the navigation request is still current.
+`releaseViewModel.js` prepares release metadata and artwork separately from playback matches. `releasePage.js` applies the result and connects its controls after checking that the navigation request is still current. While a release stays open, library state and source changes refresh only playback matches; track details, tabs and scroll position remain in place. A generation check discards stale match results.
 
 On two-column release headers, long metadata adds space below the cover controls. Their gap from the artwork stays at 35 px in Focus and 26 px in the wide Desktop workspace. Mobile keeps the cover, metadata and controls in that order.
 

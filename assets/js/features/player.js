@@ -322,3 +322,7 @@ export function leaveTrackPlaybackView() {
   viewedRelease = null;
   syncMiniPlayer();
 }
+
+export function refreshTrackPlaybackView() {
+  syncPlayerUi();
+}

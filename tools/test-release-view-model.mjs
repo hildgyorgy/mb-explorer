@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { prepareReleaseView } from "../assets/js/features/releaseViewModel.js";
-import { connectNavidrome } from "../assets/js/services/navidrome.js";
+import { prepareReleasePlayback, prepareReleaseView } from "../assets/js/features/releaseViewModel.js";
+import { connectNavidrome, disconnectNavidrome } from "../assets/js/services/navidrome.js";
 import { renderHeader } from "../assets/js/ui/render.js";
 
 globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
@@ -45,7 +45,6 @@ await connectNavidrome({
 const playable = await prepareReleaseView(release);
 assert.equal(playable.viewState.localTrackCount, 1);
 assert.equal(playable.flatTracks[0].localTrack.track.providerItemId, song.id);
-
 loadAlbum = async () => { throw new Error("Offline"); };
 const warn = console.warn;
 try {
@@ -70,5 +69,12 @@ const stale = prepareReleaseView(release, () => current);
 current = false;
 finishLoad(response({ album: { ...album, song: [song] } }));
 assert.equal(await stale, null);
+loadAlbum = async () => response({ album: { ...album, song: [song] } });
+const disconnected = prepareReleasePlayback(release.rel, playable.flatTracks);
+disconnectNavidrome();
+const disconnectedResult = await disconnected;
+assert.equal(disconnectedResult.localRelease, false);
+assert.equal(disconnectedResult.localTrackCount, 0);
+assert.equal(playable.flatTracks[0].isLocal, false);
 
 console.log("Release view preparation handles playable, unavailable, and stale library data.");

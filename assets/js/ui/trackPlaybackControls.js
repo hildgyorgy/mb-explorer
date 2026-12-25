@@ -1,12 +1,32 @@
-export function bindTrackPlaybackControls(root, onToggleTrack) {
-  root.querySelectorAll(".track-play").forEach((button) => {
-    button.addEventListener("click", async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
+const boundRoots = new WeakSet();
+const boundButtons = new WeakSet();
 
-      const index = Number(button.dataset.playTrack);
-      if (Number.isInteger(index)) await onToggleTrack(index);
-    });
+function bindButton(button, onToggleTrack) {
+  if (boundButtons.has(button)) return;
+  boundButtons.add(button);
+  button.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const index = Number(button.dataset.playTrack);
+    if (Number.isInteger(index)) await onToggleTrack(index);
+  });
+}
+
+export function bindTrackPlaybackControls(root, onToggleTrack) {
+  if (boundRoots.has(root)) return;
+  boundRoots.add(root);
+  if (!root.addEventListener) {
+    root.querySelectorAll(".track-play").forEach((button) => bindButton(button, onToggleTrack));
+    return;
+  }
+  root.querySelectorAll(".track-play").forEach((button) => bindButton(button, onToggleTrack));
+  root.addEventListener("click", async (event) => {
+    const button = event.target.closest(".track-play");
+    if (!button || !root.contains(button) || boundButtons.has(button)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const index = Number(button.dataset.playTrack);
+    if (Number.isInteger(index)) await onToggleTrack(index);
   });
 }
 

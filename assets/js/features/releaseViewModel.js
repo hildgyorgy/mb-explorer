@@ -38,37 +38,12 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
     if (recordingId) recordingCounts.set(recordingId, (recordingCounts.get(recordingId) || 0) + 1);
   }));
   const flatTracks = [];
-  let localAlbum = getLocalAlbum(rel.id);
-  let navidromeLookupFailed = false;
-  const activeSource = getActiveLibrarySource();
-  if (activeSource === "navidrome" && isNavidromeConnected()) {
-    try {
-      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
-    } catch (error) {
-      if (!isCurrent()) return null;
-      console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
-      localAlbum = null;
-      navidromeLookupFailed = true;
-    }
-  }
-  if (!isCurrent()) return null;
-  let localTrackCount = 0;
-
   const mediaWithTracks = media.map((medium, mediumIndex) => {
     const tracks = (medium.tracks || []).map((releaseTrack) => {
       // On multi-medium releases (including hybrid SACDs), recording identity
       // alone cannot identify the physical layer. Require disc + track there.
       const allowRecordingFallback = media.length === 1 &&
         recordingCounts.get(releaseTrack.recording?.id) === 1;
-      const localTrack = localAlbum
-        ? activeSource === "navidrome"
-          ? getNavidromeTrack(rel.id, releaseTrack.recording?.id, medium.position ?? mediumIndex + 1, releaseTrack.position,
-            allowRecordingFallback)
-          : getLocalTrack(rel.id, releaseTrack.recording?.id, releaseTrack.id)
-        : null;
-      const isLocal = !!(localTrack?.file || localTrack?.playbackUrl);
-      if (isLocal) localTrackCount += 1;
-
       const track = {
         pos: releaseTrack.position,
         title: releaseTrack.title,
@@ -77,8 +52,11 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
         ),
         len: fmtMs(releaseTrack.length),
         rec: releaseTrack.recording,
-        isLocal,
-        localTrack,
+        isLocal: false,
+        localTrack: null,
+        releaseTrackId: releaseTrack.id,
+        mediumPosition: medium.position ?? mediumIndex + 1,
+        allowRecordingFallback,
         _i: flatTracks.length,
       };
       flatTracks.push(track);
@@ -93,13 +71,12 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
       tracks,
     };
   });
-
-  const localRelease = !!localAlbum;
+  const playback = await prepareReleasePlayback(rel, flatTracks, isCurrent);
+  if (!playback) return null;
   return {
     header: {
       title, cover, releaseId: rel.id, artist, date, country, label, labelId, catno,
-      barcode, releaseNotes, streaming, localRelease, localTrackCount, navidromeLookupFailed,
-      totalTrackCount: flatTracks.length,
+      barcode, releaseNotes, streaming, ...playback, totalTrackCount: flatTracks.length,
     },
     annotation,
     coverState: { gallery, index: coverIndex },
@@ -110,8 +87,36 @@ export async function prepareReleaseView({ rel, cover, covers }, isCurrent = () 
       versionsBuilt: false,
       releaseGroupId: rel["release-group"]?.id || "",
       currentReleaseId: rel.id || "",
-      localRelease,
-      localTrackCount,
+      localRelease: playback.localRelease,
+      localTrackCount: playback.localTrackCount,
     },
   };
+}
+
+export async function prepareReleasePlayback(rel, flatTracks, isCurrent = () => true) {
+  const activeSource = getActiveLibrarySource();
+  let localAlbum = activeSource === "navidrome" ? null : getLocalAlbum(rel.id);
+  let navidromeLookupFailed = false;
+  if (activeSource === "navidrome" && isNavidromeConnected()) {
+    try {
+      localAlbum = await prepareNavidromeRelease(rel.id) || getNavidromeAlbum(rel.id);
+    } catch (error) {
+      if (!isCurrent()) return null;
+      console.warn("Navidrome release lookup failed; showing MusicBrainz metadata.", error);
+      navidromeLookupFailed = true;
+    }
+  }
+  if (!isCurrent()) return null;
+  let localTrackCount = 0;
+  flatTracks.forEach((entry) => {
+    const localTrack = localAlbum
+      ? activeSource === "navidrome"
+        ? getNavidromeTrack(rel.id, entry.rec?.id, entry.mediumPosition, entry.pos, entry.allowRecordingFallback)
+        : getLocalTrack(rel.id, entry.rec?.id, entry.releaseTrackId)
+      : null;
+    entry.localTrack = localTrack;
+    entry.isLocal = !!(localTrack?.file || localTrack?.playbackUrl);
+    if (entry.isLocal) localTrackCount += 1;
+  });
+  return { localRelease: !!localAlbum, localTrackCount, navidromeLookupFailed };
 }
