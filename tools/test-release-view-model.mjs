@@ -45,6 +45,14 @@ await connectNavidrome({
 const playable = await prepareReleaseView(release);
 assert.equal(playable.viewState.localTrackCount, 1);
 assert.equal(playable.flatTracks[0].localTrack.track.providerItemId, song.id);
+loadAlbum = async () => response({ album: { ...album, song: [
+  { ...song, suffix: "MP3", bitRate: 320 },
+  { ...song, id: "song-lossless", suffix: "FLAC", bitDepth: 24, samplingRate: 96000 },
+] } });
+const duplicatedCopy = await prepareReleaseView(release);
+assert.equal(duplicatedCopy.viewState.localTrackCount, 1);
+assert.equal(duplicatedCopy.flatTracks[0].localTrack.track.providerItemId, "song-lossless");
+loadAlbum = async () => response({ album: { ...album, song: [song] } });
 loadAlbum = async () => { throw new Error("Offline"); };
 const warn = console.warn;
 try {

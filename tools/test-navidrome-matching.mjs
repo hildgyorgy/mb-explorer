@@ -14,6 +14,14 @@ assertEqual(matchNavidromeTrack([sacd], 2, 1, false), sacd);
 assertEqual(matchNavidromeTrack([sacd], 2, 1, true), sacd);
 assertEqual(matchNavidromeTrack([{ discNumber: null, trackNumber: null }], 1, 1, true)?.discNumber, null);
 assertEqual(matchNavidromeTrack([sacd, { ...sacd }], 2, 1, false), null);
+const mp3 = { discNumber: 1, trackNumber: 1, codec: "MP3", sample_rate: 44100, bitrate: 320000, providerItemId: "z-mp3" };
+const flac = { discNumber: 1, trackNumber: 1, codec: "FLAC", sample_rate: 44100, bit_depth: 16, providerItemId: "a-flac" };
+assertEqual(matchNavidromeTrack([mp3, flac], 1, 1, true), flac);
+assertEqual(matchNavidromeTrack([flac, mp3], 1, 1, true), flac);
+assertEqual(matchNavidromeTrack([
+  { trackNumber: 1, codec: "MP3", bitrate: 320000, providerItemId: "z" },
+  { trackNumber: 1, codec: "ALAC", sample_rate: 96000, bit_depth: 24, providerItemId: "a" },
+], 1, 1, true)?.providerItemId, "a");
 assertEqual(matchNavidromeTrack([{ discNumber: null, trackNumber: 1 }], 2, 1, false), null);
 assertEqual(matchNavidromeTrack([{ discNumber: 2, trackNumber: null }], 2, 1, false), null);
 assertEqual(matchNavidromeTrack([{ discNumber: 2, trackNumber: 1 }], 2, 2, true), null);
