@@ -494,10 +494,10 @@ def main():
     existing_library = load_existing_library(output_path)
 
     for root, dirs, files in os.walk(music_dir):
-        dirs.sort()
+        dirs[:] = sorted(directory for directory in dirs if not directory.startswith("."))
         audio_files = sorted(
             filename for filename in files
-            if filename.lower().endswith(SUPPORTED_EXTENSIONS)
+            if not filename.startswith(".") and filename.lower().endswith(SUPPORTED_EXTENSIONS)
         )
         if not audio_files:
             continue

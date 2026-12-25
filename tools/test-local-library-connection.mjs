@@ -55,6 +55,7 @@ const makeAlbum = (name, tracks) => ({ album_name: name, artist_name: "Artist", 
 const makeFiles = (folder, album, filenames) => [
   { name: "library.json", webkitRelativePath: `${folder}/library.json`, text: async () => JSON.stringify([album]) },
   ...filenames.map((name) => ({ name, webkitRelativePath: `${folder}/${name}`, text: async () => "" })),
+  { name: "deleted.flac", webkitRelativePath: `${folder}/.Trashes/501/deleted.flac`, text: async () => "" },
 ];
 const { bindLocalLibraryPicker, getLocalLibrary, getLocalTrack, searchLocalLibrary, getLocalLibrarySummary } =
   await import("../assets/js/services/localLibrary.js");

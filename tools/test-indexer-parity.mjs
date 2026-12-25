@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildLibraryIndex } from "../assets/js/services/browserIndexer.js";
+import { buildLibraryIndex, collectDirectoryHandle } from "../assets/js/services/browserIndexer.js";
 
 const fixtures = new URL("./fixtures/indexer/", import.meta.url);
 const pythonIndexer = fileURLToPath(new URL("../generate_library.py", import.meta.url));
@@ -37,8 +37,28 @@ try {
       lastModified: (await stat(path)).mtimeMs,
     }));
   }
+  const hiddenBytes = Buffer.from(await readFile(fileURLToPath(new URL("01 FLAC/track.flac", fixtures))));
+  const hiddenFile = new File([hiddenBytes], "._track.flac");
+  await writeFile(join(folder, "01 FLAC", hiddenFile.name), hiddenBytes);
+  files.set(`01 FLAC/${hiddenFile.name}`, hiddenFile);
+  const deletedPath = join(folder, ".Trashes", "501", "deleted.flac");
+  await mkdir(dirname(deletedPath), { recursive: true });
+  await writeFile(deletedPath, hiddenBytes);
+  files.set(".Trashes/501/deleted.flac", new File([hiddenBytes], "deleted.flac"));
+
+  const visibleFile = new File([hiddenBytes], "track.flac");
+  let hiddenRead = false;
+  const walked = await collectDirectoryHandle({ async *entries() {
+    yield [".Trashes", { kind: "directory", async *entries() { throw new Error("must not enter hidden directory"); } }];
+    yield ["visible.flac", { kind: "file", getFile: async () => visibleFile }];
+    yield ["._visible.flac", { kind: "file", getFile: async () => { hiddenRead = true; return visibleFile; } }];
+  } });
+  assert.deepEqual([...walked.keys()], ["visible.flac"]);
+  assert.equal(hiddenRead, false);
 
   const browser = await buildLibraryIndex(files);
+  assert.equal(browser.audioFileCount, 2);
+  assert.ok(browser.library.every(({ folder_path }) => !folder_path.startsWith(".")));
   assert.deepEqual(browser.warnings, []);
   assert.deepEqual(withoutFileTimestamps(browser.library), expected);
 

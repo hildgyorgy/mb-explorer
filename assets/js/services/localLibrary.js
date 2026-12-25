@@ -102,9 +102,13 @@ function detectedAlbumFolderCount() {
   for (const [relativePath, file] of selectedFilesByPath) {
     const name = String(file?.name || relativePath).toLowerCase();
     if (!SUPPORTED_AUDIO_EXTENSIONS.some((extension) => name.endsWith(extension))) continue;
+    const sourceSeparator = relativePath.indexOf("/");
+    const sourceId = sourceSeparator < 0 ? "" : relativePath.slice(0, sourceSeparator);
+    const sourcePath = relativePath.slice(sourceSeparator + 1);
+    if (sourcePath.split("/").some((part) => part.startsWith("."))) continue;
 
-    const slash = relativePath.lastIndexOf("/");
-    folders.add(slash === -1 ? "." : relativePath.slice(0, slash));
+    const slash = sourcePath.lastIndexOf("/");
+    folders.add(`${sourceId}/${slash === -1 ? "." : sourcePath.slice(0, slash)}`);
   }
 
   return folders.size;

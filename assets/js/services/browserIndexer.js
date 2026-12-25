@@ -337,7 +337,8 @@ async function mapWithConcurrency(items, concurrency, mapper) {
 function groupAudioEntries(filesByPath) {
   const folders = new Map();
   const audioEntries = [...filesByPath.entries()]
-    .filter(([, file]) => isAudioFile(file.name))
+    .filter(([relativePath, file]) => !relativePath.split("/").some((part) => part.startsWith(".")) &&
+      !String(file.name || "").startsWith(".") && isAudioFile(file.name))
     .sort(([pathA], [pathB]) => pathA.localeCompare(pathB));
 
   for (const [relativePath, file] of audioEntries) {
@@ -533,6 +534,7 @@ export async function collectDirectoryHandle(directoryHandle) {
   const files = new Map();
   async function walk(handle, prefix = "") {
     for await (const [name, entry] of handle.entries()) {
+      if (name.startsWith(".")) continue;
       const path = prefix ? `${prefix}/${name}` : name;
       if (entry.kind === "directory") await walk(entry, path);
       else files.set(path, await entry.getFile());
@@ -556,8 +558,9 @@ export function collectInputFiles(fileList) {
   const files = new Map();
   for (const file of Array.from(fileList || [])) {
     const parts = String(file.webkitRelativePath || file.name).split("/").filter(Boolean);
-    const relativePath = parts.length > 1 ? parts.slice(1).join("/") : parts.join("/");
-    if (relativePath) files.set(relativePath, file);
+    const relativeParts = parts.length > 1 ? parts.slice(1) : parts;
+    const relativePath = relativeParts.join("/");
+    if (relativePath && !relativeParts.some((part) => part.startsWith("."))) files.set(relativePath, file);
   }
   return files;
 }
