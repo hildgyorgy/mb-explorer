@@ -34,22 +34,7 @@ export function parsePerformersFromRecording(recording) {
 
     const isInstrument = typeLc === "instrument";
     const isPerformer = typeLc === "performer";
-    const isVocal =
-      typeLc === "vocal" ||
-      attrs.some((a) => {
-        const al = String(a).toLowerCase();
-        return [
-          "vocals",
-          "spoken vocals",
-          "narrator",
-          "soprano",
-          "mezzo-soprano",
-          "alto",
-          "tenor",
-          "baritone",
-          "bass",
-        ].includes(al);
-      });
+    const isVocal = typeLc === "vocal";
 
     const isExtra = EXTRA_PERFORMER_REL_TYPES.has(typeLc);
 
@@ -382,8 +367,7 @@ export async function renderTrackDetails(recording, work) {
 // ------------------------------------------------------------
 
 const EXCLUDE_ARTIST_REL_TYPES = new Set([
-  "instrument", "vocal", "performer", "composer", "lyricist", "librettist",
-  "arranger", "writer", "conductor", "orchestra", "ensemble",
+  "instrument", "vocal", "performer", "conductor", "orchestra", "ensemble",
   "choir", "chorus", "concertmaster", "leader", "soloist",
   "narrator", "spoken vocals", "performing orchestra",
 ]);
