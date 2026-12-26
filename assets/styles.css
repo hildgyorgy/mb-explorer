@@ -2321,6 +2321,18 @@ a:hover {
   padding-top: 12px;
 }
 
+.non-audio-track {
+  color: var(--muted);
+}
+
+.non-audio-label {
+  color: var(--meta);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .mov-num {
   width: 2ch;
   text-align: right;

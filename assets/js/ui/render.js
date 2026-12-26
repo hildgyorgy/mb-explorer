@@ -247,7 +247,9 @@ function renderMedium(m, mediaCount) {
   `;
 
   let lastComposer = "";
-  const rows = buildTrackRows(m.tracks).map((row) => {
+  const rows = [
+    m.pregap ? renderNonAudioTrack(m.pregap, "Pregap") : "",
+    ...buildTrackRows(m.tracks).map((row) => {
     if (row.type !== "work") {
       if (row.groupBreak) lastComposer = "";
       return renderTrackRow(row);
@@ -266,9 +268,16 @@ function renderMedium(m, mediaCount) {
         <td colspan="3" class="work-cell">${escHtml(row.work)}</td>
       </tr>
     `;
-  }).join("");
+    }),
+    ...(m.dataTracks || []).map((track) => renderNonAudioTrack(track, "Data track")),
+  ].join("");
 
   return header + rows;
+}
+
+function renderNonAudioTrack(track, label) {
+  const number = track?.number ?? track?.position ?? "";
+  return `<tr class="non-audio-track"><td class="num">${escHtml(number)}</td><td class="title"><span class="non-audio-label">${escHtml(label)}:</span> ${escHtml(track?.title || "")}</td><td class="len">${escHtml(track?.length ? fmtMs(track.length) : "")}</td></tr>`;
 }
 
 function renderTrackRow(row) {

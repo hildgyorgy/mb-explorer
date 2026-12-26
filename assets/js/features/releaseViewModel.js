@@ -70,6 +70,8 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
       title: medium.title || "",
       trackCount: tracks.length,
       tracks,
+      pregap: medium.pregap || null,
+      dataTracks: Array.isArray(medium["data-tracks"]) ? medium["data-tracks"] : [],
     };
   });
   const playback = await prepareReleasePlayback(rel, flatTracks, isCurrent, requestedMbid);
