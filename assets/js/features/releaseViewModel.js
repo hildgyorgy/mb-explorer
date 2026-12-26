@@ -4,7 +4,7 @@ import { getLocalAlbum, getLocalTrack } from "../services/localLibrary.js";
 import { getActiveLibrarySource } from "../core/librarySource.js";
 import { getNavidromeAlbum, getNavidromeTrack, isNavidromeConnected, prepareNavidromeRelease } from "../services/navidrome.js";
 
-export async function prepareReleaseView({ rel, requestedMbid = "", cover, covers }, isCurrent = () => true) {
+export async function prepareReleaseView({ rel, requestedMbid = "", cover, covers, coverStatus }, isCurrent = () => true) {
   const title = rel.title || "(untitled)";
   const artist = artistCreditToText(rel["artist-credit"]);
   const date = rel.date || rel["release-events"]?.[0]?.date || "";
@@ -16,6 +16,21 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
   const catno = labelInfo?.["catalog-number"] || "";
   const barcode = rel.barcode || "";
   const releaseNotes = String(rel.disambiguation || "").trim();
+  const labelCredits = (Array.isArray(rel["label-info"]) ? rel["label-info"] : [])
+    .map((entry) => ({
+      name: String(entry?.label?.name || "").trim(),
+      id: String(entry?.label?.id || "").trim(),
+      catalogNumber: String(entry?.["catalog-number"] || "").trim(),
+    }))
+    .filter((entry) => entry.name || entry.catalogNumber);
+  const uniqueLabelCredits = [...new Map(labelCredits.map((entry) => [`${entry.id}|${entry.name}|${entry.catalogNumber}`, entry])).values()];
+  const releaseEvents = (Array.isArray(rel["release-events"]) ? rel["release-events"] : [])
+    .map((event) => ({
+      date: String(event?.date || "").trim(),
+      country: String(event?.area?.name || event?.country || "").trim(),
+    }))
+    .filter((event) => event.date || event.country);
+  const uniqueReleaseEvents = [...new Map(releaseEvents.map((event) => [`${event.date}|${event.country}`, event])).values()];
 
   const annotation = (rel.annotation || "").trim();
   const streaming = pickStreamingLinksFromRelease(rel);
@@ -80,7 +95,8 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
   return {
     header: {
       title, cover, releaseId: rel.id, artist, date, country, label, labelId, catno,
-      barcode, releaseNotes, streaming, ...playback, totalTrackCount: flatTracks.length,
+      labelCredits: uniqueLabelCredits, releaseEvents: uniqueReleaseEvents,
+      barcode, releaseNotes, streaming, coverStatus, ...playback, totalTrackCount: flatTracks.length,
     },
     annotation,
     recordingRelationsStatus: rel.recordingRelationsStatus || null,

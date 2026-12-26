@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { loadRecordingWorks, renderTrackDetails } from "../assets/js/features/trackDetails.js";
+import { getWorkHierarchyLines, loadRecordingWorks, renderTrackDetails } from "../assets/js/features/trackDetails.js";
 
 const artistCredit = (id, name) => ({ "target-type": "artist", type: "composer", artist: { id, name }, "target-credit": `Credited ${name}` });
 const firstId = "11111111-1111-4111-8111-111111111111";
@@ -30,5 +30,29 @@ assert.match(html, /Credited Composer One/);
 assert.match(html, /Credited Composer Two/);
 assert.match(html, /work \(partial\)/);
 assert.match(html, /work \(medley\)/);
+
+const hierarchy = ["Suite", "Act", "Scene", "Part", "Movement"].map((title, index) => ({
+  id: `${index + 1}`.padStart(8, "0") + "-1111-4111-8111-111111111111",
+  title,
+}));
+globalThis.fetch = async (input) => {
+  const id = new URL(input).pathname.split("/").at(-1);
+  const index = hierarchy.findIndex((entry) => entry.id === id);
+  if (index < 0) return { ok: false, status: 404, statusText: "Missing", headers: { get() { return null; } } };
+  const preferred = hierarchy[index - 1];
+  const alternate = { id: "99999999-1111-4111-8111-111111111111", title: "Alternate parent" };
+  return { ok: true, json: async () => ({ ...hierarchy[index], relations: [
+    ...(preferred ? [{ type: "parts", direction: "backward", target_type: "work", work: alternate }] : []),
+    ...(preferred ? [{ type: "parts", direction: "backward", target_type: "work", work: preferred }] : []),
+  ] }) };
+};
+const leaf = {
+  ...hierarchy.at(-1),
+  relations: [
+    { type: "parts", direction: "backward", target_type: "work", work: hierarchy.at(-2) },
+    { type: "parts", direction: "backward", target_type: "work", work: { id: "99999999-1111-4111-8111-111111111111", title: "Alternate parent" } },
+  ],
+};
+assert.deepEqual(await getWorkHierarchyLines(leaf), hierarchy.map(({ title }) => title));
 
 console.log("Recording work credits remain independent when one work lookup fails.");

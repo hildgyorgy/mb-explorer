@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { artistCreditToLinks, artistPanelLink, mbRecordingLink } from "../assets/js/core/mbLinks.js";
 import { digitalReleasesNewestFirst, discogsOnlyLinks, mergeDigitalStreamingLinks, pickStreamingLinksFromRelease } from "../assets/js/core/streamingLinks.js";
-import { renderHeader, renderReleaseLevelCredits } from "../assets/js/ui/render.js";
+import { renderAnnotation, renderHeader, renderReleaseLevelCredits } from "../assets/js/ui/render.js";
 
 const credit = artistCreditToLinks([{ name: "Artist", joinphrase: '<img src=x onerror="alert(1)">' }]);
 assert.ok(!credit.includes("<img"));
@@ -19,6 +19,13 @@ assert.ok(header.includes(`href="https://musicbrainz.org/release/${mbid}"`));
 assert.ok(header.includes("Release &lt;title&gt;"));
 assert.ok(header.includes("Label &lt;name&gt;"));
 assert.ok(!header.includes("musicbrainz.org/label/"));
+const annotation = renderAnnotation("A **bold** and *italic* note.\n- First item\n- [Official page](https://example.test/a?b=1&c=2)\nRaw <img src=x onerror=alert(1)> [bad](javascript:alert(1))");
+assert.match(annotation, /<strong>bold<\/strong>/);
+assert.match(annotation, /<em>italic<\/em>/);
+assert.match(annotation, /<ul>[\s\S]*<li>First item<\/li>/);
+assert.match(annotation, /href="https:\/\/example\.test\/a\?b=1&amp;c=2"/);
+assert.match(annotation, /&lt;img src=x onerror=alert\(1\)&gt;/);
+assert.doesNotMatch(annotation, /<img|href="javascript:/i);
 const credits = renderReleaseLevelCredits({ relations: [
   { type: "recorded at", target_type: "place", place: { id: mbid, name: "Studio" } },
   { type: "performed by", target_type: "unknown", target: { id: mbid, name: "Guest <artist>" } },

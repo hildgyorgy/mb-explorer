@@ -16,13 +16,13 @@ function retryAfterMs(value) {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
 }
 
-async function requestJSON(url, musicBrainz) {
-  const controller = musicBrainz ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), MB_REQUEST_TIMEOUT_MS) : null;
+async function requestJSON(url, musicBrainz, timeoutMs = MB_REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      signal: controller?.signal,
+      signal: controller.signal,
     });
     if (!res.ok) {
       if (musicBrainz && (res.status === 429 || res.status === 503)) {
@@ -33,7 +33,7 @@ async function requestJSON(url, musicBrainz) {
     }
     return await res.json();
   } catch (error) {
-    if (musicBrainz && error?.name === "AbortError") throw new Error("MusicBrainz request timed out.");
+    if (error?.name === "AbortError") throw new Error(musicBrainz ? "MusicBrainz request timed out." : "Cover Art Archive request timed out.");
     throw error;
   } finally {
     if (timeout) clearTimeout(timeout);
@@ -126,10 +126,11 @@ function firstCoverImageUrl(...variants) {
   return "";
 }
 
-export async function loadReleaseCoverGallery(mbid) {
+export async function loadReleaseCoverGallery(mbid, timeoutMs = 15000) {
   let covers = [];
+  let coverStatus = { state: "unavailable", error: "" };
   try {
-    const ca = await fetchJSON(`${COVER_API}/release/${mbid}`);
+    const ca = await requestJSON(`${COVER_API}/release/${mbid}`, false, timeoutMs);
     const images = Array.isArray(ca?.images) ? ca.images : [];
     covers = images
       .map((image, index) => {
@@ -151,17 +152,22 @@ export async function loadReleaseCoverGallery(mbid) {
           thumb,
           front: !!image.front,
           back: !!image.back,
+          types: Array.isArray(image.types) ? image.types.filter((type) => typeof type === "string") : [],
           comment: typeof image.comment === "string" ? image.comment.trim() : "",
           alt,
         };
       })
       .filter(Boolean);
-  } catch {
+    coverStatus = covers.length ? { state: "loaded", error: "" } : { state: "unavailable", error: "" };
+  } catch (error) {
+    coverStatus = error?.status === 404
+      ? { state: "unavailable", error: "" }
+      : { state: "error", error: String(error?.message || "Cover Art Archive unavailable") };
     covers = [];
   }
 
   const front = covers.find((c) => c.front) || covers[0] || null;
-  return { covers, front };
+  return { covers, front, coverStatus };
 }
 
 export async function loadRelease(mbid, isCurrent = () => true) {
@@ -174,10 +180,10 @@ export async function loadRelease(mbid, isCurrent = () => true) {
   const rel = await fetchMbWithRetry(relUrl, isCurrent);
   if (!isCurrent()) return null;
   const recordingRelationsPromise = hydrateLargeReleaseRelations(rel, mbid, isCurrent);
-  const { covers, front } = await loadReleaseCoverGallery(mbid);
+  const { covers, front, coverStatus } = await loadReleaseCoverGallery(mbid);
   const cover = front ? (front.large || front.full || front.thumb) : null;
 
-  return { rel, requestedMbid: mbid, cover, covers, recordingRelationsPromise };
+  return { rel, requestedMbid: mbid, cover, covers, coverStatus, recordingRelationsPromise };
 }
 
 function hydrateLargeReleaseRelations(rel, releaseId, isCurrent) {

@@ -33,6 +33,12 @@ The artist popup fetches fresh artist data and release groups each time it opens
 
 On two-column release headers, long metadata adds space below the cover controls. Their gap from the artwork stays at 35 px in Focus and 26 px in the wide Desktop workspace. Mobile keeps the cover, metadata and controls in that order.
 
+Release headers and version cards retain every MusicBrainz label credit and catalog number. Release event dates and countries are shown together when a release has multiple events; the primary date and country remain available for sorting and compact views.
+
+MusicBrainz annotations render a small safe Markdown subset (emphasis, links, and lists). All remaining text is escaped, and links are limited to HTTP or HTTPS.
+
+For a work with multiple parent-work relationships, hierarchy display prefers backward `parts` relationships, then `part of`, and chooses the lexicographically smallest parent MBID within that class. Cover Art Archive requests have a 15-second timeout; failed requests are shown as errors, while a successful response with no usable images remains an unavailable cover. The cover lightbox shows each image's type and comment.
+
 The MusicBrainz release response usually includes recording-to-work relationships and their composer credits. For large releases the service may omit recording relationships; the app detects missing `recording.relations`, pages recording details in the background, and reports when some credits remain unavailable. Classical work groups use work MBIDs when available, so separate works with the same title remain distinct. The tracklist shows an explicit uncredited-composer heading when a grouped work has no composer credit and separates following non-movement tracks visually.
 
 ## Library and playback data

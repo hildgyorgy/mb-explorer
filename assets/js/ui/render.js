@@ -13,6 +13,7 @@ function streamingButton(label, url, icon, source) {
 export function renderHeader({
   title,
   cover,
+  coverStatus,
   releaseId,
   artist,
   date,
@@ -20,6 +21,8 @@ export function renderHeader({
   label,
   labelId,
   catno,
+  labelCredits = [],
+  releaseEvents = [],
   barcode,
   releaseNotes,
   streaming,
@@ -29,18 +32,26 @@ export function renderHeader({
   totalTrackCount,
 }) {
   const mbLink = mbEntityUrl("release", releaseId);
-  const labelUrl = mbEntityUrl("label", labelId);
-  const labelHtml = label
-    ? labelUrl
-      ? `<a href="${escAttr(labelUrl)}" target="_blank" rel="noreferrer noopener">${escHtml(label)}</a>`
-      : escHtml(label)
+  const allLabelCredits = labelCredits.length ? labelCredits : (label ? [{ name: label, id: labelId, catalogNumber: catno }] : []);
+  const allLabelHtml = allLabelCredits.length
+    ? allLabelCredits.map((entry) => {
+      const url = mbEntityUrl("label", entry.id);
+      const name = entry.name ? (url
+        ? `<a href="${escAttr(url)}" target="_blank" rel="noreferrer noopener">${escHtml(entry.name)}</a>`
+        : escHtml(entry.name)) : "<span class='muted'>(unnamed label)</span>";
+      return `${name}${entry.catalogNumber ? ` <span class="muted">(${escHtml(entry.catalogNumber)})</span>` : ""}`;
+    }).join("; ")
     : "<span class='muted'>(n/a)</span>";
+  const allEventsHtml = releaseEvents.length
+    ? releaseEvents.map((event) => [event.date, event.country].filter(Boolean).map(escHtml).join(" · ")).filter(Boolean).join("; ")
+    : [date, country].filter(Boolean).map(escHtml).join(" · ");
   return `
     <section class="header-hero">
       <div class="header-cover">
         <div class="cover-box">
           ${cover ? `<img id="coverImg" src="${escAttr(cover)}" alt="Cover">` : ""}
         </div>
+        ${coverStatus?.state === "error" ? `<div class="metadata-status" role="status">Cover art could not be loaded: ${escHtml(coverStatus.error || "request failed")}</div>` : ""}
       </div>
 
       <div class="header-main">
@@ -72,8 +83,8 @@ export function renderHeader({
         <div class="meta">
           <div><span class="meta-k">Date:</span> ${date ? escHtml(date) : "<span class='muted'>(n/a)</span>"}</div>
           <div><span class="meta-k">Country:</span> ${country ? escHtml(country) : "<span class='muted'>(n/a)</span>"}</div>
-          <div><span class="meta-k">Label:</span> ${labelHtml}</div>
-          <div><span class="meta-k">Cat. no.:</span> ${catno ? escHtml(catno) : "<span class='muted'>(n/a)</span>"}</div>
+          <div><span class="meta-k">Label:</span> ${allLabelHtml}</div>
+          ${releaseEvents.length > 1 ? `<div><span class="meta-k">Release events:</span> ${allEventsHtml}</div>` : ""}
           <div><span class="meta-k">Barcode:</span> ${barcode ? escHtml(barcode) : "<span class='muted'>(n/a)</span>"}</div>
           ${releaseNotes ? `<div><span class="meta-k">Notes:</span> <span class="muted">${escHtml(releaseNotes)}</span></div>` : ""}
         </div>
@@ -130,12 +141,54 @@ export function renderAnnotation(annotation) {
   const text = String(annotation || "").trim();
   if (!text) return "";
 
+  const lines = text.split(/\r?\n/);
+  const blocks = [];
+  let listItems = [];
+  const flushList = () => {
+    if (!listItems.length) return;
+    blocks.push(`<ul>${listItems.map((item) => `<li>${formatAnnotationInline(item)}</li>`).join("")}</ul>`);
+    listItems = [];
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) { flushList(); continue; }
+    const listMatch = line.match(/^(?:[-*+]\s+|\d+[.)]\s+)(.*)$/);
+    if (listMatch) listItems.push(listMatch[1]);
+    else {
+      flushList();
+      blocks.push(`<p>${formatAnnotationInline(line)}</p>`);
+    }
+  }
+  flushList();
+
   return `
     <div class="annotation">
     <div class="section-label">ANNOTATION</div>
-      <div class="body">${escHtml(text)}</div>
+      <div class="body">${blocks.join("")}</div>
     </div>
   `;
+}
+
+function formatAnnotationInline(text) {
+  const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
+  let html = "";
+  let start = 0;
+  for (const match of text.matchAll(pattern)) {
+    html += escHtml(text.slice(start, match.index));
+    if (match[2]) {
+      let href = "";
+      try {
+        const url = new URL(match[2]);
+        if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) href = url.href;
+      } catch {}
+      html += href
+        ? `<a href="${escAttr(href)}" target="_blank" rel="noreferrer noopener">${escHtml(match[1])}</a>`
+        : escHtml(match[0]);
+    } else if (match[3]) html += `<strong>${escHtml(match[3])}</strong>`;
+    else html += `<em>${escHtml(match[4])}</em>`;
+    start = match.index + match[0].length;
+  }
+  return html + escHtml(text.slice(start));
 }
 
 export function renderReleaseLevelCredits(rel) {

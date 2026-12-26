@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { prepareReleasePlayback, prepareReleaseView } from "../assets/js/features/releaseViewModel.js";
 import { connectNavidrome, disconnectNavidrome } from "../assets/js/services/navidrome.js";
 import { renderHeader } from "../assets/js/ui/render.js";
+import { renderVersionCard } from "../assets/js/features/versions.js";
 
 globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
 const releaseId = "1c061b9c-0acb-4bb5-b66c-3a25da078fb9";
@@ -26,6 +27,35 @@ assert.equal(publicView.header.title, "Test release");
 assert.equal(publicView.coverImages.thumb, "front.jpg");
 assert.equal(publicView.flatTracks[0].isLocal, false);
 assert.doesNotMatch(renderHeader(publicView.header), navidromeNotice);
+
+const multipleCredits = await prepareReleaseView({ rel: {
+  id: releaseId,
+  title: "Worldwide edition",
+  "label-info": [
+    { label: { id: "11111111-1111-4111-8111-111111111111", name: "Label One" }, "catalog-number": "ONE-1" },
+    { label: { id: "22222222-2222-4222-8222-222222222222", name: "Label Two" }, "catalog-number": "TWO-2" },
+  ],
+  "release-events": [
+    { date: "1970", area: { name: "United States" } },
+    { date: "1971", area: { name: "Japan" } },
+  ],
+  media: [],
+} });
+const multiHeader = renderHeader(multipleCredits.header);
+assert.match(multiHeader, /Label One/);
+assert.match(multiHeader, /ONE-1/);
+assert.match(multiHeader, /Label Two/);
+assert.match(multiHeader, /TWO-2/);
+assert.match(multiHeader, /1971 · Japan/);
+assert.match(renderVersionCard({
+  id: releaseId,
+  "label-info": [
+    { label: { name: "Label One" }, "catalog-number": "ONE-1" },
+    { label: { name: "Label Two" }, "catalog-number": "TWO-2" },
+  ],
+  "release-events": [{ date: "1970", area: { name: "United States" } }, { date: "1971", area: { name: "Japan" } }],
+}, false), /Label Two/);
+assert.match(renderVersionCard({ "release-events": [{ date: "1970", area: { name: "United States" } }, { date: "1971", area: { name: "Japan" } }] }, false), /Japan/);
 
 let loadAlbum = async () => response({ album: { ...album, song: [song] } });
 globalThis.fetch = async (url, options) => {

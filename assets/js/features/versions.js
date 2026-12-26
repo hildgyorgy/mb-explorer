@@ -81,15 +81,19 @@ function sortByDate(releases) {
 }
 
 // Render one version card (cover + metadata)
-function renderVersionCard(rel, isCurrent) {
+export function renderVersionCard(rel, isCurrent) {
   const id = escAttr(rel.id);
   const fmt = escHtml(formatMedia(rel.media));
   const date = escHtml(rel.date || "–");
   const country = escHtml(rel.country || "–");
 
-  const labelInfo = (rel["label-info"] || [])[0];
-  const label = escHtml(labelInfo?.label?.name || "–");
-  const catno = escHtml(labelInfo?.["catalog-number"] || "–");
+  const labelInfo = Array.isArray(rel["label-info"]) ? rel["label-info"] : [];
+  const labels = [...new Set(labelInfo.map((entry) => [entry?.label?.name, entry?.["catalog-number"]].filter(Boolean).join(" · ")).filter(Boolean))];
+  const label = escHtml(labels.join("; ") || "–");
+  const events = Array.isArray(rel["release-events"]) ? rel["release-events"] : [];
+  const eventText = [...new Set(events.map((event) => [event?.date, event?.area?.name || event?.country].filter(Boolean).join(" · ")).filter(Boolean))];
+  const releaseDates = escHtml(eventText.join("; ") || rel.date || "–");
+  const releaseCountries = escHtml([...new Set(events.map((event) => event?.area?.name || event?.country).filter(Boolean))].join("; ") || rel.country || "–");
   const barcode = escHtml(rel.barcode || "–");
   const note = escHtml(rel.disambiguation || "–");
 
@@ -103,10 +107,9 @@ function renderVersionCard(rel, isCurrent) {
       </div>
       <div class="ver-meta">
         <div class="ver-row"><span class="ver-k">Format:</span> <span class="ver-v">${fmt || "–"}</span></div>
-        <div class="ver-row"><span class="ver-k">Date:</span> <span class="ver-v">${date}</span></div>
-        <div class="ver-row"><span class="ver-k">Country:</span> <span class="ver-v">${country}</span></div>
+        <div class="ver-row"><span class="ver-k">Date:</span> <span class="ver-v">${releaseDates || date}</span></div>
+        <div class="ver-row"><span class="ver-k">Country:</span> <span class="ver-v">${releaseCountries || country}</span></div>
         <div class="ver-row"><span class="ver-k">Label:</span> <span class="ver-v">${label}</span></div>
-        <div class="ver-row"><span class="ver-k">Cat. no.:</span> <span class="ver-v">${catno}</span></div>
         <div class="ver-row"><span class="ver-k">Barcode:</span> <span class="ver-v">${barcode}</span></div>
         <div class="ver-row"><span class="ver-k">Note:</span> <span class="ver-v">${note}</span></div>
       </div>

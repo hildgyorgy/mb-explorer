@@ -234,31 +234,23 @@ function renderCreators(work) {
 
 function getParentWorkIdFromWork(work) {
   const rels = Array.isArray(work?.relations) ? work.relations : [];
+  const parents = rels.map((rel) => {
+    const type = String(rel.type || "").toLowerCase();
+    const dir = String(rel.direction || "").toLowerCase();
+    const tt = rel.target_type ?? rel["target-type"];
+    if (tt !== "work") return null;
+    const priority = type === "parts" && dir === "backward" ? 0 : type.includes("part of") ? 1 : null;
+    if (priority === null) return null;
+    const target = rel.work || rel.target || null;
+    const id = typeof target === "string" ? target : target?.id || "";
+    return id ? { id, priority } : null;
+  }).filter(Boolean).sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
 
-  const parentRel =
-    rels.find((r) => {
-      const tt = r.target_type ?? r["target-type"];
-      if (tt !== "work") return false;
-      const type = String(r.type || "").toLowerCase();
-      const dir = String(r.direction || "").toLowerCase();
-      return type === "parts" && dir === "backward";
-    }) ||
-    rels.find((r) => {
-      const tt = r.target_type ?? r["target-type"];
-      if (tt !== "work") return false;
-      const type = String(r.type || "").toLowerCase();
-      return type.includes("part of");
-    });
-
-  if (!parentRel) return null;
-  const w = parentRel.work || parentRel.target || null;
-  if (!w) return null;
-
-  return typeof w === "string" ? w : w.id || null;
+  return parents[0]?.id || null;
 }
 
 export async function getWorkHierarchyLines(leafWork) {
-  if (!leafWork?.id && !leafWork?.title) return ["", "", ""];
+  if (!leafWork?.id && !leafWork?.title) return [];
 
   const chain = [];
   const seen = new Set();
@@ -282,7 +274,7 @@ export async function getWorkHierarchyLines(leafWork) {
   }
 
   const full = chain.reverse().filter((x) => x.title);
-  if (!full.length) return ["", "", ""];
+  if (!full.length) return [];
 
   const display = [];
   for (let i = 0; i < full.length; i++) {
@@ -297,9 +289,7 @@ export async function getWorkHierarchyLines(leafWork) {
     }
   }
 
-  if (display.length === 1) return ["", "", display[0]];
-  if (display.length === 2) return [display[0], "", display[1]];
-  return [display[0], display[1], display[display.length - 1]];
+  return display;
 }
 
 async function renderWorkHierarchyBlock(work, attributes = []) {
@@ -317,20 +307,13 @@ async function renderWorkHierarchyBlock(work, attributes = []) {
   }
 
   const link = mbWorkUrl(work);
-  const [l1, l2, l3] = link ? await getWorkHierarchyLines(work) : ["", "", ""];
-
-  const a = String(l1 || "").trim();
-  const b = String(l2 || "").trim();
-  const c = String(l3 || "").trim();
-
-  const leaf = (c || b || a).trim();
+  const hierarchy = link ? await getWorkHierarchyLines(work) : [];
+  const leaf = String(hierarchy[hierarchy.length - 1] || work.title || "").trim();
   const title = escHtml(leaf || work.title || "(work)");
   const linkHtml = link ? `<a href="${escAttr(link)}" target="_blank" rel="noreferrer">${title}</a>` : title;
 
-  let html = "";
-  if (a && a !== leaf) html += `<div>${escHtml(a)}</div>`;
-  if (b && b !== leaf) html += `<div>${escHtml(b)}</div>`;
-  html += `<div class="artists">${linkHtml}</div>`;
+  const ancestors = hierarchy.slice(0, -1).map((ancestor) => `<div>${escHtml(ancestor)}</div>`).join("");
+  const html = `${ancestors}<div class="artists">${linkHtml}</div>`;
 
   const workRole = attributes.length
     ? `work (${attributes.map(escHtml).join(", ")})`

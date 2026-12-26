@@ -22,6 +22,7 @@ export function ensureLightboxOnce() {
       </div>
 
       <img id="lbImg" alt="">
+      <div id="lbDetails" class="lb-details"></div>
     </div>
   `;
   document.body.appendChild(lb);
@@ -102,6 +103,7 @@ export function updateLightboxUI() {
   if (!lb) return;
   const img = document.getElementById("lbImg");
   const count = document.getElementById("lbCount");
+  const details = document.getElementById("lbDetails");
   if (!img || !count) return;
 
   const item = STATE.cover.gallery[STATE.cover.index] || null;
@@ -112,6 +114,11 @@ export function updateLightboxUI() {
 
   const n = STATE.cover.gallery.length;
   count.textContent = n > 1 ? `${STATE.cover.index + 1} / ${n}` : "";
+  if (details) {
+    const labels = [...(Array.isArray(item.types) ? item.types : []), item.comment].filter(Boolean);
+    details.textContent = labels.join(" · ");
+    details.hidden = !labels.length;
+  }
 
   const prev = lb.querySelector("#lbPrev");
   const next = lb.querySelector("#lbNext");
