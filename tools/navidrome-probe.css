@@ -1,0 +1,57 @@
+  :root {
+    --bg: #fbfbf9;
+    --text: #1d2125;
+    --muted: #5b646d;
+    --line: #d7dbdf;
+    --field: #ffffff;
+    --accent: #1f4f8f;
+    --accent-text: #ffffff;
+    --pass: #17653a;
+    --fail: #a32020;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a;
+      --text: #e8eaec;
+      --muted: #a0a8b0;
+      --line: #343a40;
+      --field: #1c2024;
+      --accent: #7fb0ec;
+      --accent-text: #0e1b2b;
+      --pass: #6fd49a;
+      --fail: #ff8f8f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+             max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  }
+  main { max-width: 42rem; margin: 0 auto; }
+  h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; max-width: 38rem; }
+  .muted { color: var(--muted); }
+  label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  input {
+    width: 100%; font: inherit; color: var(--text); background: var(--field);
+    border: 1px solid var(--line); border-radius: 6px; padding: .65rem .75rem;
+  }
+  input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
+  button {
+    font: inherit; font-weight: 600; border-radius: 6px; padding: .65rem 1rem;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  pre {
+    margin: 0; padding: .9rem; background: var(--field); border: 1px solid var(--line);
+    border-radius: 6px; font: .85rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere; min-height: 6rem;
+  }
+  .pass { color: var(--pass); }
+  .fail { color: var(--fail); }

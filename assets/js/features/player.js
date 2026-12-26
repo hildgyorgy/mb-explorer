@@ -65,7 +65,8 @@ const remoteStatePoller = createRemoteStatePoller({
 function remotePlaybackEnabled(entry) {
   return getActiveLibrarySource() === "navidrome" &&
     getRenderer()?.mode === "bridge" &&
-    !!entry?.localTrack?.playbackUrl;
+    !!entry?.localTrack?.playbackUrl &&
+    !!entry?.localTrack?.rendererPlaybackUrl;
 }
 
 async function controlSystemPlayback(playing) {
@@ -221,10 +222,14 @@ async function playIndex(index) {
 
 async function playRemoteIndex(index, entry, requestId, renderer, waitedForQueue) {
   // A previous queue write may have moved the renderer off the current track.
-  if (currentIndex === index && !waitedForQueue) {
+  if (currentIndex === index && !waitedForQueue && remoteCommands.renderer) {
     return remoteCommands.setPlaying(!remoteCommands.state.playing);
   }
   const queue = remoteQueue(currentQueue.tracks, index, remotePlaybackEnabled);
+  if (queue.some((item) => !item.rendererUri)) {
+    setPlaybackError("Set the Local URL for UPnP in Navidrome settings to enable direct renderer playback.");
+    return;
+  }
   if (activeLocalSource) {
     activeLocalSource = null;
     browserPlayback.clear();

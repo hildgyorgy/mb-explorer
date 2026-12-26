@@ -3,7 +3,9 @@ import datetime
 import json
 import os
 import re
+import stat
 import struct
+import tempfile
 import time
 import unicodedata
 
@@ -86,6 +88,34 @@ def is_mbid(value):
 
 def normalized_path_key(value):
     return unicodedata.normalize("NFC", str(value or ""))
+
+
+def atomic_write_json(path, value):
+    directory = os.path.dirname(os.path.abspath(path))
+    basename = os.path.basename(path)
+    try:
+        existing_mode = stat.S_IMODE(os.stat(path).st_mode) & 0o777
+    except FileNotFoundError:
+        current_umask = os.umask(0)
+        os.umask(current_umask)
+        existing_mode = 0o666 & ~current_umask
+
+    descriptor, temporary_path = tempfile.mkstemp(
+        prefix=f".{basename}.", suffix=".tmp", dir=directory)
+    try:
+        os.fchmod(descriptor, existing_mode)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:
+            descriptor = -1
+            json.dump(value, output_file, ensure_ascii=False, indent=4)
+            output_file.write("\n")
+        os.replace(temporary_path, path)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
 
 
 def metadata_field_summary(items, field):
@@ -601,31 +631,15 @@ def main():
     output_directory = os.path.dirname(output_path)
     if output_directory and not os.path.isdir(output_directory):
         raise SystemExit(f"Error: output folder does not exist: {output_directory}")
-    temporary_path = output_path + ".tmp"
-    try:
-        with open(temporary_path, "w", encoding="utf-8") as output_file:
-            json.dump(library, output_file, ensure_ascii=False, indent=4)
-            output_file.write("\n")
-        os.replace(temporary_path, output_path)
-    finally:
-        if os.path.exists(temporary_path):
-            os.remove(temporary_path)
+    atomic_write_json(output_path, library)
 
     report_path = os.path.join(output_directory or ".", "library-report.json")
-    report_temporary_path = report_path + ".tmp"
     report = {
         "report_version": REPORT_VERSION,
         "generated_at": datetime.datetime.now(tz=datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         "albums": report_albums,
     }
-    try:
-        with open(report_temporary_path, "w", encoding="utf-8") as output_file:
-            json.dump(report, output_file, ensure_ascii=False, indent=4)
-            output_file.write("\n")
-        os.replace(report_temporary_path, report_path)
-    finally:
-        if os.path.exists(report_temporary_path):
-            os.remove(report_temporary_path)
+    atomic_write_json(report_path, report)
 
     elapsed_seconds = time.perf_counter() - started_at
     print(f"\n🎉 SUCCESS! The library index has been created: {output_path}")

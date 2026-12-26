@@ -1,5 +1,7 @@
 import io
+import socket
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -22,29 +24,41 @@ class DiscoveryTests(unittest.TestCase):
             self.addCleanup(setting.stop)
         self.control_headers = {"Host": "127.0.0.1:9181", "Authorization": "Bearer test-pairing-code"}
 
-    def test_proxy_rejects_non_http_sources(self):
+    def test_browser_pages_forbid_form_navigation_and_probe_inline_code(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("index.html", "support.html"):
+            contents = (root / name).read_text(encoding="utf-8")
+            self.assertIn("form-action 'none'", contents)
+        probe = (root / "tools/navidrome-probe.html").read_text(encoding="utf-8")
+        self.assertIn("script-src 'self'", probe)
+        self.assertIn("style-src 'self'", probe)
+        self.assertIn("connect-src 'self' https:", probe)
+        self.assertNotRegex(probe, r"<script>(?!\s*</script>)")
+        self.assertNotRegex(probe, r"<style>(?!\s*</style>)")
+
+    def test_queue_rejects_non_http_stream_sources(self):
         state = bridge.BridgeState()
         for uri in ("file:///etc/passwd", "ftp://example.test/music"):
             with self.assertRaises(ValueError):
                 state.prepare_queue({}, [{"uri": uri, "trackId": "track-0"}])
 
-    def test_queue_checks_direct_endpoint_before_registering_proxy_sources(self):
+    def test_queue_requires_and_validates_direct_renderer_endpoint(self):
         state = bridge.BridgeState()
         stream = "https://music.example.test/prefix/rest/stream.view?id=fixture"
-        with patch.object(bridge, "local_address_for", return_value="192.168.0.185"):
-            with self.assertRaises(ValueError):
-                state.prepare_queue({}, [
-                    {"uri": stream, "trackId": "track-0"},
-                    {"uri": stream, "trackId": "track-1", "rendererUri": "http://music.test/wrong-path"},
-                ])
-        self.assertFalse(state.proxy_sources)
         direct = "http://music.test/rest/stream.view?id=fixture"
-        items, sources = state.prepare_queue({}, [
+        items = state.prepare_queue({}, [
             {"uri": stream, "trackId": "track-0", "rendererUri": direct},
         ])
         self.assertEqual(items[0]["uri"], direct)
+        with self.assertRaisesRegex(ValueError, "Local URL for UPnP is required"):
+            state.prepare_queue({}, [{"uri": stream, "trackId": "track-no-home-url"}])
+        with self.assertRaises(ValueError):
+            state.prepare_queue({}, [
+                {"uri": stream, "trackId": "track-0", "rendererUri": direct},
+                {"uri": stream, "trackId": "track-1", "rendererUri": "http://music.test/wrong-path"},
+            ])
+        self.assertFalse(hasattr(state, "proxy_sources"))
         self.assertEqual(state.current_track_id("missing", direct), None)
-        self.assertFalse(sources)
 
     def test_pairing_is_required_even_with_a_trusted_origin(self):
         handler = bridge.Handler.__new__(bridge.Handler)
@@ -61,89 +75,65 @@ class DiscoveryTests(unittest.TestCase):
             refresh.assert_called_once()
         self.assertEqual(replies, [401, 200])
 
-    def test_audio_proxy_preserves_range_and_blocks_redirects(self):
-        requests = []
+    def test_bridge_has_no_renderer_audio_proxy_route(self):
+        handler = bridge.Handler.__new__(bridge.Handler)
+        handler.client_address = ("127.0.0.1", 12345)
+        handler.headers = {**self.control_headers, "Origin": "http://127.0.0.1:9181"}
+        handler.path = "/proxy/audio"
+        replies = []
+        handler.send_json = lambda status, payload: replies.append((status, payload))
+        with patch.object(bridge, "STATE", bridge.BridgeState()):
+            handler.do_GET()
+        self.assertEqual(replies, [(404, {"error": "not found"})])
 
-        class NavidromeFixture(bridge.BaseHTTPRequestHandler):
-            def log_message(self, *_):
-                pass
+    def test_renderer_description_response_is_size_limited(self):
+        response = io.BytesIO(b"x" * (bridge.MAX_RENDERER_RESPONSE + 1))
+        response.headers = {}
+        with self.assertRaisesRegex(ValueError, "too large"):
+            bridge.bounded_read(response)
 
-            def do_GET(self):
-                requests.append((self.command, self.path, self.headers.get("Range")))
-                if self.path.endswith("?id=redirect"):
-                    self.send_response(302)
-                    self.send_header("Location", "/another-endpoint")
-                    self.end_headers()
-                    return
-                self.send_response(206)
-                self.send_header("Content-Type", "audio/flac")
-                self.send_header("Content-Range", "bytes 0-3/8")
-                self.send_header("Content-Length", "4")
-                self.end_headers()
-                if self.command == "GET":
-                    self.wfile.write(b"fLaC")
+    def test_bridge_bounds_slow_headers_and_concurrent_clients(self):
+        server = bridge.BoundedThreadingHTTPServer(("127.0.0.1", 0), bridge.Handler, max_workers=1)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        first = None
+        second = None
+        try:
+            with patch.object(bridge, "CLIENT_IO_TIMEOUT_SECONDS", 0.15):
+                first = socket.create_connection(server.server_address, timeout=1)
+                time.sleep(0.03)
+                second = socket.create_connection(server.server_address, timeout=1)
+                self.assertEqual(second.recv(1), b"")
+                self.assertEqual(first.recv(1), b"")
+        finally:
+            if second:
+                second.close()
+            if first:
+                first.close()
+            server.shutdown()
+            thread.join(1)
+            server.server_close()
 
-            do_HEAD = do_GET
-
-        def start_server(handler_type):
-            server = bridge.ThreadingHTTPServer(("127.0.0.1", 0), handler_type)
+    def test_static_site_has_csp_and_referrer_headers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "index.html").write_text("<main>fixture</main>", encoding="utf-8")
+            server = bridge.BoundedThreadingHTTPServer(("127.0.0.1", 0), bridge.Handler)
             thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
             thread.start()
-            self.addCleanup(server.server_close)
-            self.addCleanup(thread.join)
-            self.addCleanup(server.shutdown)
-            return server.server_port
-
-        upstream = f"http://127.0.0.1:{start_server(NavidromeFixture)}"
-        proxy = start_server(bridge.Handler)
-        state = bridge.BridgeState()
-        state.register_proxy_sources({
-            "audio": (upstream + "/rest/stream.view?id=audio", time.monotonic()),
-            "redirect": (upstream + "/rest/stream.view?id=redirect", time.monotonic()),
-        })
-        with patch.object(bridge, "STATE", state), \
-             patch.object(bridge, "ALLOWED_STREAMS", bridge.configured_streams(upstream)):
-            conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
             try:
-                conn.request("OPTIONS", "/renderers", headers={
-                    "Host": "bridge.example.ts.net",
-                    "Origin": "https://hildgyorgy.github.io",
-                    "Access-Control-Request-Method": "GET",
-                    "Access-Control-Request-Headers": "authorization",
-                })
-                response = conn.getresponse()
-                self.assertEqual(response.status, 204)
-                self.assertEqual(response.getheader("Access-Control-Allow-Origin"),
-                                 "https://hildgyorgy.github.io")
-                self.assertIn("Authorization", response.getheader("Access-Control-Allow-Headers"))
-                response.read()
+                with patch.object(bridge, "SITE_ROOT", Path(folder).resolve()):
+                    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=1)
+                    conn.request("GET", "/", headers={"Host": "127.0.0.1:9181"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("Content-Security-Policy"), "frame-ancestors 'none'")
+                    self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
+                    self.assertEqual(response.read(), b"<main>fixture</main>")
+                    conn.close()
             finally:
-                conn.close()
-            for method in ("HEAD", "GET"):
-                with self.subTest(method=method):
-                    conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
-                    try:
-                        conn.request(method, "/proxy/audio", headers={"Range": "bytes=0-3"})
-                        response = conn.getresponse()
-                        self.assertEqual(response.status, 206)
-                        self.assertEqual(response.getheader("Content-Range"), "bytes 0-3/8")
-                        self.assertEqual(response.read(), b"fLaC" if method == "GET" else b"")
-                    finally:
-                        conn.close()
-            conn = HTTPConnection("127.0.0.1", proxy, timeout=2)
-            try:
-                conn.request("GET", "/proxy/redirect")
-                response = conn.getresponse()
-                self.assertEqual(response.status, 502)
-                self.assertIsNone(response.getheader("Location"))
-                response.read()
-            finally:
-                conn.close()
-        self.assertEqual(requests, [
-            ("HEAD", "/rest/stream.view?id=audio", "bytes=0-3"),
-            ("GET", "/rest/stream.view?id=audio", "bytes=0-3"),
-            ("GET", "/rest/stream.view?id=redirect", None),
-        ])
+                server.shutdown()
+                thread.join(1)
+                server.server_close()
 
     def test_private_renderer_addresses(self):
         for value in ("192.168.0.185", "10.2.3.4", "172.16.2.3"):
@@ -170,33 +160,6 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn("10.2.3.5", hosts)
         self.assertNotIn("10.2.4.1", hosts)
 
-    def test_discovery_does_not_block_audio_proxy(self):
-        state = bridge.BridgeState()
-        state.proxy_sources["stream"] = ("http://example.test/audio", time.monotonic())
-        scanning = threading.Event()
-        release_scan = threading.Event()
-        result = []
-
-        def slow_discovery():
-            scanning.set()
-            release_scan.wait(2)
-            return []
-
-        with patch.object(bridge, "discover", side_effect=slow_discovery):
-            scan_thread = threading.Thread(target=state.refresh)
-            scan_thread.start()
-            self.assertTrue(scanning.wait(1))
-            proxy_thread = threading.Thread(
-                target=lambda: result.append(state.proxy_source("stream")))
-            proxy_thread.start()
-            proxy_thread.join(0.2)
-            proxy_was_blocked = proxy_thread.is_alive()
-            release_scan.set()
-            scan_thread.join(2)
-            proxy_thread.join(2)
-        self.assertFalse(proxy_was_blocked)
-        self.assertEqual(result, ["http://example.test/audio"])
-
     def test_control_rejects_unexpected_host(self):
         handler = bridge.Handler.__new__(bridge.Handler)
         handler.client_address = ("127.0.0.1", 12345)
@@ -214,11 +177,12 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(bridge.upnp_clock(4500), "1:15:00")
         self.assertEqual(bridge.upnp_clock(-10), "0:00:00")
 
-    def test_queue_request_registers_all_items_for_bridge_playback(self):
+    def test_queue_request_sends_direct_renderer_streams(self):
         state = bridge.BridgeState()
         renderer = {"id": "test"}
         state.renderers["test"] = renderer
-        items = [{"uri": f"http://music.test/rest/stream.view?id={index}", "trackId": f"track-{index}",
+        items = [{"uri": f"https://music.example.test/prefix/rest/stream.view?id={index}",
+                  "rendererUri": f"http://music.test/rest/stream.view?id={index}", "trackId": f"track-{index}",
                   "title": "A & B"} for index in range(3)]
         handler = bridge.Handler.__new__(bridge.Handler)
         handler.client_address = ("127.0.0.1", 12345)
@@ -235,8 +199,8 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(replies, [(200, {"ok": True})])
             queued = state.queue["test"]
             self.assertEqual([item["trackId"] for item in queued], ["track-0", "track-1", "track-2"])
-            self.assertEqual([state.proxy_source(item["uri"].rsplit("/", 1)[-1]) for item in queued],
-                             [item["uri"] for item in items])
+            self.assertFalse(hasattr(state, "proxy_sources"))
+            self.assertEqual([item["uri"] for item in queued], [item["rendererUri"] for item in items])
             self.assertIn("<dc:title>A &amp; B</dc:title>", queued[0]["metadata"])
             self.assertEqual(write.call_args_list, [
                 call(renderer, "SetAVTransportURI", [
@@ -393,12 +357,56 @@ class DiscoveryTests(unittest.TestCase):
         scpd = b'''<scpd><serviceStateTable><stateVariable><name>Volume</name>
           <allowedValueRange><minimum>0</minimum><maximum>80</maximum></allowedValueRange>
         </stateVariable></serviceStateTable></scpd>'''
-        with patch.object(bridge.urllib.request, "urlopen", return_value=io.BytesIO(description)):
+        with patch.object(bridge.RENDERER_OPENER, "open", return_value=io.BytesIO(description)):
             renderer = bridge.renderer_from_description("http://192.168.0.185/device.xml")
         self.assertEqual(renderer["renderingControlUrl"], "http://192.168.0.185/rendering")
         self.assertEqual(renderer["renderingControlScpdUrl"], "http://192.168.0.185/rendering.xml")
-        with patch.object(bridge.urllib.request, "urlopen", return_value=io.BytesIO(scpd)):
+        with patch.object(bridge.RENDERER_OPENER, "open", return_value=io.BytesIO(scpd)):
             self.assertEqual(bridge.volume_range(renderer), (0, 80))
+
+    def test_renderer_description_rejects_non_lan_and_cross_origin_services(self):
+        for location in ("file:///etc/passwd", "data:text/xml,hi", "http://203.0.113.8/device.xml"):
+            with self.subTest(location=location), self.assertRaises(ValueError):
+                bridge.renderer_from_description(location, "192.168.0.185")
+
+        description = b'''<root><device><UDN>uuid:evil</UDN><serviceList>
+          <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+            <controlURL>http://127.0.0.1:8001/admin</controlURL></service>
+        </serviceList></device></root>'''
+        with patch.object(bridge.RENDERER_OPENER, "open", return_value=io.BytesIO(description)):
+            with self.assertRaises(ValueError):
+                bridge.renderer_from_description("http://192.168.0.185/device.xml", "192.168.0.185")
+
+    def test_ssdp_description_must_match_replying_private_address(self):
+        description = b'''<root><device><UDN>uuid:real</UDN><serviceList>
+          <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+            <controlURL>/transport</controlURL></service>
+        </serviceList></device></root>'''
+        with patch.object(bridge.RENDERER_OPENER, "open", return_value=io.BytesIO(description)):
+            with self.assertRaisesRegex(ValueError, "did not match"):
+                bridge.renderer_from_description("http://192.168.0.185/device.xml", "192.168.0.186")
+
+    def test_same_udn_does_not_replace_a_still_reachable_renderer(self):
+        state = bridge.BridgeState()
+        old = {"id": "uuid:speaker", "address": "192.168.0.185", "descriptionUrl": "http://192.168.0.185/device.xml"}
+        new = {"id": "uuid:speaker", "address": "192.168.0.186", "descriptionUrl": "http://192.168.0.186/device.xml"}
+        state.renderers[old["id"]] = old
+        with patch.object(bridge, "discover", return_value=[{"location": new["descriptionUrl"], "address": new["address"]}]), \
+             patch.object(bridge, "renderer_from_description", return_value=new), \
+             patch.object(bridge, "renderer_still_owns_address", return_value=True):
+            self.assertEqual(state.refresh(), [old])
+            self.assertEqual(state.renderers[old["id"]]["address"], old["address"])
+
+    def test_same_udn_can_move_after_the_previous_address_stops_answering(self):
+        state = bridge.BridgeState()
+        old = {"id": "uuid:speaker", "address": "192.168.0.185", "descriptionUrl": "http://192.168.0.185/device.xml"}
+        new = {"id": "uuid:speaker", "address": "192.168.0.186", "descriptionUrl": "http://192.168.0.186/device.xml"}
+        state.renderers[old["id"]] = old
+        with patch.object(bridge, "discover", return_value=[{"location": new["descriptionUrl"], "address": new["address"]}]), \
+             patch.object(bridge, "renderer_from_description", return_value=new), \
+             patch.object(bridge, "renderer_still_owns_address", return_value=False):
+            self.assertEqual(state.refresh(), [new])
+            self.assertEqual(state.renderers[old["id"]]["address"], new["address"])
 
     def test_volume_uses_rendering_control_and_rejects_out_of_range_values(self):
         renderer = {"id": "uuid:speaker", "serviceType": "urn:schemas-upnp-org:service:AVTransport:1",

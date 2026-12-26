@@ -2,8 +2,8 @@
 
 A small local helper connecting the MusicBrainz Explorer web app to UPnP
 MediaRenderers. It discovers renderers with SSDP, sends AVTransport commands,
-and exposes short-lived local proxy URLs so a renderer can play a Navidrome
-stream even when it cannot reach the browser's Navidrome URL directly.
+and sends direct Navidrome stream URLs to the renderer. The Mac acts only as
+the controller; audio bytes do not pass through the Bridge.
 
 The published download is a native macOS menu-bar app. This repository also
 contains Docker source files for people building their own deployment; no
@@ -53,8 +53,11 @@ bar opens a vertical renderer volume control. It uses the device's own supported
 volume range; system-audio playback continues to use the Mac's volume controls.
 
 The Mac, renderer and Navidrome server must be reachable on the relevant local
-network. With a Home network URL the renderer fetches audio directly from
-Navidrome; otherwise the bridge relays it. The Mac must remain awake while the renderer is playing. The menu-bar
+network. Configure a Home network URL for UPnP playback; without it, only
+System audio is available. With it, choose either System audio or UPnP. For
+UPnP, the renderer fetches the original Navidrome stream directly, without
+audio passing through or being transcoded by the Mac. The Mac must remain
+awake while it controls playback. The menu-bar
 item can open the Explorer, show the diagnostic log, stop or start the bridge,
 or quit the app.
 
@@ -84,18 +87,17 @@ to enter in a browser or the Explorer's Bridge URL field.
 
 Environment variables:
 
-- `MUSICBRAINZ_EXPLORER_BRIDGE_HOST` — listener address, default `0.0.0.0` because a
-  renderer must fetch proxied audio from the bridge.
+- `MUSICBRAINZ_EXPLORER_BRIDGE_HOST` — listener address, default `0.0.0.0` for
+  renderer discovery and control on the local network.
 - `MUSICBRAINZ_EXPLORER_BRIDGE_PORT` — HTTP port, default `9181`.
 - `MUSICBRAINZ_EXPLORER_RENDERER_IP` — optional private IPv4 address for direct renderer
   discovery alongside multicast.
 - `MUSICBRAINZ_EXPLORER_PAIRING_TOKEN` — installation-specific pairing code.
   Renderer discovery and control require it.
 - `MUSICBRAINZ_EXPLORER_NAVIDROME_URLS` — comma-separated trusted Navidrome base
-  URLs, including any port and path prefix. Queue items must point to a
-  configured server's `/rest/stream.view` endpoint. The Bridge audio proxy
-  blocks redirects. Use final stream URLs for direct renderer playback as well,
-  since the renderer handles its own HTTP requests.
+  URLs, including any port and path prefix. Both browser stream URLs and Home
+  URL renderer stream URLs must use configured servers. The renderer handles
+  its own HTTP requests and redirects.
 - `MUSICBRAINZ_EXPLORER_ALLOWED_ORIGINS` — additional comma-separated browser origins.
 - `MUSICBRAINZ_EXPLORER_ALLOWED_HOSTS` — additional comma-separated Host names for custom
   local proxy setups. The default accepts loopback names and, from an allowed
@@ -129,8 +131,10 @@ in `upnp_bridge.py` and the Explorer version from `APP_VERSION` in
 Publish source-only Explorer releases with `gh release create --latest=false`
 to keep the Bridge at that download URL.
 
-The build requires macOS, Xcode command-line tools and Python 3. It creates an
-isolated build environment and installs PyInstaller there.
+The build requires macOS, Xcode command-line tools and Python 3.12.16. It
+creates an isolated build environment and installs exact, hash-checked
+packages from `macos/requirements.lock`. The build logs the bundled Python and
+Expat versions for release review.
 
 ```sh
 chmod +x macos/build_macos.sh macos/notarize_macos.sh

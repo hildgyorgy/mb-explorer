@@ -83,12 +83,15 @@ export function refreshPlaybackSetup(root = document) {
   const rendererChoice = root.getElementById("homeOutputRenderer");
   if (localChoice) localChoice.title = source === "local" ? "Open local folder settings" : "Use the local music folder";
   if (navidromeChoice) navidromeChoice.title = source === "navidrome" ? "Open Navidrome settings" : "Use Navidrome";
+  const hasRendererHomeUrl = !!navidrome.homeServerUrl;
   if (rendererChoice) {
-    rendererChoice.disabled = phone || source !== "navidrome";
+    rendererChoice.disabled = phone || source !== "navidrome" || !hasRendererHomeUrl;
     rendererChoice.title = phone
       ? "UPnP control is available in the desktop webapp"
       : source !== "navidrome"
       ? "UPnP output requires the Navidrome source"
+      : !hasRendererHomeUrl
+      ? "Set the Local URL for UPnP in Navidrome settings to enable direct renderer playback"
       : renderer ? `Configure ${rendererName(renderer)}` : "Choose a UPnP renderer";
   }
 

@@ -42,7 +42,6 @@ SITE_TOP_LEVEL = {"index.html", "support.html", "site.webmanifest", "icon.png",
                   "favicon.ico", "favicon-16x16.png", "favicon-32x32.png",
                   "apple-touch-icon.png", "android-chrome-192x192.png",
                   "android-chrome-512x512.png"}
-PROXY_TTL_SECONDS = 6 * 60 * 60
 DEFAULT_ALLOWED_ORIGINS = {"https://hildgyorgy.github.io"}
 ALLOWED_ORIGINS = DEFAULT_ALLOWED_ORIGINS | {
     origin.strip().rstrip("/")
@@ -56,8 +55,9 @@ ALLOWED_HOSTS = {host.strip().lower() for host in
 
 PAIRING_TOKEN = bridge_env("PAIRING_TOKEN").strip()
 MAX_QUEUE_ITEMS = 2048
-MAX_PROXY_SOURCES = 8192
 MAX_CONTROL_BODY = 2 * 1024 * 1024
+MAX_CLIENT_THREADS = 64
+CLIENT_IO_TIMEOUT_SECONDS = 10
 
 
 def stream_destination(value):
@@ -92,12 +92,77 @@ def validate_stream(value):
         raise ValueError("Navidrome stream endpoint is not allowed by the Bridge settings")
 
 
-class NoStreamRedirects(urllib.request.HTTPRedirectHandler):
+class NoRendererRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-STREAM_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoStreamRedirects())
+RENDERER_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRendererRedirects())
+MAX_RENDERER_RESPONSE = 1024 * 1024
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, server_address, request_handler, max_workers=MAX_CLIENT_THREADS):
+        super().__init__(server_address, request_handler)
+        self.worker_slots = threading.BoundedSemaphore(max_workers)
+
+    def process_request(self, request, client_address):
+        if not self.worker_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.worker_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.worker_slots.release()
+
+
+def bounded_read(response, maximum=MAX_RENDERER_RESPONSE):
+    length = response.headers.get("Content-Length") if getattr(response, "headers", None) else None
+    if length is not None:
+        try:
+            if int(length) > maximum:
+                raise ValueError("Renderer response is too large")
+        except (TypeError, ValueError) as error:
+            if str(error) == "Renderer response is too large":
+                raise
+    data = response.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("Renderer response is too large")
+    return data
+
+
+def renderer_origin(value):
+    try:
+        url = urllib.parse.urlsplit(value)
+        address = ipaddress.IPv4Address(url.hostname or "")
+        port = url.port or 80
+    except (ValueError, TypeError):
+        raise ValueError("Invalid renderer URL") from None
+    if (url.scheme != "http" or not private_lan_address(str(address)) or
+            url.username is not None or url.password is not None or url.fragment or
+            not 1 <= port <= 65535):
+        raise ValueError("Renderer URLs must use a private LAN address over HTTP")
+    return url.scheme, str(address), port
+
+
+def validate_renderer_url(value, base_url):
+    if renderer_origin(value) != renderer_origin(base_url):
+        raise ValueError("Renderer service URL must stay on the description host")
+
+
+def renderer_request(url, base_url, timeout=5, data=None, headers=None, method=None):
+    validate_renderer_url(url, base_url)
+    request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+    return RENDERER_OPENER.open(request, timeout=timeout)
 
 
 def track_metadata(item, uri):
@@ -275,8 +340,13 @@ def discover():
 
 
 def renderer_from_description(url, address=""):
-    with urllib.request.urlopen(url, timeout=5) as response:
-        root = ET.fromstring(response.read())
+    renderer_origin(url)
+    if address and private_lan_address(address) is None:
+        raise ValueError("SSDP response did not come from a private LAN address")
+    if address and str(ipaddress.IPv4Address(address)) != renderer_origin(url)[1]:
+        raise ValueError("Renderer description address did not match the SSDP sender")
+    with renderer_request(url, url, timeout=5) as response:
+        root = ET.fromstring(bounded_read(response))
     transport_services = []
     rendering_services = []
     for service in root.iter():
@@ -285,16 +355,22 @@ def renderer_from_description(url, address=""):
         service_type = xml_value(service, "serviceType")
         control = xml_value(service, "controlURL")
         if service_type.startswith(AVT_PREFIX) and control:
-            transport_services.append((service_type, urllib.parse.urljoin(url, control)))
+            control_url = urllib.parse.urljoin(url, control)
+            validate_renderer_url(control_url, url)
+            transport_services.append((service_type, control_url))
         if service_type.startswith(RENDERING_PREFIX) and control:
             scpd = xml_value(service, "SCPDURL")
-            rendering_services.append((service_type, urllib.parse.urljoin(url, control),
-                                       urllib.parse.urljoin(url, scpd) if scpd else ""))
+            control_url = urllib.parse.urljoin(url, control)
+            scpd_url = urllib.parse.urljoin(url, scpd) if scpd else ""
+            validate_renderer_url(control_url, url)
+            if scpd_url:
+                validate_renderer_url(scpd_url, url)
+            rendering_services.append((service_type, control_url, scpd_url))
     if not transport_services:
         raise RuntimeError("AVTransport service not found")
     service_type, control_url = max(transport_services, key=lambda x: int(x[0].rsplit(":", 1)[-1]))
     result = {"id": xml_value(root, "UDN") or url,
-            "descriptionUrl": url, "address": address,
+            "descriptionUrl": url, "address": address or renderer_origin(url)[1],
             "friendlyName": xml_value(root, "friendlyName") or "UPnP renderer",
             "manufacturer": xml_value(root, "manufacturer"),
             "modelName": xml_value(root, "modelName"),
@@ -306,6 +382,14 @@ def renderer_from_description(url, address=""):
                       renderingControlUrl=rendering_url,
                       renderingControlScpdUrl=scpd_url)
     return result
+
+
+def renderer_still_owns_address(renderer):
+    try:
+        refreshed = renderer_from_description(renderer["descriptionUrl"], renderer.get("address", ""))
+        return refreshed["id"] == renderer["id"]
+    except Exception:
+        return False
 
 
 def rendering_service(renderer):
@@ -320,8 +404,8 @@ def volume_range(renderer):
     if not scpd_url:
         return 0, 100
     try:
-        with urllib.request.urlopen(scpd_url, timeout=3) as response:
-            root = ET.fromstring(response.read())
+        with renderer_request(scpd_url, renderer.get("descriptionUrl", scpd_url), timeout=3) as response:
+            root = ET.fromstring(bounded_read(response))
         for variable in root.iter():
             if variable.tag.rsplit("}", 1)[-1] == "stateVariable" and xml_value(variable, "name") == "Volume":
                 for child in variable:
@@ -361,8 +445,10 @@ def soap_call(renderer, action, arguments=()):
         xml_declaration=True), method="POST",
         headers={"Content-Type": 'text/xml; charset="utf-8"',
                  "SOAPAction": f'"{renderer["serviceType"]}#{action}"'})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return ET.fromstring(response.read())
+    base_url = renderer.get("descriptionUrl", renderer["controlUrl"])
+    validate_renderer_url(renderer["controlUrl"], base_url)
+    with RENDERER_OPENER.open(request, timeout=15) as response:
+        return ET.fromstring(bounded_read(response))
 
 
 def soap_text(renderer, action, arguments=(), names=()):
@@ -381,7 +467,6 @@ class BridgeState:
         self.last_current = {}
         self.set_next_unsupported = set()
         self.transport_locks = {}
-        self.proxy_sources = {}
         self.volume_ranges = {}
 
     def transport_lock(self, renderer_id):
@@ -417,6 +502,13 @@ class BridgeState:
                 except Exception:
                     continue
             with self.lock:
+                previous_renderers = dict(self.renderers)
+            for renderer_id, candidate in list(found.items()):
+                previous = previous_renderers.get(renderer_id)
+                if (previous and previous.get("address") != candidate.get("address") and
+                        renderer_still_owns_address(previous)):
+                    del found[renderer_id]
+            with self.lock:
                 self.renderers.update(found)
                 return list(self.renderers.values())
         finally:
@@ -435,9 +527,7 @@ class BridgeState:
 
     def prepare_queue(self, renderer, source_items):
         items = []
-        sources = {}
         track_ids = set()
-        proxy_base = None
         for item in source_items:
             if not isinstance(item, dict):
                 raise ValueError("Invalid queue item")
@@ -449,43 +539,11 @@ class BridgeState:
             source = item.get("uri")
             validate_stream(source)
             uri = item.get("rendererUri", "")
-            if uri:
-                validate_stream(uri)
-            else:
-                if proxy_base is None:
-                    proxy_base = f"http://{local_address_for(renderer)}:{PORT}/proxy/"
-                token = secrets.token_urlsafe(24)
-                sources[token] = (source, time.monotonic())
-                uri = proxy_base + token
+            if not uri:
+                raise ValueError("A Local URL for UPnP is required for direct renderer playback")
+            validate_stream(uri)
             items.append({"uri": uri, "trackId": track_id, "metadata": track_metadata(item, uri)})
-        return items, sources
-
-    def register_proxy_sources(self, sources):
-        now = time.monotonic()
-        with self.lock:
-            expired = [token for token, (_, created) in self.proxy_sources.items()
-                       if now - created > PROXY_TTL_SECONDS]
-            for token in expired:
-                del self.proxy_sources[token]
-            self.proxy_sources.update(sources)
-            while len(self.proxy_sources) > MAX_PROXY_SOURCES:
-                del self.proxy_sources[next(iter(self.proxy_sources))]
-
-    def discard_proxy_sources(self, sources):
-        with self.lock:
-            for token in sources:
-                self.proxy_sources.pop(token, None)
-
-    def proxy_source(self, token):
-        with self.lock:
-            entry = self.proxy_sources.get(token)
-            if entry is None:
-                return None
-            source, created_at = entry
-            if time.monotonic() - created_at <= PROXY_TTL_SECONDS:
-                return source
-            del self.proxy_sources[token]
-            return None
+        return items
 
     def current_track_id(self, renderer_id, uri):
         with self.lock:
@@ -507,7 +565,7 @@ def set_renderer_next(renderer, item):
             ("NextURI", item["uri"]), ("NextURIMetaData", item.get("metadata", ""))])
     except urllib.error.HTTPError as error:
         try:
-            fault = ET.fromstring(error.read())
+            fault = ET.fromstring(bounded_read(error))
             code = int(xml_value(fault, "errorCode") or 0)
         except (ET.ParseError, ValueError):
             code = 0
@@ -587,6 +645,10 @@ if PARENT_PID:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
+
     def log_message(self, *_):
         pass
 
@@ -686,8 +748,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(size))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         if not head_only:
+            self.connection.settimeout(None)
             with target.open("rb") as source:
                 while chunk := source.read(128 * 1024):
                     self.wfile.write(chunk)
@@ -712,60 +777,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected a JSON object")
         return body
 
-    def proxy_audio(self, token, head_only=False):
-        source = STATE.proxy_source(token)
-        if not source:
-            return self.send_json(404, {"error": "stream token not found"})
-        validate_stream(source)
-        headers = {"User-Agent": f"MusicBrainz-Explorer-Bridge/{BRIDGE_VERSION}"}
-        if self.headers.get("Range"):
-            headers["Range"] = self.headers["Range"]
-        request = urllib.request.Request(
-            source, headers=headers, method="HEAD" if head_only else "GET")
-        try:
-            response = STREAM_OPENER.open(request, timeout=30)
-        except urllib.error.HTTPError as error:
-            with error:
-                if error.code == 416:
-                    self.send_response(416)
-                    if error.headers.get("Content-Range"):
-                        self.send_header("Content-Range", error.headers["Content-Range"])
-                    self.end_headers()
-                    return
-            return self.send_json(502, {"error": "Navidrome stream unavailable"})
-        with response:
-            content_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
-            if response.status not in {200, 206} or not (
-                content_type.startswith("audio/") or content_type in {"application/ogg", "application/octet-stream"}
-            ):
-                return self.send_json(502, {"error": "Navidrome did not return an audio stream"})
-            self.send_response(response.status)
-            for name in ("Content-Type", "Content-Length", "Content-Range",
-                         "Accept-Ranges", "Last-Modified", "ETag"):
-                value = response.headers.get(name)
-                if value:
-                    self.send_header(name, value)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
-            self.end_headers()
-            if head_only:
-                return
-            while True:
-                chunk = response.read(128 * 1024)
-                if not chunk:
-                    break
-                try:
-                    self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    break
-
     def do_GET(self):
         try:
             path = urllib.parse.urlsplit(self.path).path
             parts = path.strip("/").split("/")
-            if len(parts) == 2 and parts[0] == "proxy":
-                return self.proxy_audio(parts[1])
             if path == "/" or path.lstrip("/") in SITE_TOP_LEVEL or path.startswith("/assets/"):
                 return self.serve_site(path)
             if not self.allow_control_request():
@@ -800,8 +815,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = urllib.parse.urlsplit(self.path).path
             parts = path.strip("/").split("/")
-            if len(parts) == 2 and parts[0] == "proxy":
-                return self.proxy_audio(parts[1], head_only=True)
             if path == "/" or path.lstrip("/") in SITE_TOP_LEVEL or path.startswith("/assets/"):
                 return self.serve_site(path, head_only=True)
             self.send_response(404)
@@ -823,19 +836,14 @@ class Handler(BaseHTTPRequestHandler):
                 source_items = body.get("items")
                 if not isinstance(source_items, list) or not 0 < len(source_items) <= MAX_QUEUE_ITEMS:
                     return self.send_json(400, {"error": "Invalid Bridge queue size"})
-                items, sources = STATE.prepare_queue(renderer, source_items)
+                items = STATE.prepare_queue(renderer, source_items)
                 current = items[0]
                 next_uri = items[1] if len(items) > 1 else None
                 renderer_id = renderer["id"]
                 with STATE.transport_lock(renderer_id):
-                    STATE.register_proxy_sources(sources)
-                    try:
-                        soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
-                            ("CurrentURI", current["uri"]),
-                            ("CurrentURIMetaData", current.get("metadata", ""))])
-                    except Exception:
-                        STATE.discard_proxy_sources(sources)
-                        raise
+                    soap_call(renderer, "SetAVTransportURI", [("InstanceID", 0),
+                        ("CurrentURI", current["uri"]),
+                        ("CurrentURIMetaData", current.get("metadata", ""))])
                     STATE.last_next.pop(renderer_id, None)
                     if next_uri:
                         try:
@@ -890,7 +898,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    if "--runtime-info" in sys.argv[1:]:
+        import pyexpat
+        print(f"Python {sys.version.split()[0]}; Expat {pyexpat.EXPAT_VERSION}")
+        raise SystemExit(0)
+    server = BoundedThreadingHTTPServer((HOST, PORT), Handler)
     local_host = "localhost" if HOST in {"0.0.0.0", "::"} else HOST
     print(f"MusicBrainz Explorer UPnP bridge running. Local address: http://{local_host}:{PORT}",
           flush=True)

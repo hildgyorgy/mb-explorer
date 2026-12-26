@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https: http:; media-src 'self' https: http: blob:; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https: http:; media-src 'self' https: http: blob:; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description"
     content="Help, setup instructions, privacy information and contact details for MusicBrainz Explorer.">
@@ -153,7 +153,7 @@
         <li>Select the pulsing logo, open <strong>Source</strong>, then choose <strong>Navidrome</strong>.</li>
         <li>Select <strong>Connect or configure</strong>.</li>
         <li>Enter your Navidrome username and password, and at least the remote/Tailscale HTTPS URL.</li>
-        <li>For UPnP playback, optionally enter the server's local-network URL. The Bridge gives this address to the renderer for a direct Navidrome stream; if it is left blank, the Bridge relays the remote stream.</li>
+        <li>For UPnP playback, enter the server's local-network URL. The renderer fetches audio directly from this address. UPnP output is unavailable without it; System audio can still use the Navidrome source.</li>
         <li>Select <strong>Connect</strong> and wait while the Explorer reads the album catalogue.</li>
       </ol>
       <p>
@@ -181,7 +181,7 @@
         The renderer receives the reusable stream URL and its UPnP status may reveal that URL to devices on
         your local network. When Explorer itself is opened over HTTP, its connection to a non-loopback local
         Navidrome address also sends the token without encryption. Use direct playback and local HTTP only on
-        a trusted network; leave the local URL blank to have the Bridge relay audio.
+        a trusted network. UPnP does not start without the local URL; there is no Bridge audio relay.
       </p>
       <p>
         <strong>Disconnect Navidrome</strong> ends the current session and keeps the saved login for later.
@@ -329,7 +329,7 @@
       <p>In Setup, connect <strong>Navidrome</strong> under <strong>Source</strong>. In the Bridge menu, choose <strong>Configure Navidrome URLs…</strong> and enter the Navidrome base addresses from Setup, including its Home network URL if you use one. Then choose <strong>Copy Bridge Pairing Code</strong>. Under <strong>Output → UPnP renderer</strong>, enter the Bridge URL for the option above, paste the pairing code, and select <strong>Discover UPnP renderers</strong>.</p>
 
       <h3>3. Play</h3>
-      <p>Open a release matched to your Navidrome library and start a playable track. Keep the Bridge running and the Mac awake. If you set <strong>Local URL for UPnP</strong> in Navidrome settings, the renderer pulls the audio directly from that address. Otherwise the Bridge relays the stream.</p>
+      <p>Open a release matched to your Navidrome library and start a playable track. Keep the Bridge running for renderer control. The renderer pulls audio directly from the configured <strong>Local URL for UPnP</strong>; the Mac does not relay the music.</p>
 
       <h3>Troubleshooting</h3>
       <ul>

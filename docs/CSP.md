@@ -1,6 +1,6 @@
 # Content Security Policy
 
-The app is served both by GitHub Pages and by the local Bridge. Both `index.html` and `support.html` enforce the same meta CSP. The policy restricts scripts and styles to local files, blocks objects and frames, and allows HTTP(S) connections and media because Navidrome and Bridge hosts are user-configured. Cover and Wikipedia images require HTTPS image sources. The Bridge bundle copies `assets/`, so the support stylesheets and module remain available offline.
+The app is served both by GitHub Pages and by the local Bridge. Both `index.html` and `support.html` enforce the same meta CSP, including `form-action 'none'`. The policy restricts scripts and styles to local files, blocks objects and frames, and allows HTTP(S) connections and media because Navidrome and Bridge hosts are user-configured. Cover and Wikipedia images require HTTPS image sources. The Bridge bundle copies `assets/`, so the support stylesheets and module remain available offline. The standalone Navidrome probe has a stricter policy and loads its script and stylesheet from the same origin. The Bridge adds `frame-ancestors 'none'` and `Referrer-Policy: no-referrer` response headers to static files.
 
 ## Inline code and styles
 
@@ -8,6 +8,7 @@ The app is served both by GitHub Pages and by the local Bridge. Both `index.html
 | --- | --- | --- |
 | `index.html` | External module script; no inline script or style | `script-src 'self'` applies. |
 | `support.html` | Local `assets/support.css`, `assets/support-guide.css` and `assets/js/support.js` | The detailed guide remains bundled with the Bridge. |
+| `tools/navidrome-probe.html` | Local `tools/navidrome-probe.js` and `tools/navidrome-probe.css` | Inline script and style are disallowed by its standalone CSP. |
 | `assets/js/ui/lightbox.js` | Static rules in `assets/styles.css` | Dynamic visibility is still controlled through CSSOM. |
 | Browser modules | CSSOM writes for layout, tracks, player, and lightbox | Verify these in target browsers when changing the policy. |
 
