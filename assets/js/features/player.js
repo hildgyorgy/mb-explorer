@@ -108,7 +108,8 @@ function ensureMiniPlayer() {
         readPeaks: browserPlayback.readPeaks,
         readSpectrum: browserPlayback.readSpectrum,
       });
-      stereoMeter.update(true, browserPlayback.playing, browserPlayback.hasMeterSignal);
+      stereoMeter.update(true, browserPlayback.playing, browserPlayback.hasMeterSignal,
+        currentQueue.tracks[currentIndex], currentQueue.coverImages);
       void stereoMeter.toggle(event.currentTarget, event.detail > 0);
     },
   });
@@ -154,7 +155,7 @@ function syncMiniPlayer() {
     meterAvailable,
     statusMessage: playbackError,
   });
-  stereoMeter?.update(meterAvailable, playing, browserPlayback.hasMeterSignal);
+  stereoMeter?.update(meterAvailable, playing, browserPlayback.hasMeterSignal, entry, currentQueue.coverImages);
   if (!entry && playableTrackCount === 0) volumeControl.close();
   else volumeControl.setAvailable(!!renderer?.renderingControlUrl);
 }

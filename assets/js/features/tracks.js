@@ -1,6 +1,5 @@
 import { $, $$, escHtml } from "../core/util.js";
-import { loadRecording } from "../services/api.js";
-import { loadRecordingWorks, renderTrackDetails } from "./trackDetails.js";
+import { ensureFullRecording, loadRecordingWorks, renderTrackDetails } from "./trackDetails.js";
 import { openArtistPanel, closeArtistPanel } from "./artistPanel.js";
 
 /* ============================================================
@@ -39,13 +38,6 @@ function closeAllOtherDetails(outEl, keepDetailsRow) {
     const openTr = $(`tr.track[data-i="${ti}"]`, outEl);
     if (openTr) closeDetails(d, openTr);
   });
-}
-
-async function ensureFullRecording(fromRelease, recId) {
-  const rels = Array.isArray(fromRelease?.relations) ? fromRelease.relations : [];
-  const hasWork = rels.some((r) => (r.target_type ?? r["target-type"]) === "work");
-  const hasArtist = rels.some((r) => (r.target_type ?? r["target-type"]) === "artist");
-  return !recId || (hasWork && hasArtist) ? fromRelease : loadRecording(recId);
 }
 
 function remeasureWrap(detailsRow) {

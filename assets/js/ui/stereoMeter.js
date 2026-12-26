@@ -1,3 +1,5 @@
+import { createNowPlayingDetails } from "./nowPlayingDetails.js";
+
 const minDb = -60;
 const scaleMarks = [minDb, -54, -48, -45, -42, -39, -36, -33, -30, -27, -24, -21, -18, -15, -12, -10, -8, -6, -4, -2, 0];
 const labelMarks = new Set([minDb, -48, -36, -24, -12, -6, 0]);
@@ -13,16 +15,17 @@ const spectrumMarks = [20, 100, 500, 2000, 10000, 20000];
 export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum }) {
   const room = document.createElement("dialog");
   room.className = "stereo-meter glass-surface";
-  room.setAttribute("aria-label", "Stereo level");
+  room.setAttribute("aria-label", "Now Playing");
   room.innerHTML = `
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
-    <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>
-    <p class="stereo-meter-status" role="status" hidden>The audio signal is unavailable.</p>`;
+    <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
   const spectrum = room.querySelector(".stereo-meter-spectrum");
-  const status = room.querySelector(".stereo-meter-status");
+  const details = createNowPlayingDetails();
+  const status = details.audioStatus;
+  room.appendChild(details.element);
   const theme = document.documentElement;
   const levels = [0, 0];
   const peaks = [0, 0];
@@ -37,6 +40,8 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
   let lastFrame;
   let opening = 0;
   let opener;
+  let entry;
+  let coverImages;
 
   function fraction(db) {
     // Extend the quiet end while keeping the main playback range close to the original sweep.
@@ -105,7 +110,9 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     const compact = width < 600;
     const bounds = player.getBoundingClientRect();
     const pivot = bounds.top - top + bounds.height * .44;
-    const radius = Math.max(45, Math.min(pivot - 118, pivot * .7, width * (compact ? .72 : .36), 500) * .955);
+    const playerTop = bounds.top - top;
+    const detailsHeight = playerTop * (compact ? .57 : .49);
+    const radius = Math.max(30, Math.min(pivot - detailsHeight, pivot * .7, width * (compact ? .72 : .36), 500) * .955);
     // The three gutters share the leftover width, including on short, wide displays.
     const maxFanSlope = .72;
     const preferredGutter = width * (compact ? .06 : .073);
@@ -113,13 +120,15 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     const fanWidth = (width - 3 * gutter) / 2;
     const maxSlope = fanWidth / (2 * radius);
     const offset = (fanWidth + gutter) / 2;
+    details.element.style.setProperty("--now-playing-width", `${width - 2 * gutter}px`);
+    details.element.style.setProperty("--now-playing-bottom", `${Math.max(0, pivot - radius - (compact ? 24 : 34))}px`);
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     for (const canvas of [scales, needles, spectrum]) {
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       canvas.getContext("2d").setTransform(ratio, 0, 0, ratio, 0, 0);
     }
-    layout = { width, height, pivot, centers: [width / 2 - offset, width / 2 + offset], radius, maxSlope, fanWidth, compact };
+    layout = { width, height, pivot, playerTop, centers: [width / 2 - offset, width / 2 + offset], radius, maxSlope, fanWidth, compact };
     drawScales();
     drawNeedles();
     drawSpectrum();
@@ -127,11 +136,10 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
 
   function drawSpectrum() {
     if (!layout) return;
-    const { width, height, centers, fanWidth, compact } = layout;
+    const { width, height, playerTop, centers, fanWidth, compact } = layout;
     const ctx = spectrum.getContext("2d");
     ctx.clearRect(0, 0, width, height);
-    const bounds = player.getBoundingClientRect();
-    const bottom = bounds.top - room.getBoundingClientRect().top + 1;
+    const bottom = playerTop + 1;
     const top = bottom - Math.max(compact ? 66 : 88, Math.min(120, height * .12));
     const chartWidth = fanWidth;
     const minFrequency = 20;
@@ -254,6 +262,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     lastFrame = undefined;
     levels.fill(0);
     spectrumLevels.forEach((channel) => channel.fill(-100));
+    details.update(null);
     room.before(player);
     room.close();
     opener.setAttribute("aria-expanded", "false");
@@ -281,6 +290,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       status.hidden = hasSignal;
       room.appendChild(player);
       room.showModal();
+      details.update(entry, coverImages);
       focusToggle(fromPointer);
       applyTheme();
       resize();
@@ -293,12 +303,17 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       status.hidden = ready && hasSignal;
       wakeMeter();
     },
-    update(available, isPlaying, signalAvailable) {
+    update(available, isPlaying, signalAvailable, activeEntry, activeCoverImages) {
+      entry = activeEntry;
+      coverImages = activeCoverImages;
       playing = isPlaying;
       hasSignal = signalAvailable;
       status.hidden = hasSignal && !meterFailed;
       if (!available) close();
-      else wakeMeter();
+      else {
+        if (room.open) details.update(entry, coverImages);
+        wakeMeter();
+      }
     },
   };
 }

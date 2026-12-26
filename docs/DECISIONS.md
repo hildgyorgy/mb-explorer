@@ -24,7 +24,9 @@ The webapp is served as static files. Browser-authorized local files remain on t
 
 ## Now Playing display and glass appearance
 
-Now Playing is a full-screen listening view. It keeps two analog-inspired VU needles and their dBFS/full-scale markings, with a two-channel logarithmic frequency analyzer below. The spectrum covers 20 Hz–20 kHz, subject to the browser audio context's Nyquist limit, and uses a longer FFT window for better bass resolution. Rounded, muted bars and short frequency ticks keep it readable without crowding the gauges. The upper area stays open for future track details. The shared mini-player remains at the bottom, and its button opens or closes the view while playback continues. The VU needles currently extend through the spectrum; keep that appearance until a later visual review.
+Now Playing reads the release, artwork and current track from the playback queue so the display follows playback while browsing other releases. On wide screens, the heading and cover align with the outer edges of the meters. The track title and Creators column share the viewport centerline. The view reuses the release page's credit renderer and loads credits only when open. Long credits scroll above the meters, and the columns reflow on narrow screens.
+
+The analog needles show dBFS and full-scale amplitude markings and extend through the spectrum to the shared mini-player. The two-channel logarithmic spectrum covers 20 Hz–20 kHz, subject to the browser audio context's Nyquist limit. It uses a longer FFT window for better bass resolution, with muted bars and short frequency ticks.
 
 Slate is the default glass palette, with Petrol as an option. Both share the same grain and lighting across the release view, fixed search header and meter. Petrol pairs its glass tones with red-orange interface accents and coral meter needles. Header buttons, release links and tabs use the same subtle overlay as track highlights, with a stronger overlay and an accented label for the selected tab. Selected Settings buttons use a frosted surface with the palette accent on the label. The glass palette is independent of the light/dark preference.
 

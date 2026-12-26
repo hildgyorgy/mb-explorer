@@ -66,6 +66,8 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
         pos: releaseTrack.position,
         displayNumber: releaseTrack.number ?? releaseTrack.position,
         title: releaseTrack.title,
+        releaseTitle: title,
+        releaseArtist: artist,
         artist: trackArtist && trackArtist !== artist ? trackArtist : "",
         len: fmtMs(releaseTrack.length),
         rec: releaseTrack.recording,

@@ -1,0 +1,96 @@
+import { ensureFullRecording, loadRecordingWorks, renderTrackDetails } from "../features/trackDetails.js";
+
+export function createNowPlayingDetails() {
+  const element = document.createElement("section");
+  element.className = "now-playing-details";
+  element.setAttribute("aria-label", "Track information");
+  element.tabIndex = 0;
+  element.innerHTML = `
+    <div class="now-playing-content">
+      <header class="now-playing-heading">
+        <p class="now-playing-release"><span></span><strong></strong></p>
+        <h2></h2>
+        <p class="now-playing-number"></p>
+      </header>
+      <p class="now-playing-audio-status" role="status" hidden>The audio signal is unavailable.</p>
+      <div class="now-playing-body">
+        <img class="now-playing-cover" hidden>
+        <div class="now-playing-credits"></div>
+      </div>
+    </div>`;
+  const artist = element.querySelector(".now-playing-release span");
+  const release = element.querySelector(".now-playing-release strong");
+  const title = element.querySelector("h2");
+  const number = element.querySelector(".now-playing-number");
+  const cover = element.querySelector(".now-playing-cover");
+  const credits = element.querySelector(".now-playing-credits");
+  const audioStatus = element.querySelector(".now-playing-audio-status");
+  let currentEntry;
+  let request = 0;
+
+  cover.addEventListener("error", () => { cover.hidden = true; });
+
+  async function loadCredits(entry) {
+    const activeRequest = ++request;
+    credits.innerHTML = '<p class="muted" role="status">Loading credits…</p>';
+    let recording = entry.rec;
+    let incomplete = false;
+    try {
+      recording = await ensureFullRecording(recording) || recording;
+    } catch {
+      incomplete = true;
+    }
+    if (activeRequest !== request) return;
+
+    const { works, failed } = await loadRecordingWorks(recording);
+    if (activeRequest !== request) return;
+    let html;
+    try {
+      html = await renderTrackDetails(recording, works, { showHeadings: true });
+    } catch {
+      incomplete = true;
+      html = await renderTrackDetails(recording, works, { showHeadings: true, includeHierarchy: false });
+    }
+    if (activeRequest !== request) return;
+
+    credits.innerHTML = html;
+    if (incomplete || failed) {
+      credits.insertAdjacentHTML("beforeend", `<p class="muted" role="status">Some credits could not be loaded.
+        <button type="button" class="request-retry">Try again</button></p>`);
+      credits.querySelector(".request-retry").addEventListener("click", () => void loadCredits(entry), { once: true });
+    }
+  }
+
+  return {
+    element,
+    audioStatus,
+    update(entry, coverImages) {
+      if (entry === currentEntry) return;
+      currentEntry = entry;
+      request += 1;
+      if (!entry) {
+        credits.replaceChildren();
+        return;
+      }
+
+      const releaseTitle = entry.releaseTitle || entry.localTrack?.album?.album_name || "";
+      const releaseArtist = entry.releaseArtist || entry.localTrack?.album?.artist_name || "";
+      artist.textContent = releaseArtist + (releaseArtist && releaseTitle ? " – " : "");
+      release.textContent = releaseTitle;
+      title.textContent = entry.title || entry.localTrack?.track?.title || "Untitled track";
+      const trackNumber = entry.displayNumber ?? entry.pos;
+      number.textContent = trackNumber == null ? "" : `Track ${trackNumber}`;
+      const image = coverImages?.large || coverImages?.thumb || coverImages?.full;
+      cover.alt = releaseTitle ? `${releaseTitle} cover` : "Release cover";
+      if (!image) {
+        cover.hidden = true;
+        cover.removeAttribute("src");
+      } else if (cover.getAttribute("src") !== image) {
+        cover.hidden = false;
+        cover.src = image;
+      }
+      element.scrollTop = 0;
+      void loadCredits(entry);
+    },
+  };
+}
