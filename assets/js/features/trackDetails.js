@@ -388,7 +388,7 @@ const EXCLUDE_ARTIST_REL_TYPES = new Set([
   "narrator", "spoken vocals", "performing orchestra",
 ]);
 
-function prettyRelRole(typeRaw, attrs) {
+export function prettyRelRole(typeRaw, attrs) {
   const type = String(typeRaw || "").trim();
   const typeLc = type.toLowerCase();
   const a = Array.isArray(attrs) ? attrs.map(String) : [];

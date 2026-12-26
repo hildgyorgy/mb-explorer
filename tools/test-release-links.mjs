@@ -25,6 +25,21 @@ const credits = renderReleaseLevelCredits({ relations: [
 ] });
 assert.ok(credits.includes(`href="https://musicbrainz.org/place/${mbid}"`));
 assert.ok(credits.includes('<span class="rlc-value">Guest &lt;artist&gt;</span>'));
+const attributedCredits = renderReleaseLevelCredits({ relations: [
+  { type: "instrument", target_type: "artist", attributes: ["piano"], artist: { id: mbid, name: "Pianist" } },
+  { type: "instrument", target_type: "artist", attributes: ["violin"], artist: { id: malformedId, name: "Violinist" } },
+  { type: "vocal", target_type: "artist", attributes: ["soprano vocals"], artist: { id: "2c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", name: "Singer" } },
+  { type: "engineer", target_type: "artist", attributes: ["mastering"], artist: { id: "3c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", name: "Engineer" }, begin: "2015", end: "2017" },
+  { type: "remaster", target_type: "release", direction: "forward", release: { id: "4c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", title: "Remaster target" } },
+  { type: "remaster", target_type: "release", direction: "backward", release: { id: "5c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", title: "Original" } },
+] });
+assert.ok(attributedCredits.includes("piano instrument"));
+assert.ok(attributedCredits.includes("violin instrument"));
+assert.ok(attributedCredits.includes("soprano vocals"));
+assert.ok(attributedCredits.includes("mastering engineer"));
+assert.ok(attributedCredits.includes("2015 → 2017"));
+assert.ok(attributedCredits.includes("remaster →"));
+assert.ok(attributedCredits.includes("← remaster"));
 
 const relations = [
   "https://evil.example/?next=spotify.com",

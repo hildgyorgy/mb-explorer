@@ -1,8 +1,8 @@
-import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel } from "../core/util.js";
+import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel, relDateLabel } from "../core/util.js";
 import { ICON_SPOTIFY, ICON_APPLE_MUSIC, ICON_TIDAL, ICON_QOBUZ, ICON_DISCOGS } from "./icons.js";
 import { buildTrackRows } from "../core/classicalTitle.js";
 import { mbEntityUrl } from "../core/mbLinks.js";
-import { getPrimaryWorkFromRecording, parseCreatorsFromWork } from "../features/trackDetails.js";
+import { getPrimaryWorkFromRecording, parseCreatorsFromWork, prettyRelRole } from "../features/trackDetails.js";
 
 function streamingButton(label, url, icon, source) {
   if (!url) return "";
@@ -160,17 +160,19 @@ function groupReleaseRelations(relations) {
   const target = getReleaseRelationTarget(rel);
   if (!target.label) return;
 
-  if (!map.has(type)) map.set(type, []);
-  map.get(type).push(target);
+  const { role, rest } = prettyRelRole(type, rel.attributes);
+  const roleLabel = type.toLowerCase() === "remaster" && rel.direction
+    ? rel.direction === "backward" ? "← remaster" : "remaster →"
+    : role;
+  const groupKey = `${roleLabel}|||${rest.join("|")}`;
+  if (!map.has(groupKey)) map.set(groupKey, { role: roleLabel, rest, targets: [] });
+  map.get(groupKey).targets.push({ ...target, date: relDateLabel(rel) });
 });
 
-  return Array.from(map.entries())
-    .map(([type, targets]) => ({
-      type,
-      targets: dedupeTargets(targets),
-    }))
+  return Array.from(map.values())
+    .map(({ role, rest, targets }) => ({ role, rest, targets: dedupeTargets(targets) }))
     .filter((group) => group.targets.length)
-    .sort((a, b) => a.type.localeCompare(b.type));
+    .sort((a, b) => a.role.localeCompare(b.role));
 }
 
 function getReleaseRelationTarget(rel) {
@@ -198,7 +200,7 @@ function dedupeTargets(targets) {
   const seen = new Set();
 
   return targets.filter((target) => {
-    const key = `${target.label}|||${target.url}`;
+    const key = `${target.label}|||${target.url}|||${target.date}|||${target.attributes?.join("|")}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -207,7 +209,7 @@ function dedupeTargets(targets) {
 
 function renderReleaseRelationGroup(group) {
   return `
-    <div class="rlc-role">${escHtml(formatRelationType(group.type))}</div>
+    <div class="rlc-role">${escHtml(formatRelationType(group.role))}${group.rest.length ? ` <span class="muted">(${escHtml(group.rest.join(", "))})</span>` : ""}</div>
     <div class="rlc-values">
       ${group.targets.map(renderReleaseRelationTarget).join("")}
     </div>
@@ -215,7 +217,7 @@ function renderReleaseRelationGroup(group) {
 }
 
 function renderReleaseRelationTarget(target) {
-  const label = escHtml(target.label);
+  const label = `${escHtml(target.label)}${target.date ? ` <span class="muted">${escHtml(target.date)}</span>` : ""}`;
   const url = String(target.url || "").trim();
 
   if (!url) {
