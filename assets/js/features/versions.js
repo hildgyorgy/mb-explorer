@@ -143,6 +143,10 @@ export async function buildVersionsView(onNavigate) {
   }
   if (!view.isConnected) return;
 
+  const incomplete = releases.complete === false;
+  const incompleteNotice = incomplete
+    ? `<div class="ver-empty ver-partial" role="status">Only ${releases.length.toLocaleString()} of ${Number(releases.total || 0).toLocaleString()} versions loaded.${releases.error ? ` ${escHtml(releases.error)}` : ""} <button type="button" class="ver-partial-retry">Retry</button></div>`
+    : "";
   const sorted = sortByDate(releases);
 
   // Render cards immediately with no covers (fast)
@@ -152,7 +156,8 @@ export async function buildVersionsView(onNavigate) {
   }));
 
   const html = cards.map(({ rel, isCurrent }) => renderVersionCard(rel, isCurrent)).join("");
-  view.innerHTML = `<div class="workspace-section-label">Versions</div><div class="ver-list">${html}</div>`;
+  view.innerHTML = `<div class="workspace-section-label">Versions</div>${incompleteNotice}<div class="ver-list">${html}</div>`;
+  view.querySelector(".ver-partial-retry")?.addEventListener("click", () => void buildVersionsView(onNavigate), { once: true });
   refreshVersionAvailability(view);
 
   const cardsById = new Map();

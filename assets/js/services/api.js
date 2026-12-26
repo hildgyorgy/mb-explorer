@@ -351,21 +351,11 @@ export async function loadArtistReleaseGroupsPage(artistId, offset = 0, isCurren
 
 export async function loadArtistReleases(artistId, isCurrent = () => true) {
   if (!artistId) return [];
-  let allReleases = [];
-  let offset = 0;
-  const pageSize = 100;
-  while (isCurrent() && allReleases.length < 1000) {
-    const data = await fetchJSON(
-      `${MB_API}/release?artist=${artistId}` +
-      `&fmt=json&inc=release-groups&limit=${pageSize}&offset=${offset}`,
-      isCurrent
-    );
-    const page = data?.releases || [];
-    allReleases = allReleases.concat(page);
-    if (page.length < pageSize) break;
-    offset += pageSize;
-  }
-  return allReleases;
+  return loadReleasePages(
+    (offset) => `${MB_API}/release?artist=${artistId}&fmt=json&inc=release-groups&limit=100&offset=${offset}`,
+    isCurrent,
+    { maxItems: 1000 }
+  );
 }
 
 // ------------------------------------------------------------
@@ -416,12 +406,9 @@ export async function fetchWikipediaSummary(wikidataUrl) {
 const releaseVersionsCache = new Map();
 export async function loadReleaseVersions(rgId) {
   if (!rgId) return [];
-  return withCache(releaseVersionsCache, rgId, async () => {
-    const data = await fetchMbWithRetry(
-      `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100`
-    );
-    return data?.releases || [];
-  });
+  return withCache(releaseVersionsCache, rgId, () => loadReleasePages(
+    (offset) => `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100&offset=${offset}`
+  ));
 }
 
 export function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
@@ -430,17 +417,59 @@ export function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {
 
 export async function loadAllReleaseVersions(rgId, isCurrent = () => true) {
   if (!rgId) return [];
+  return loadReleasePages(
+    (offset) => `${MB_API}/release?release-group=${rgId}&fmt=json&inc=media&limit=100&offset=${offset}`,
+    isCurrent
+  );
+}
+
+async function loadReleasePages(urlForOffset, isCurrent = () => true, { maxItems = Infinity } = {}) {
   const releases = [];
-  for (let offset = 0; isCurrent(); offset += 100) {
-    const data = await fetchJSON(
-      `${MB_API}/release?release-group=${rgId}&fmt=json&inc=media&limit=100&offset=${offset}`,
-      isCurrent
-    );
-    if (!data) return [];
+  let offset = 0;
+  let total = NaN;
+  let error = "";
+  let complete = true;
+
+  while (isCurrent() && releases.length < maxItems) {
+    let data;
+    try {
+      data = await fetchMbWithRetry(urlForOffset(offset), isCurrent);
+    } catch (requestError) {
+      if (!releases.length) throw requestError;
+      error = requestError?.message || String(requestError);
+      complete = false;
+      break;
+    }
+    if (!data) {
+      complete = false;
+      error = "Request was cancelled before all release pages loaded.";
+      break;
+    }
+
     const page = Array.isArray(data.releases) ? data.releases : [];
+    const pageTotal = Number(data["release-count"]);
+    if (Number.isFinite(pageTotal)) total = pageTotal;
     releases.push(...page);
-    const total = Number(data["release-count"]);
-    if (page.length < 100 || (Number.isFinite(total) && total > 0 && releases.length >= total)) break;
+    if (Number.isFinite(total) && releases.length >= total) break;
+    if (!page.length) {
+      if (Number.isFinite(total) && releases.length < total) {
+        complete = false;
+        error = "MusicBrainz returned an empty page before the release count was reached.";
+      }
+      break;
+    }
+    offset += page.length;
+    if (!Number.isFinite(total) && page.length < 100) break;
   }
+
+  if (releases.length >= maxItems && Number.isFinite(total) && releases.length < total) {
+    complete = false;
+    error = "The 1,000 release availability limit was reached.";
+  }
+  Object.defineProperties(releases, {
+    complete: { value: complete, configurable: true },
+    total: { value: Number.isFinite(total) ? total : releases.length, configurable: true },
+    error: { value: error, configurable: true },
+  });
   return releases;
 }

@@ -199,9 +199,36 @@ function loadArtistReleaseAvailability(artistId, panel, isCurrent) {
     if (!panel.isConnected || !isCurrent()) return;
     currentDiscographyReleases = releases;
     refreshDiscographyAvailability(panel);
+    setReleaseAvailabilityNotice(panel, releases.complete === false
+      ? `Playback availability may be incomplete (${releases.length.toLocaleString()} of ${Number(releases.total || 0).toLocaleString()} releases loaded).`
+      : "", () => loadArtistReleaseAvailability(artistId, panel, isCurrent));
   }).catch((error) => {
-    if (isCurrent()) console.warn("Could not load release versions for the artist discography:", error);
+    if (isCurrent()) {
+      console.warn("Could not load release versions for the artist discography:", error);
+      setReleaseAvailabilityNotice(panel, "Playback availability could not be fully loaded.",
+        () => loadArtistReleaseAvailability(artistId, panel, isCurrent));
+    }
   });
+}
+
+function setReleaseAvailabilityNotice(panel, message, onRetry) {
+  const slot = panel.querySelector(".ap-discography-slot");
+  if (!slot) return;
+  let notice = slot.querySelector(".ap-release-availability-status");
+  if (!message) { notice?.remove(); return; }
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.className = "muted ap-release-availability-status";
+    notice.setAttribute("role", "status");
+    slot.append(notice);
+  }
+  notice.replaceChildren(document.createTextNode(message + " "));
+  const retry = document.createElement("button");
+  retry.className = "ap-disco-retry";
+  retry.type = "button";
+  retry.textContent = "Retry";
+  retry.addEventListener("click", onRetry, { once: true });
+  notice.append(retry);
 }
 
 // ------------------------------------------------------------
