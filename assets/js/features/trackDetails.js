@@ -27,7 +27,7 @@ export function parsePerformersFromRecording(recording) {
     const artist = r.artist || r.target || null;
     if (!artist?.id) continue;
 
-    const attrs = Array.isArray(r.attributes) ? r.attributes : [];
+    const attrs = relationAttributeNames(r);
     const baseType = r.type || "";
 
     const typeLc = String(baseType || "").toLowerCase();
@@ -52,7 +52,7 @@ export function parsePerformersFromRecording(recording) {
     }
 
     if (!byRole.has(role)) byRole.set(role, new Map());
-    byRole.get(role).set(artist.id, artist);
+    byRole.get(role).set(artist.id, { ...artist, creditedName: r["target-credit"] || artist.name || "" });
   }
 
   return Array.from(byRole.entries())
@@ -72,7 +72,7 @@ function renderRoleList(items) {
         (it) => `
           <div>
             <div class="inst">${escHtml(it.role)}</div>
-            <div class="artists">${it.artists.map(a => `<div class="artist-line">${artistPanelLink(a)}</div>`).join("")}</div>
+            <div class="artists">${it.artists.map(a => `<div class="artist-line">${artistPanelLink(a, a.creditedName)}</div>`).join("")}</div>
           </div>
         `
       )
@@ -173,7 +173,7 @@ export function parseCreatorsFromWork(work) {
     if (!artist?.id) continue;
 
     if (!byRole.has(role)) byRole.set(role, new Map());
-    byRole.get(role).set(artist.id, artist);
+    byRole.get(role).set(artist.id, { ...artist, creditedName: r["target-credit"] || artist.name || "" });
   }
 
   const CREATOR_ROLE_ORDER = ["composer", "lyricist", "librettist", "writer", "arranger"];
@@ -193,6 +193,12 @@ export function parseCreatorsFromWork(work) {
       if (ra !== rb) return ra - rb;
       return String(a.role || "").localeCompare(String(b.role || ""));
     });
+}
+
+export function relationAttributeNames(relation) {
+  const credits = relation?.["attribute-credits"];
+  return (Array.isArray(relation?.attributes) ? relation.attributes : [])
+    .map((attribute) => String(credits?.[attribute] || attribute));
 }
 
 function renderCreators(work) {
@@ -451,7 +457,7 @@ export function parseRecordingTechCredits(recording) {
     const date = showDate ? relDateLabel(r) : "";
     const dateTxt = date ? ` <span class="muted">${escHtml(date)}</span>` : "";
 
-    const attrs = Array.isArray(r.attributes) ? r.attributes : [];
+    const attrs = relationAttributeNames(r);
     const pr = prettyRelRole(typeRaw, attrs);
     const roleLabel = pr.role;
     const attrsTxt = pr.rest.length ? ` (${pr.rest.map(escHtml).join(", ")})` : "";
@@ -459,20 +465,20 @@ export function parseRecordingTechCredits(recording) {
     if (tt === "artist") {
       const artist = r.artist || r.target || null;
       if (!artist?.id) continue;
-      rows.push({ role: roleLabel, value: `${mbArtistLink(artist)}${attrsTxt}${dateTxt}` });
+      rows.push({ role: roleLabel, value: `${mbArtistLink(artist, r["target-credit"])}${attrsTxt}${dateTxt}` });
       continue;
     }
     if (tt === "place") {
       const place = r.place || r.target || null;
       if (!place?.id) continue;
-      rows.push({ role: roleLabel, value: `${mbPlaceLink(place)}${attrsTxt}${dateTxt}` });
+      rows.push({ role: roleLabel, value: `${mbPlaceLink(place, r["target-credit"])}${attrsTxt}${dateTxt}` });
       continue;
     }
     if (tt === "area" || tt === "event") {
       const entity = r[tt] || r.target || null;
       if (!entity?.id) continue;
       const url = mbEntityUrl(tt, entity.id);
-      const label = entity.name || entity.title || `(${tt})`;
+      const label = r["target-credit"] || entity.name || entity.title || `(${tt})`;
       const linked = url
         ? `<a href="${escAttr(url)}" target="_blank" rel="noreferrer">${escHtml(label)}</a>`
         : escHtml(label);
@@ -482,7 +488,7 @@ export function parseRecordingTechCredits(recording) {
     if (tt === "recording") {
       const rec = r.recording || r.target || null;
       if (!rec) continue;
-      rows.push({ role: roleLabel, value: `${mbRecordingLink(rec)}${attrsTxt}${dateTxt}` });
+      rows.push({ role: roleLabel, value: `${mbRecordingLink(rec, r["target-credit"])}${attrsTxt}${dateTxt}` });
       continue;
     }
   }

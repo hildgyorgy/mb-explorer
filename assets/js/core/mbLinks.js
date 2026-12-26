@@ -20,18 +20,18 @@ function mbEntityLink(type, id, label) {
   return href ? `<a href="${escAttr(href)}" target="_blank" rel="noreferrer">${name}</a>` : name;
 }
 
-export function mbArtistLink(artist) {
+export function mbArtistLink(artist, creditedName = "") {
   if (!artist) return "";
-  return mbEntityLink("artist", artist.id, artist.name || "(unknown)");
+  return mbEntityLink("artist", artist.id, creditedName || artist.name || "(unknown)");
 }
 
-export function mbPlaceLink(place) {
+export function mbPlaceLink(place, creditedName = "") {
   if (!place) return "";
-  return mbEntityLink("place", place.id, place.name || "(place)");
+  return mbEntityLink("place", place.id, creditedName || place.name || "(place)");
 }
 
-export function mbRecordingLink(rec) {
-  return mbEntityLink("recording", rec?.id, rec?.title || "(recording)");
+export function mbRecordingLink(rec, creditedName = "") {
+  return mbEntityLink("recording", rec?.id, creditedName || rec?.title || "(recording)");
 }
 
 export function artistCreditToLinks(credits) {
@@ -47,8 +47,8 @@ export function mbWorkUrl(work) {
   return mbEntityUrl("work", work?.id);
 }
 
-export function artistPanelLink(artist) {
-  const name = artist?.name || "(unknown)";
+export function artistPanelLink(artist, creditedName = "") {
+  const name = creditedName || artist?.name || "(unknown)";
   if (!isEntityId(artist?.id)) return escHtml(name);
   return `<a href="#" class="artist-panel-link" data-artist-id="${escAttr(artist.id)}"
              aria-label="${escAttr(`Show ${name} details`)}">${escHtml(name)}</a>`;

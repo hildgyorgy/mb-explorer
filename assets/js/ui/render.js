@@ -2,7 +2,7 @@ import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel, relDateLabel 
 import { ICON_SPOTIFY, ICON_APPLE_MUSIC, ICON_TIDAL, ICON_QOBUZ, ICON_DISCOGS } from "./icons.js";
 import { buildTrackRows } from "../core/classicalTitle.js";
 import { mbEntityUrl } from "../core/mbLinks.js";
-import { getPrimaryWorkFromRecording, parseCreatorsFromWork, prettyRelRole } from "../features/trackDetails.js";
+import { getPrimaryWorkFromRecording, parseCreatorsFromWork, prettyRelRole, relationAttributeNames } from "../features/trackDetails.js";
 
 function streamingButton(label, url, icon, source) {
   if (!url) return "";
@@ -160,7 +160,7 @@ function groupReleaseRelations(relations) {
   const target = getReleaseRelationTarget(rel);
   if (!target.label) return;
 
-  const { role, rest } = prettyRelRole(type, rel.attributes);
+  const { role, rest } = prettyRelRole(type, relationAttributeNames(rel));
   const roleLabel = type.toLowerCase() === "remaster" && rel.direction
     ? rel.direction === "backward" ? "← remaster" : "remaster →"
     : role;
@@ -194,7 +194,7 @@ function getReleaseRelationTarget(rel) {
   const label = target?.name || target?.title || target?.id || "";
   const url = mbEntityUrl(targetType, target?.id);
 
-  return { label, url };
+  return { label: rel["target-credit"] || label, url };
 }
 
 function dedupeTargets(targets) {
@@ -257,7 +257,7 @@ function renderMedium(m, mediaCount) {
 
     const work = getPrimaryWorkFromRecording(row.recording);
     const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
-    const composer = credits?.artists.map(({ name }) => name?.trim()).filter(Boolean).join(", ") || "Composer uncredited";
+    const composer = credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "Composer uncredited";
     const heading = composer && composer !== lastComposer
       ? `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(composer)}</td></tr>`
       : "";

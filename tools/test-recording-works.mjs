@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { loadRecordingWorks, renderTrackDetails } from "../assets/js/features/trackDetails.js";
 
-const artistCredit = (id, name) => ({ "target-type": "artist", type: "composer", artist: { id, name } });
+const artistCredit = (id, name) => ({ "target-type": "artist", type: "composer", artist: { id, name }, "target-credit": `Credited ${name}` });
 const firstId = "11111111-1111-4111-8111-111111111111";
 const secondId = "22222222-2222-4222-8222-222222222222";
 const firstWork = { id: firstId, title: "First movement", relations: [artistCredit("33333333-3333-4333-8333-333333333333", "Composer One")] };
@@ -26,8 +26,8 @@ assert.equal(result.works[1].work.title, "Second movement");
 const html = await renderTrackDetails({ relations: [] }, result.works);
 assert.match(html, /First movement/);
 assert.match(html, /Second movement/);
-assert.match(html, /Composer One/);
-assert.match(html, /Composer Two/);
+assert.match(html, /Credited Composer One/);
+assert.match(html, /Credited Composer Two/);
 assert.match(html, /work \(partial\)/);
 assert.match(html, /work \(medley\)/);
 
