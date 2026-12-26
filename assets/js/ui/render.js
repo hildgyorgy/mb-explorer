@@ -245,11 +245,14 @@ function renderMedium(m, mediaCount) {
 
   let lastComposer = "";
   const rows = buildTrackRows(m.tracks).map((row) => {
-    if (row.type !== "work") return renderTrackRow(row);
+    if (row.type !== "work") {
+      if (row.groupBreak) lastComposer = "";
+      return renderTrackRow(row);
+    }
 
     const work = getPrimaryWorkFromRecording(row.recording);
     const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
-    const composer = credits?.artists.map(({ name }) => name?.trim()).filter(Boolean).join(", ");
+    const composer = credits?.artists.map(({ name }) => name?.trim()).filter(Boolean).join(", ") || "Composer uncredited";
     const heading = composer && composer !== lastComposer
       ? `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(composer)}</td></tr>`
       : "";
@@ -278,7 +281,7 @@ function renderTrackRow(row) {
     : escHtml(row.pos ?? "");
 
   return `
-    <tr class="track${row.isLocal ? " is-local" : ""}" data-i="${escAttr(row.index)}" data-rec="${escAttr(row.recId)}" data-local="${row.isLocal ? "1" : "0"}">
+    <tr class="track${row.isLocal ? " is-local" : ""}${row.groupBreak ? " group-break" : ""}" data-i="${escAttr(row.index)}" data-rec="${escAttr(row.recId)}" data-local="${row.isLocal ? "1" : "0"}">
       <td class="num">${numberHtml}</td>
       <td class="title">${titleHtml}${artistHtml}</td>
       <td class="len">${escHtml(row.len)}</td>

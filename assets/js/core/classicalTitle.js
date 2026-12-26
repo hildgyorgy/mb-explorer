@@ -35,7 +35,7 @@ export function splitClassicalTitle(titleRaw) {
 // ------------------------------------------------------------
 
 /**
- * @typedef {{ type: "work",     work: string, recording: Object|null }} WorkRow
+ * @typedef {{ type: "work",     work: string, workId: string, recording: Object|null }} WorkRow
  * @typedef {{ type: "track",    index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean }} TrackRow
  * @typedef {WorkRow | TrackRow} DisplayRow
  */
@@ -57,7 +57,7 @@ export function buildTrackRows(tracks) {
   const runLengths = computeRunLengths(prepared);
 
   const rows = [];
-  let lastWork = "";
+  let lastWorkKey = "";
 
   for (let idx = 0; idx < prepared.length; idx++) {
     const p = prepared[idx];
@@ -80,11 +80,16 @@ export function buildTrackRows(tracks) {
     const mov = String(movLine || "").trim();
     const isClassicalGroup = hasBaseSplit || usedColonGate;
     const recId = p.track.rec?.id || "";
+    const workRelation = (p.track.rec?.relations || []).find((relation) =>
+      (relation.target_type ?? relation["target-type"]) === "work");
+    const workEntity = workRelation?.work || workRelation?.target || null;
+    const workId = typeof workEntity === "string" ? workEntity : String(workEntity?.id || "");
+    const workKey = workId ? `id:${workId}` : `title:${work}`;
 
-    // Emit work header when we enter a new work group
-    if (isClassicalGroup && work && work !== lastWork) {
-      rows.push({ type: "work", work, recording: p.track.rec ?? null });
-      lastWork = work;
+    // Work MBIDs distinguish separate works that happen to share a title.
+    if (isClassicalGroup && work && workKey !== lastWorkKey) {
+      rows.push({ type: "work", work, workId, recording: p.track.rec ?? null });
+      lastWorkKey = workKey;
     }
 
     rows.push({
@@ -97,7 +102,9 @@ export function buildTrackRows(tracks) {
       recId,
       isMovement: isClassicalGroup && !!mov,
       isLocal: !!p.track.isLocal,
+      groupBreak: !isClassicalGroup && !!lastWorkKey,
     });
+    if (!isClassicalGroup) lastWorkKey = "";
   }
 
   return rows;

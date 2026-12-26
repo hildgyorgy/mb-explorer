@@ -2316,6 +2316,11 @@ a:hover {
   border-bottom: 1px solid var(--border);
 }
 
+.track.group-break td {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
 .mov-num {
   width: 2ch;
   text-align: right;

@@ -37,4 +37,31 @@ assert.deepEqual(composerRows, [
   ["Edvard Grieg", "Concerto"],
 ]);
 assert.equal([...html.matchAll(/class="composer-row"/g)].length, composerRows.length);
+
+const composerTrack = (title, workId, composer = "") => ({
+  title,
+  pos: 1,
+  rec: { id: workId, relations: [{
+    "target-type": "work",
+    work: {
+      id: workId,
+      relations: composer ? [{
+        "target-type": "artist",
+        type: "composer",
+        artist: { id: composer, name: composer },
+      }] : [],
+    },
+  }] },
+});
+const unrelated = { title: "Unrelated encore", pos: 3, rec: { id: "recording-c", relations: [] } };
+const mixedHtml = renderTracksView([{ tracks: [
+  composerTrack("Sonata: I. Allegro", "work-a", "Haydn"),
+  composerTrack("Sonata: I. Allegro", "work-b", "Mozart"),
+  unrelated,
+  composerTrack("Partita: I. Prelude", "work-d"),
+] }]);
+assert.match(mixedHtml, /class="composer-cell">Haydn<\/td><\/tr>\s*<tr class="work-row">/);
+assert.match(mixedHtml, /class="composer-cell">Mozart<\/td><\/tr>\s*<tr class="work-row">/);
+assert.match(mixedHtml, /class="composer-cell">Composer uncredited<\/td><\/tr>\s*<tr class="work-row">/);
+assert.match(mixedHtml, /class="track group-break"[^>]*>\s*<td class="num">3<\/td>/);
 console.log("Classical work headings render from release credits above the matching groups.");
