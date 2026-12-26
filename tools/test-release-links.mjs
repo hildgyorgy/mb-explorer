@@ -26,6 +26,15 @@ assert.match(annotation, /<ul>[\s\S]*<li>First item<\/li>/);
 assert.match(annotation, /href="https:\/\/example\.test\/a\?b=1&amp;c=2"/);
 assert.match(annotation, /&lt;img src=x onerror=alert\(1\)&gt;/);
 assert.doesNotMatch(annotation, /<img|href="javascript:/i);
+const mbAnnotation = renderAnnotation("'''Bold''' and ''italic'' [https://example.com|label] [artist:11111111-1111-4111-8111-111111111111|Composer] [javascript:alert(1)]\n    * item [artist:11111111-1111-4111-8111-111111111111|Name]\n= Heading =\n&#91;literal&#93;");
+assert.match(mbAnnotation, /<strong>Bold<\/strong>/);
+assert.match(mbAnnotation, /<em>italic<\/em>/);
+assert.match(mbAnnotation, /href="https:\/\/example\.com\/"[^>]*>label<\/a>/);
+assert.match(mbAnnotation, /href="https:\/\/musicbrainz\.org\/artist\/11111111-1111-4111-8111-111111111111"[^>]*>Composer<\/a>/);
+assert.match(mbAnnotation, /<li>item[\s\S]*>Name<\/a>/);
+assert.match(mbAnnotation, /<h3>Heading<\/h3>/);
+assert.match(mbAnnotation, /\[literal\]/);
+assert.doesNotMatch(mbAnnotation, /href="javascript:/i);
 const credits = renderReleaseLevelCredits({ relations: [
   { type: "recorded at", target_type: "place", place: { id: mbid, name: "Studio" } },
   { type: "performed by", target_type: "unknown", target: { id: mbid, name: "Guest <artist>" } },

@@ -152,6 +152,12 @@ export function renderAnnotation(annotation) {
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) { flushList(); continue; }
+    const heading = line.match(/^=+\s+(.+?)\s+=+$/);
+    if (heading) {
+      flushList();
+      blocks.push(`<h3>${formatAnnotationInline(heading[1])}</h3>`);
+      continue;
+    }
     const listMatch = line.match(/^(?:[-*+]\s+|\d+[.)]\s+)(.*)$/);
     if (listMatch) listItems.push(listMatch[1]);
     else {
@@ -170,25 +176,40 @@ export function renderAnnotation(annotation) {
 }
 
 function formatAnnotationInline(text) {
-  const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
+  const pattern = /&#91;|&#93;|\[(https?:\/\/[^\s|\]]+)(?:\|([^\]]+))?\]|\[([a-z-]+):([0-9a-f-]{36})(?:\|([^\]]+))?\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|'''(.+?)'''|''(.+?)''|\*\*(.+?)\*\*|\*(.+?)\*/gi;
   let html = "";
   let start = 0;
   for (const match of text.matchAll(pattern)) {
-    html += escHtml(text.slice(start, match.index));
-    if (match[2]) {
-      let href = "";
-      try {
-        const url = new URL(match[2]);
-        if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) href = url.href;
-      } catch {}
-      html += href
-        ? `<a href="${escAttr(href)}" target="_blank" rel="noreferrer noopener">${escHtml(match[1])}</a>`
-        : escHtml(match[0]);
-    } else if (match[3]) html += `<strong>${escHtml(match[3])}</strong>`;
-    else html += `<em>${escHtml(match[4])}</em>`;
+    html += escapeAnnotationText(text.slice(start, match.index));
+    if (/^&#91;$/i.test(match[0])) html += "[";
+    else if (/^&#93;$/i.test(match[0])) html += "]";
+    else if (match[1]) html += safeAnnotationLink(match[1], match[2] || match[1]);
+    else if (match[3]) {
+      const href = mbEntityUrl(match[3].toLowerCase(), match[4]);
+      const label = match[5] || match[4];
+      html += href ? `<a href="${escAttr(href)}" target="_blank" rel="noreferrer noopener">${escHtml(label)}</a>` : escHtml(label);
+    } else if (match[6]) html += safeAnnotationLink(match[7], match[6]);
+    else if (match[8]) html += `<strong>${escHtml(match[8])}</strong>`;
+    else if (match[9]) html += `<em>${escHtml(match[9])}</em>`;
+    else if (match[10]) html += `<strong>${escHtml(match[10])}</strong>`;
+    else if (match[11]) html += `<em>${escHtml(match[11])}</em>`;
     start = match.index + match[0].length;
   }
-  return html + escHtml(text.slice(start));
+  return html + escapeAnnotationText(text.slice(start));
+}
+
+function safeAnnotationLink(href, label) {
+  try {
+    const url = new URL(href);
+    if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) {
+      return `<a href="${escAttr(url.href)}" target="_blank" rel="noreferrer noopener">${escHtml(label)}</a>`;
+    }
+  } catch {}
+  return escHtml(label);
+}
+
+function escapeAnnotationText(text) {
+  return escHtml(text.replace(/&#91;/gi, "[").replace(/&#93;/gi, "]"));
 }
 
 export function renderReleaseLevelCredits(rel) {

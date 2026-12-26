@@ -35,7 +35,7 @@ On two-column release headers, long metadata adds space below the cover controls
 
 Release headers and version cards retain every MusicBrainz label credit and catalog number. Release event dates and countries are shown together when a release has multiple events; the primary date and country remain available for sorting and compact views.
 
-MusicBrainz annotations render a small safe Markdown subset (emphasis, links, and lists). All remaining text is escaped, and links are limited to HTTP or HTTPS.
+MusicBrainz annotations render MusicBrainz wiki markup for emphasis, links, headings and lists, plus the earlier Markdown forms. Entity links pass through the canonical MBID URL helper; external links are limited to HTTP or HTTPS. All other text is escaped.
 
 For a work with multiple parent-work relationships, hierarchy display prefers backward `parts` relationships, then `part of`, and chooses the lexicographically smallest parent MBID within that class. Cover Art Archive requests have a 15-second timeout; failed requests are shown as errors, while a successful response with no usable images remains an unavailable cover. The cover lightbox shows each image's type and comment.
 
