@@ -95,7 +95,7 @@ export function buildTrackRows(tracks) {
     rows.push({
       type: "track",
       index: p.track._i,
-      pos: p.track.pos ?? null,
+      pos: p.track.displayNumber ?? p.track.pos ?? null,
       title: isClassicalGroup && mov ? mov : p.rawTitle,
       artist: String(p.track.artist || "").trim(),
       len: p.track.len || "",

@@ -49,6 +49,7 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
       );
       const track = {
         pos: releaseTrack.position,
+        displayNumber: releaseTrack.number ?? releaseTrack.position,
         title: releaseTrack.title,
         artist: trackArtist && trackArtist !== artist ? trackArtist : "",
         len: fmtMs(releaseTrack.length),
