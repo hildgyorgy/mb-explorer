@@ -186,6 +186,7 @@ function getReleaseRelationTarget(rel) {
     rel.work ||
     rel.recording ||
     rel.release ||
+    rel.series ||
     rel["release-group"] ||
     rel.target ||
     null;

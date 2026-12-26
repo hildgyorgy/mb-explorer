@@ -21,7 +21,9 @@ let coverResponse = { images: [
     thumbnails: { 250: "relative.jpg", 500: "https://cover.example/booklet-500.jpg" },
   },
 ] };
+const requests = [];
 globalThis.fetch = async (input) => {
+  requests.push(String(input));
   const url = new URL(input);
   return {
     ok: true,
@@ -31,6 +33,7 @@ globalThis.fetch = async (input) => {
 
 const view = await loadRelease(releaseId);
 assert.equal(view.rel, release);
+assert.ok(requests.some((url) => ["place-rels", "area-rels", "event-rels", "series-rels"].every((include) => url.includes(include))));
 assert.equal(view.cover, "https://cover.example/front-500.jpg");
 assert.deepEqual(view.covers.map(({ full, large, thumb }) => [full, large, thumb]), [
   ["https://cover.example/back.jpg", "https://cover.example/back.jpg", "https://cover.example/back.jpg"],

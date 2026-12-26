@@ -168,6 +168,7 @@ export async function loadRelease(mbid, isCurrent = () => true) {
   const relUrl =
     `${MB_API}/release/${mbid}` +
     `?fmt=json&inc=recordings+artists+labels+release-groups+artist-credits+recording-rels+work-rels+annotation+release-rels+artist-rels+label-rels+url-rels` +
+    `+place-rels+area-rels+event-rels+series-rels` +
     `+recording-level-rels+work-level-rels`;
 
   const rel = await fetchMbWithRetry(relUrl, isCurrent);

@@ -1,6 +1,6 @@
 import { escAttr, escHtml, stripParentPrefix, relDateLabel, uniq } from "../core/util.js";
 import { loadWork } from "../services/api.js";
-import { mbArtistLink, mbPlaceLink, mbRecordingLink, artistPanelLink, artistCreditToLinks, mbWorkUrl } from "../core/mbLinks.js";
+import { mbArtistLink, mbPlaceLink, mbRecordingLink, mbEntityUrl, artistPanelLink, artistCreditToLinks, mbWorkUrl } from "../core/mbLinks.js";
 
 /* ============================================================
    Track details (Performers / Creators / Work hierarchy)
@@ -405,7 +405,7 @@ export function parseRecordingTechCredits(recording) {
     const typeLc = typeRaw.toLowerCase();
     if (tt === "artist" && EXCLUDE_ARTIST_REL_TYPES.has(typeLc)) continue;
 
-    const showDate = tt === "place";
+    const showDate = tt === "place" || tt === "area" || tt === "event";
     const date = showDate ? relDateLabel(r) : "";
     const dateTxt = date ? ` <span class="muted">${escHtml(date)}</span>` : "";
 
@@ -424,6 +424,17 @@ export function parseRecordingTechCredits(recording) {
       const place = r.place || r.target || null;
       if (!place?.id) continue;
       rows.push({ role: roleLabel, value: `${mbPlaceLink(place)}${attrsTxt}${dateTxt}` });
+      continue;
+    }
+    if (tt === "area" || tt === "event") {
+      const entity = r[tt] || r.target || null;
+      if (!entity?.id) continue;
+      const url = mbEntityUrl(tt, entity.id);
+      const label = entity.name || entity.title || `(${tt})`;
+      const linked = url
+        ? `<a href="${escAttr(url)}" target="_blank" rel="noreferrer">${escHtml(label)}</a>`
+        : escHtml(label);
+      rows.push({ role: roleLabel, value: `${linked}${attrsTxt}${dateTxt}` });
       continue;
     }
     if (tt === "recording") {

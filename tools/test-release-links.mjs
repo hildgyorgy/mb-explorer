@@ -32,6 +32,7 @@ const attributedCredits = renderReleaseLevelCredits({ relations: [
   { type: "engineer", target_type: "artist", attributes: ["mastering"], artist: { id: "3c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", name: "Engineer" }, begin: "2015", end: "2017" },
   { type: "remaster", target_type: "release", direction: "forward", release: { id: "4c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", title: "Remaster target" } },
   { type: "remaster", target_type: "release", direction: "backward", release: { id: "5c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", title: "Original" } },
+  { type: "part of", target_type: "series", series: { id: "6c1e0f2d-fb7e-41c4-8aa4-14518a6ea82a", name: "Series" } },
 ] });
 assert.ok(attributedCredits.includes("piano instrument"));
 assert.ok(attributedCredits.includes("violin instrument"));
@@ -40,6 +41,7 @@ assert.ok(attributedCredits.includes("mastering engineer"));
 assert.ok(attributedCredits.includes("2015 → 2017"));
 assert.ok(attributedCredits.includes("remaster →"));
 assert.ok(attributedCredits.includes("← remaster"));
+assert.ok(attributedCredits.includes("Series"));
 
 const relations = [
   "https://evil.example/?next=spotify.com",
