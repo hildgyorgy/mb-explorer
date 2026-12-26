@@ -2295,6 +2295,13 @@ a:hover {
   gap: 8px;
 }
 
+.trk-artist {
+  padding-left: 2rem;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 
 
 .medium-row+.work-row .work-cell {

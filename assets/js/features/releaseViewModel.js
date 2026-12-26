@@ -44,12 +44,13 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
       // alone cannot identify the physical layer. Require disc + track there.
       const allowRecordingFallback = media.length === 1 &&
         recordingCounts.get(releaseTrack.recording?.id) === 1;
+      const trackArtist = artistCreditToText(
+        releaseTrack["artist-credit"] || releaseTrack.recording?.["artist-credit"] || []
+      );
       const track = {
         pos: releaseTrack.position,
         title: releaseTrack.title,
-        artist: artistCreditToText(
-          releaseTrack["artist-credit"] || releaseTrack.recording?.["artist-credit"] || []
-        ),
+        artist: trackArtist && trackArtist !== artist ? trackArtist : "",
         len: fmtMs(releaseTrack.length),
         rec: releaseTrack.recording,
         isLocal: false,

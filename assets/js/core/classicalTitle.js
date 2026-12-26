@@ -92,6 +92,7 @@ export function buildTrackRows(tracks) {
       index: p.track._i,
       pos: p.track.pos ?? null,
       title: isClassicalGroup && mov ? mov : p.rawTitle,
+      artist: String(p.track.artist || "").trim(),
       len: p.track.len || "",
       recId,
       isMovement: isClassicalGroup && !!mov,
