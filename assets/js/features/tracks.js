@@ -1,6 +1,6 @@
 import { $, $$, escHtml } from "../core/util.js";
-import { loadRecording, loadWork } from "../services/api.js";
-import { getPrimaryWorkFromRecording, getPrimaryWorkIdFromRecording, renderTrackDetails } from "./trackDetails.js";
+import { loadRecording } from "../services/api.js";
+import { loadRecordingWorks, renderTrackDetails } from "./trackDetails.js";
 import { openArtistPanel, closeArtistPanel } from "./artistPanel.js";
 
 /* ============================================================
@@ -156,25 +156,17 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
       }
       if (!isCurrent()) return;
 
-      let work = getPrimaryWorkFromRecording(recording);
-      const workId = getPrimaryWorkIdFromRecording(recording);
-      if (workId) {
-        try {
-          work = await loadWork(workId);
-        } catch (error) {
-          errorMessage ||= "Could not load all work credits.";
-          if (isCurrent()) console.warn("Could not load work credits:", error);
-        }
-      }
+      const workResult = await loadRecordingWorks(recording);
+      if (workResult.failed) errorMessage ||= "Some work credits could not be loaded.";
       if (!isCurrent()) return;
 
       let html = "";
       try {
-        if (recording?.relations?.length || !errorMessage) html = await renderTrackDetails(recording, work);
+        if (recording?.relations?.length || !errorMessage) html = await renderTrackDetails(recording, workResult.works);
       } catch (error) {
         errorMessage ||= "Could not load all track details.";
         if (isCurrent()) console.warn("Could not render track details:", error);
-        html = await renderTrackDetails(recording, null);
+        html = await renderTrackDetails(recording, workResult.works);
       }
       if (!isCurrent()) return;
 

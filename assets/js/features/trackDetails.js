@@ -125,6 +125,38 @@ export function getPrimaryWorkIdFromRecording(recording) {
   return typeof work === "string" ? work : work?.id || null;
 }
 
+export function getWorkRelationsFromRecording(recording) {
+  const seen = new Set();
+  return (Array.isArray(recording?.relations) ? recording.relations : [])
+    .filter((relation) => (relation.target_type ?? relation["target-type"]) === "work")
+    .map((relation) => ({
+      work: relation.work || relation.target || null,
+      attributes: Array.isArray(relation.attributes) ? relation.attributes : [],
+    }))
+    .filter(({ work, attributes }) => {
+      const id = typeof work === "string" ? work : work?.id || "";
+      const key = `${id || work?.title || ""}|||${attributes.join("|")}`;
+      if (!work || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+export async function loadRecordingWorks(recording) {
+  let failed = false;
+  const works = await Promise.all(getWorkRelationsFromRecording(recording).map(async (entry) => {
+    const id = typeof entry.work === "string" ? entry.work : entry.work?.id;
+    if (!id) return entry;
+    try {
+      return { ...entry, work: await loadWork(id) || entry.work };
+    } catch {
+      failed = true;
+      return entry;
+    }
+  }));
+  return { works, failed };
+}
+
 export function parseCreatorsFromWork(work) {
   const rels = work?.relations || [];
   const creatorTypes = new Set(["composer", "lyricist", "librettist", "arranger", "writer"]);
@@ -264,7 +296,7 @@ export async function getWorkHierarchyLines(leafWork) {
   return [display[0], display[1], display[display.length - 1]];
 }
 
-async function renderWorkHierarchyBlock(work) {
+async function renderWorkHierarchyBlock(work, attributes = []) {
   if (!work?.id) {
     return `
       <div class="perf">
@@ -294,11 +326,14 @@ async function renderWorkHierarchyBlock(work) {
   if (b && b !== leaf) html += `<div>${escHtml(b)}</div>`;
   html += `<div class="artists">${linkHtml}</div>`;
 
+  const workRole = attributes.length
+    ? `work (${attributes.map(escHtml).join(", ")})`
+    : "work";
   return `
     <div class="perf">
       <div class="grid">
         <div>
-          <div class="inst">work</div>
+          <div class="inst">${workRole}</div>
           ${html}
         </div>
       </div>
@@ -341,10 +376,17 @@ function renderTechCredits(recording) {
   `;
 }
 
-export async function renderTrackDetails(recording, work) {
+export async function renderTrackDetails(recording, workOrWorks) {
   const performers = renderPerformers(recording);
-  const creators = renderCreators(work);
-  const workBlock = await renderWorkHierarchyBlock(work);
+  const works = Array.isArray(workOrWorks)
+    ? workOrWorks
+    : workOrWorks ? [{ work: workOrWorks, attributes: [] }] : [];
+  const creators = works.length
+    ? works.map(({ work }) => renderCreators(work)).join("")
+    : renderCreators(null);
+  const workBlock = works.length
+    ? (await Promise.all(works.map(({ work, attributes }) => renderWorkHierarchyBlock(work, attributes)))).join("")
+    : await renderWorkHierarchyBlock(null);
 
   const techHtml = renderTechCredits(recording);
 
