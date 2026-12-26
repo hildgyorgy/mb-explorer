@@ -58,6 +58,16 @@ export function normalizeHomeBaseUrl(value) {
   return url;
 }
 
+export function usesUnencryptedHomeEndpoint(value, pageProtocol = globalThis.location?.protocol || "https:") {
+  try {
+    const url = normalizeHomeBaseUrl(value);
+    return !!url && url.protocol === "http:" && pageProtocol !== "https:" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 // OpenSubsonic authentication uses md5(password + salt). Web Crypto does not
 // expose MD5, so this small implementation keeps the app dependency-free.
 function md5(value) {

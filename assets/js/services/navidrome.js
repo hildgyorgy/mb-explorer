@@ -4,7 +4,7 @@ import {
   createNavidromeClient, createNavidromeLogin, normalizeBaseUrl, normalizeHomeBaseUrl,
 } from "./navidromeClient.js";
 import { createNavidromeLibrary } from "./navidromeLibrary.js";
-import { loadNavidromeProfile, saveNavidromeProfile } from "./navidromeProfile.js";
+import { loadNavidromeProfile, removeNavidromeProfile, saveNavidromeProfile } from "./navidromeProfile.js";
 
 let profile = null;
 let client = null;
@@ -216,4 +216,9 @@ export function disconnectNavidrome() {
   resetConnection();
   setActiveLibrarySource("local");
   notifyLibraryState();
+}
+
+export function forgetSavedNavidromeLogin() {
+  disconnectNavidrome();
+  removeNavidromeProfile();
 }

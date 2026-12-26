@@ -24,3 +24,7 @@ export function saveNavidromeProfile(profile) {
     // Playback can continue with the active session if storage is unavailable.
   }
 }
+
+export function removeNavidromeProfile() {
+  try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage may be unavailable */ }
+}

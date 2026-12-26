@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { removeObsoleteNavidromeProfile } from "../assets/js/services/navidromeProfile.js";
-import { normalizeHomeBaseUrl } from "../assets/js/services/navidromeClient.js";
+import { normalizeHomeBaseUrl, usesUnencryptedHomeEndpoint } from "../assets/js/services/navidromeClient.js";
 
 for (const value of ["http://[::1]:4533", "http://[fd00::1]:4533", "http://[fc12::1]:4533", "http://[fe80::1]:4533", "http://nas:4533", "http://music.local:4533", "http://192.168.1.10:4533"]) {
   assert.ok(normalizeHomeBaseUrl(value), `${value} should be accepted`);
 }
 assert.throws(() => normalizeHomeBaseUrl("http://[2606:4700:4700::1111]:4533"), /local hostname or private IP/);
+assert.equal(usesUnencryptedHomeEndpoint("http://192.168.1.10:4533", "http:"), true);
+assert.equal(usesUnencryptedHomeEndpoint("http://192.168.1.10:4533", "https:"), false);
+assert.equal(usesUnencryptedHomeEndpoint("http://127.0.0.1:4533", "http:"), false);
+const { forgetBridgePairingCode, getBridgePairingCode } = await import("../assets/js/services/upnpRenderer.js");
 
 const storage = new Map();
 let allowStorageWrites = true;
@@ -36,9 +40,16 @@ globalThis.window = {
   clearTimeout,
   dispatchEvent() {},
 };
+const bridgeUrl = "http://127.0.0.1:9181";
+storage.set(`musicbrainz-explorer.upnp.pairing:${bridgeUrl}`, "test-pairing-code");
+assert.equal(getBridgePairingCode(bridgeUrl), "test-pairing-code");
+forgetBridgePairingCode(bridgeUrl);
+assert.equal(storage.has(`musicbrainz-explorer.upnp.pairing:${bridgeUrl}`), false);
+assert.equal(getBridgePairingCode(bridgeUrl), "");
 
 const {
   connectNavidrome,
+  forgetSavedNavidromeLogin,
   getNavidromeAlbum,
   isNavidromeConnected,
   getSavedNavidromeSettings,
@@ -321,6 +332,9 @@ async function connectWith(fetchImplementation) {
   globalThis.location = { protocol: "https:" };
   globalThis.fetch = async () => ok({ status: "failed", error: { code: 40, message: "Invalid login" } });
   await assert.rejects(connectNavidrome(savedSettings), /rejected the saved login/i);
+  forgetSavedNavidromeLogin();
+  assert.equal(storage.has(profileKey), false);
+  assert.equal(getSavedNavidromeSettings(), null);
   delete globalThis.location;
 }
 

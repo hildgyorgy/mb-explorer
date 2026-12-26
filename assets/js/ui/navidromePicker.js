@@ -3,6 +3,7 @@ import { isPhoneBrowser } from "../core/config.js";
 import {
   connectNavidrome,
   disconnectNavidrome,
+  forgetSavedNavidromeLogin,
   getNavidromeAlbumInventory,
   getNavidromeStatus,
   getNavidromeSummary,
@@ -10,13 +11,14 @@ import {
   isNavidromeConnected,
   refreshNavidromeEndpoint,
 } from "../services/navidrome.js";
-import { SafariTailscaleConnectionError } from "../services/navidromeClient.js";
+import { SafariTailscaleConnectionError, usesUnencryptedHomeEndpoint } from "../services/navidromeClient.js";
 
 export function bindNavidromePicker(root = document) {
   const dialog = root.getElementById("navidromeDialog");
   const form = root.getElementById("navidromeForm");
   const status = root.getElementById("navidromeStatus");
   const disconnectButton = root.getElementById("disconnectNavidrome");
+  const forgetButton = root.getElementById("forgetNavidromeLogin");
   const inventoryButton = root.getElementById("showNavidromeInventory");
   const inventoryDialog = root.getElementById("navidromeInventoryDialog");
   const identifiedList = root.getElementById("navidromeIdentifiedAlbums");
@@ -41,12 +43,22 @@ export function bindNavidromePicker(root = document) {
   };
   const phone = isPhoneBrowser();
   const homeUrlField = form.elements.homeServerUrl;
+  const homeUrlWarning = root.getElementById("navidromeHomeHttpWarning");
+  const directPlaybackWarning = root.getElementById("navidromeDirectPlaybackWarning");
+  const updateHomeUrlWarnings = () => {
+    const value = homeUrlField.value;
+    if (homeUrlWarning) homeUrlWarning.hidden = !usesUnencryptedHomeEndpoint(value);
+    if (directPlaybackWarning) directPlaybackWarning.hidden = !String(value || "").trim();
+  };
   homeUrlField.disabled = phone;
   homeUrlField.closest(".navidrome-address-field")?.classList.toggle("is-disabled", phone);
   if (phone) {
     const help = root.getElementById("homeServerUrlHelp");
     if (help) help.textContent = "(Available for UPnP on desktop)";
   }
+  updateHomeUrlWarnings();
+  homeUrlField.addEventListener("input", updateHomeUrlWarnings);
+  homeUrlField.addEventListener("change", updateHomeUrlWarnings);
   const updateActiveBadges = () => {
     const summary = getNavidromeSummary();
     const bothConfigured = !!summary.homeServerUrl && !!summary.serverUrl;
@@ -81,6 +93,7 @@ export function bindNavidromePicker(root = document) {
   status.textContent = getNavidromeStatus();
   if (inventoryButton) inventoryButton.hidden = !isNavidromeConnected();
   if (disconnectButton) disconnectButton.hidden = !isNavidromeConnected();
+  if (forgetButton) forgetButton.hidden = !saved?.canRestore;
   updateActiveBadges();
   inventoryButton?.addEventListener("click", () => {
     if (!isNavidromeConnected() || !inventoryDialog || !identifiedList || !untaggedList) return;
@@ -137,6 +150,7 @@ export function bindNavidromePicker(root = document) {
       status.textContent = getNavidromeStatus();
       if (inventoryButton) inventoryButton.hidden = false;
       if (disconnectButton) disconnectButton.hidden = false;
+      if (forgetButton) forgetButton.hidden = false;
       form.elements.password.value = "";
       updateActiveBadges();
     } catch (error) {
@@ -151,6 +165,19 @@ export function bindNavidromePicker(root = document) {
     if (inventoryButton) inventoryButton.hidden = true;
     updateActiveBadges();
     dialog.querySelector(".search-help-close")?.click();
+  });
+  forgetButton?.addEventListener("click", () => {
+    forgetSavedNavidromeLogin();
+    form.elements.serverUrl.value = "";
+    form.elements.homeServerUrl.value = "";
+    form.elements.username.value = "";
+    form.elements.password.value = "";
+    disconnectButton.hidden = true;
+    forgetButton.hidden = true;
+    if (inventoryButton) inventoryButton.hidden = true;
+    status.classList.remove("err");
+    status.textContent = getNavidromeStatus();
+    updateActiveBadges();
   });
 
   if (getActiveLibrarySource() === "navidrome" && saved?.canRestore) {
@@ -167,6 +194,7 @@ export function bindNavidromePicker(root = document) {
       status.textContent = getNavidromeStatus();
       if (inventoryButton) inventoryButton.hidden = false;
       if (disconnectButton) disconnectButton.hidden = false;
+      if (forgetButton) forgetButton.hidden = false;
       updateActiveBadges();
     }).catch((error) => {
       showConnectionError(error, error?.message || "Could not restore Navidrome.");

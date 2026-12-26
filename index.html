@@ -147,6 +147,7 @@
     <label class="bridge-url-field">Bridge pairing code
       <input id="bridgePairingCode" type="password" autocomplete="off" spellcheck="false">
     </label>
+    <button class="pill sheet-secondary-action" id="forgetBridgePairingCode" type="button" hidden>Forget saved pairing code</button>
     <p class="sheet-note bridge-url-note">Use <code>http://127.0.0.1:9181</code> with the bundled Explorer. The hosted Explorer uses an HTTPS Bridge URL. <a href="./support.html#upnp-bridge" target="_blank" rel="noopener">Bridge setup guide ↗</a></p>
     <details class="bridge-serve-help">
       <summary>Set up Tailscale Serve for the hosted Explorer</summary>
@@ -187,7 +188,9 @@
             <div><label for="navidromeHomeServerUrl">Local URL for UPnP</label> <small id="homeServerUrlHelp">(Optional · passed to the renderer for direct playback)</small></div>
             <span class="navidrome-active-badge" id="navidromeHomeActive" aria-label="Active connection" hidden>Active</span>
           </div>
-          <input id="navidromeHomeServerUrl" name="homeServerUrl" type="url" placeholder="http://192.168.1.10:4533" aria-describedby="homeServerUrlHelp">
+          <input id="navidromeHomeServerUrl" name="homeServerUrl" type="url" placeholder="http://192.168.1.10:4533" aria-describedby="homeServerUrlHelp navidromeDirectPlaybackWarning navidromeHomeHttpWarning">
+          <small class="navidrome-section-note" id="navidromeDirectPlaybackWarning" role="status" hidden>With a local URL, the renderer downloads audio directly from Navidrome. Its UPnP status may expose the reusable stream token to devices on your local network. Leave this blank to have the Bridge relay the audio.</small>
+          <small class="navidrome-section-note" id="navidromeHomeHttpWarning" role="status" hidden>When this app is opened over HTTP, the local Navidrome login token is sent without encryption. Use this only on a trusted network.</small>
         </div>
       </fieldset>
 
@@ -204,6 +207,7 @@
         <div class="navidrome-action-row">
           <button class="navidrome-connect" type="submit">Save &amp; Connect</button>
           <button class="navidrome-disconnect" id="disconnectNavidrome" type="button" hidden>Disconnect</button>
+          <button class="navidrome-disconnect" id="forgetNavidromeLogin" type="button" hidden>Forget saved login</button>
         </div>
         <p class="navidrome-status-card" id="navidromeStatus" role="status" aria-live="polite">Navidrome is not connected.</p>
         <button class="navidrome-report-action" id="showNavidromeInventory" type="button" hidden>

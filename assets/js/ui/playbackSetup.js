@@ -12,6 +12,7 @@ import {
   disconnectRenderer,
   finishSavedRendererRestore,
   getBridgePairingCode,
+  forgetBridgePairingCode,
   getBridgeUrl,
   getRenderer,
   getRendererRestoreState,
@@ -117,6 +118,7 @@ function bindPersistentSetup(root) {
   const rendererStatus = root.getElementById("rendererStatus");
   const bridgeUrlInput = root.getElementById("bridgeUrl");
   const pairingInput = root.getElementById("bridgePairingCode");
+  const forgetPairingButton = root.getElementById("forgetBridgePairingCode");
   let restoreTask = null;
   let discoveryGeneration = 0;
 
@@ -183,8 +185,16 @@ function bindPersistentSetup(root) {
   bindDialogBackdrop(outputDialog);
   if (bridgeUrlInput) bridgeUrlInput.value = getBridgeUrl();
   if (pairingInput) pairingInput.value = getBridgePairingCode();
+  if (forgetPairingButton) forgetPairingButton.hidden = !getBridgePairingCode();
   bridgeUrlInput?.addEventListener("change", () => {
     if (pairingInput) pairingInput.value = "";
+    if (forgetPairingButton) forgetPairingButton.hidden = !getBridgePairingCode(bridgeUrlInput.value);
+  });
+  forgetPairingButton?.addEventListener("click", () => {
+    forgetBridgePairingCode(bridgeUrlInput?.value || getBridgeUrl());
+    if (pairingInput) pairingInput.value = "";
+    forgetPairingButton.hidden = true;
+    if (rendererStatus) rendererStatus.textContent = "Saved Bridge pairing code removed.";
   });
 
   discover?.addEventListener("click", async () => {
@@ -200,6 +210,7 @@ function bindPersistentSetup(root) {
       setBridgeUrl(bridgeUrl);
       if (bridgeUrlInput) bridgeUrlInput.value = bridgeUrl;
       if (pairingInput) pairingInput.value = getBridgePairingCode(bridgeUrl);
+      if (forgetPairingButton) forgetPairingButton.hidden = !getBridgePairingCode(bridgeUrl);
       showRenderers(renderers, bridgeUrl);
       if (rendererStatus) rendererStatus.textContent = `${renderers.length.toLocaleString()} renderer${renderers.length === 1 ? "" : "s"} found.`;
     } catch (error) {

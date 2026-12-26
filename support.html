@@ -177,9 +177,17 @@
         including when the Bridge or a UPnP renderer fetches the stream.
       </p>
       <p>
+        A configured local URL lets the renderer fetch audio directly, so the Mac does not relay the music.
+        The renderer receives the reusable stream URL and its UPnP status may reveal that URL to devices on
+        your local network. When Explorer itself is opened over HTTP, its connection to a non-loopback local
+        Navidrome address also sends the token without encryption. Use direct playback and local HTTP only on
+        a trusted network; leave the local URL blank to have the Bridge relay audio.
+      </p>
+      <p>
         <strong>Disconnect Navidrome</strong> ends the current session and keeps the saved login for later.
         If someone else has obtained the token, change the account password in Navidrome and reconnect
-        Explorer with the new password.
+        Explorer with the new password. Select <strong>Forget saved login</strong> to remove the stored token
+        and salt as well. In Output settings, <strong>Forget saved pairing code</strong> removes a saved Bridge code.
       </p>
 
       <h3>Check MusicBrainz compatibility</h3>

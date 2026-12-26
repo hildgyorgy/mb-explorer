@@ -68,6 +68,14 @@ export function getBridgePairingCode(bridgeUrl = getBridgeUrl()) {
   return pairingCodes.get(bridgeUrl) || storageGet(PAIRING_KEY_PREFIX + bridgeUrl) || "";
 }
 
+export function forgetBridgePairingCode(bridgeUrl = getBridgeUrl()) {
+  const normalized = normalizeBridgeUrl(bridgeUrl);
+  pairingCodes.delete(normalized);
+  storageRemove(PAIRING_KEY_PREFIX + normalized);
+  if (renderer?.bridgeUrl === normalized) renderer = { ...renderer, pairingCode: "" };
+  window.dispatchEvent(new CustomEvent("playback-output-change"));
+}
+
 function bridgeOptions(options, pairingCode) {
   if (!pairingCode) throw new Error("Enter the Bridge pairing code in Output settings.");
   return {
