@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { removeObsoleteNavidromeProfile } from "../assets/js/services/navidromeProfile.js";
+import { normalizeHomeBaseUrl } from "../assets/js/services/navidromeClient.js";
+
+for (const value of ["http://[::1]:4533", "http://[fd00::1]:4533", "http://[fc12::1]:4533", "http://[fe80::1]:4533", "http://nas:4533", "http://music.local:4533", "http://192.168.1.10:4533"]) {
+  assert.ok(normalizeHomeBaseUrl(value), `${value} should be accepted`);
+}
+assert.throws(() => normalizeHomeBaseUrl("http://[2606:4700:4700::1111]:4533"), /local hostname or private IP/);
 
 const storage = new Map();
 let allowStorageWrites = true;

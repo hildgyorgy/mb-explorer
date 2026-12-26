@@ -55,6 +55,8 @@ Navidrome uses the OpenSubsonic API. Catalogue paging advances by the number of 
 
 The saved Navidrome profile includes a reusable salted token in localStorage. Stream URLs carry the token and salt. Disconnect clears the active session and leaves the saved profile intact. Startup deletes the retired Musicards profile key from the current origin.
 
+HTTP Navidrome home URLs accept loopback, private IPv4, local hostnames and IPv6 loopback, unique-local or link-local literals. Public IPv6 literals are not accepted as local HTTP destinations.
+
 Explorer currently uses username and salted token authentication. [Navidrome documents API-key support](https://www.navidrome.org/docs/developers/subsonic-api/#api-keys) on the server side. A future client implementation should detect the `apiKeyAuthentication` extension via `getOpenSubsonicExtensions`, since deployments can run different versions.
 
 Starting a track from a release captures that release's track list and cover for playback. Browsing to another release leaves the queue and its cover intact, even while the Bridge is preparing playback. A rejected browser play request clears playback only if it still belongs to the current request. Changing tracks or clearing playback invalidates older requests.

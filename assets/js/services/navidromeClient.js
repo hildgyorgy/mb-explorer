@@ -18,6 +18,12 @@ function isLocalHost(host) {
     host.endsWith(".local") || isPrivateIpv4(host);
 }
 
+function isPrivateIpv6Literal(host) {
+  if (!host.startsWith("[") || !host.endsWith("]")) return false;
+  const address = host.slice(1, -1).toLowerCase();
+  return address === "::1" || /^f[cd][0-9a-f]{2}:/i.test(address) || /^fe[89ab][0-9a-f]:/i.test(address);
+}
+
 export function normalizeBaseUrl(value) {
   let text = String(value || "").trim();
   if (!text) throw new Error("Enter the Navidrome server URL.");
@@ -40,7 +46,8 @@ export function normalizeHomeBaseUrl(value) {
   if (!/^[a-z][a-z\d+.-]*:\/\//i.test(text)) text = `http://${text}`;
   const url = new URL(text);
   const host = url.hostname.toLowerCase();
-  const localHost = isLocalHost(host) || !host.includes(".");
+  const ipv6Local = isPrivateIpv6Literal(host);
+  const localHost = isLocalHost(host) || (host.includes(":") ? ipv6Local : !host.includes("."));
   if (!(["http:", "https:"].includes(url.protocol)) || (url.protocol === "http:" && !localHost)) {
     throw new Error("An HTTP home-network address must use a local hostname or private IP address.");
   }
