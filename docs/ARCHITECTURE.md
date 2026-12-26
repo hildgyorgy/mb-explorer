@@ -33,7 +33,7 @@ The artist popup fetches fresh artist data and release groups each time it opens
 
 On two-column release headers, long metadata adds space below the cover controls. Their gap from the artwork stays at 35 px in Focus and 26 px in the wide Desktop workspace. Mobile keeps the cover, metadata and controls in that order.
 
-The MusicBrainz release response includes recording-to-work relationships and their composer credits. Classical work groups use work MBIDs when available, so separate works with the same title remain distinct. The tracklist shows an explicit uncredited-composer heading when a grouped work has no composer credit and separates following non-movement tracks visually. This needs no separate composer requests.
+The MusicBrainz release response usually includes recording-to-work relationships and their composer credits. For large releases the service may omit recording relationships; the app detects missing `recording.relations`, pages recording details in the background, and reports when some credits remain unavailable. Classical work groups use work MBIDs when available, so separate works with the same title remain distinct. The tracklist shows an explicit uncredited-composer heading when a grouped work has no composer credit and separates following non-movement tracks visually.
 
 ## Library and playback data
 

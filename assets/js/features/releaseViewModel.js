@@ -82,6 +82,7 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
       barcode, releaseNotes, streaming, ...playback, totalTrackCount: flatTracks.length,
     },
     annotation,
+    recordingRelationsStatus: rel.recordingRelationsStatus || null,
     coverState: { gallery, index: coverIndex },
     coverImages,
     flatTracks,

@@ -97,7 +97,7 @@ export function renderHeader({
   `;
 }
 
-export function renderTracksView(mediaWithTracks, releaseLevelCreditsHtml = "", annotationHtml = "") {
+export function renderTracksView(mediaWithTracks, releaseLevelCreditsHtml = "", annotationHtml = "", metadataStatusHtml = "") {
   const mediaCount = mediaWithTracks.length;
 
   return `
@@ -112,8 +112,18 @@ export function renderTracksView(mediaWithTracks, releaseLevelCreditsHtml = "", 
       </div>
       ${releaseLevelCreditsHtml}
       ${annotationHtml}
+      ${metadataStatusHtml}
     </section>
   `;
+}
+
+export function renderRecordingRelationsStatus(rel) {
+  const status = rel?.recordingRelationsStatus;
+  if (!status || status.state === "complete") return "";
+  const message = status.state === "loading"
+    ? "Loading track credits for this large release…"
+    : `Some track credits could not be loaded.${status.error ? ` ${status.error}` : ""}`;
+  return `<div class="metadata-status" role="status">${escHtml(message)}</div>`;
 }
 
 export function renderAnnotation(annotation) {

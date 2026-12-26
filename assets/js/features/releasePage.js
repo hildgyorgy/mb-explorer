@@ -12,6 +12,7 @@ import {
   renderTracksView,
   renderAnnotation,
   renderReleaseLevelCredits,
+  renderRecordingRelationsStatus,
   renderVersionsViewShell,
 } from "../ui/render.js";
 
@@ -197,7 +198,8 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
       ${renderTracksView(
         view.mediaWithTracks,
         renderReleaseLevelCredits(data.rel),
-        renderAnnotation(view.annotation)
+        renderAnnotation(view.annotation),
+        renderRecordingRelationsStatus(data.rel)
       )}
     </div>
   </div>`;
@@ -213,5 +215,26 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
     const relock = () => layoutSync(out);
     img.addEventListener("load", relock, { once: true });
     if (img.complete) relock();
+  }
+
+  if (data.recordingRelationsPromise) {
+    void data.recordingRelationsPromise.then(() => {
+      if (!isCurrent() || !out.isConnected) return;
+      const currentTracks = out.querySelector('section.view[data-view="tracks"]');
+      if (!currentTracks) return;
+      const template = document.createElement("template");
+      template.innerHTML = renderTracksView(
+        view.mediaWithTracks,
+        renderReleaseLevelCredits(data.rel),
+        renderAnnotation(view.annotation),
+        renderRecordingRelationsStatus(data.rel)
+      );
+      const updatedTracks = template.content.firstElementChild;
+      updatedTracks.hidden = currentTracks.hidden;
+      currentTracks.replaceWith(updatedTracks);
+      bindTrackToggles(out, view.flatTracks, onLoadRelease);
+      bindTrackPlayback(out, view.flatTracks, view.coverImages);
+      layoutSync(out);
+    });
   }
 }

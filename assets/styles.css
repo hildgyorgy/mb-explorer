@@ -2333,6 +2333,12 @@ a:hover {
   text-transform: uppercase;
 }
 
+.metadata-status {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .mov-num {
   width: 2ch;
   text-align: right;

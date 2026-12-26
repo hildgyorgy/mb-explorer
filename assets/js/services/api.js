@@ -173,10 +173,63 @@ export async function loadRelease(mbid, isCurrent = () => true) {
 
   const rel = await fetchMbWithRetry(relUrl, isCurrent);
   if (!isCurrent()) return null;
+  const recordingRelationsPromise = hydrateLargeReleaseRelations(rel, mbid, isCurrent);
   const { covers, front } = await loadReleaseCoverGallery(mbid);
   const cover = front ? (front.large || front.full || front.thumb) : null;
 
-  return { rel, requestedMbid: mbid, cover, covers };
+  return { rel, requestedMbid: mbid, cover, covers, recordingRelationsPromise };
+}
+
+function hydrateLargeReleaseRelations(rel, releaseId, isCurrent) {
+  const media = Array.isArray(rel?.media) ? rel.media : [];
+  const tracks = media.flatMap((medium) => Array.isArray(medium?.tracks) ? medium.tracks : []);
+  const recordingCount = tracks.length;
+  const missingTracks = tracks.filter((track) => track?.recording && !Object.hasOwn(track.recording, "relations"));
+  if (recordingCount <= 500 || !missingTracks.length) return null;
+
+  rel.recordingRelationsStatus = { state: "loading", error: "" };
+  const missingIds = new Set(missingTracks.map((track) => track.recording.id).filter(Boolean));
+  const tracksById = new Map();
+  for (const track of missingTracks) {
+    if (!track.recording.id) continue;
+    if (!tracksById.has(track.recording.id)) tracksById.set(track.recording.id, []);
+    tracksById.get(track.recording.id).push(track);
+  }
+  return (async () => {
+    let offset = 0;
+    let total = NaN;
+    try {
+      while (isCurrent()) {
+        const data = await fetchMbWithRetry(
+          `${MB_API}/recording?release=${releaseId}&fmt=json&limit=100&offset=${offset}` +
+          `&inc=artist-credits+artist-rels+work-rels+place-rels+area-rels+event-rels+recording-rels+url-rels+work-level-rels`,
+          isCurrent
+        );
+        if (!data) throw new Error("Request was cancelled before recording credits loaded.");
+        const page = Array.isArray(data.recordings) ? data.recordings : [];
+        const pageTotal = Number(data["recording-count"]);
+        if (Number.isFinite(pageTotal)) total = pageTotal;
+        for (const recording of page) {
+          const matchingTracks = tracksById.get(recording?.id);
+          if (!matchingTracks) continue;
+          for (const track of matchingTracks) Object.assign(track.recording, recording);
+          missingIds.delete(recording.id);
+        }
+        if (!page.length) break;
+        offset += page.length;
+        if ((Number.isFinite(total) && offset >= total) || (!Number.isFinite(total) && page.length < 100)) break;
+      }
+
+      if (missingIds.size) throw new Error(`${missingIds.size} recording credit sets were not returned.`);
+      rel.recordingRelationsStatus = { state: "complete", error: "" };
+    } catch (error) {
+      rel.recordingRelationsStatus = {
+        state: "incomplete",
+        error: error?.message || String(error),
+      };
+    }
+    return rel.recordingRelationsStatus;
+  })();
 }
 
 /* ---------- Search endpoint ---------- */
