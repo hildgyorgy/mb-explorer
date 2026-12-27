@@ -330,22 +330,16 @@ function renderMedium(m, mediaCount) {
     </tr>
   `;
 
-  let lastComposer = "";
+  function composerForRecording(recording) {
+    const work = getPrimaryWorkFromRecording(recording);
+    const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
+    return credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "";
+  }
   const rows = [
     m.pregap ? renderNonAudioTrack(m.pregap, "Pregap") : "",
-    ...buildTrackRows(m.tracks).map((row) => {
-    if (row.type !== "work") {
-      if (row.groupBreak) lastComposer = "";
-      return renderTrackRow(row);
-    }
-
-    const work = getPrimaryWorkFromRecording(row.recording);
-    const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
-    const composer = credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "Composer uncredited";
-    const heading = composer && composer !== lastComposer
-      ? `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(composer)}</td></tr>`
-      : "";
-    if (composer) lastComposer = composer;
+    ...buildTrackRows(m.tracks, composerForRecording).map((row) => {
+    if (row.type !== "work") return renderTrackRow(row);
+    const heading = `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(row.composer || "Composer uncredited")}</td></tr>`;
 
     return `${heading}
       <tr class="work-row">
@@ -368,7 +362,7 @@ function renderTrackRow(row) {
   const titleHtml = row.isMovement
     ? `<div class="trk-mov">${escHtml(row.title)}</div>`
     : `<div class="trk-title">${escHtml(row.title)}</div>`;
-  const artistHtml = row.artist ? `<div class="trk-artist">${escHtml(row.artist)}</div>` : "";
+  const artistHtml = !row.isMovement && row.artist ? `<div class="trk-artist">${escHtml(row.artist)}</div>` : "";
   const numberHtml = row.isLocal
     ? `<span class="track-number">${escHtml(row.pos ?? "")}</span>
        <button class="track-play" type="button" data-play-track="${escAttr(row.index)}" aria-label="Play track" title="Play">

@@ -35,7 +35,7 @@ export function splitClassicalTitle(titleRaw) {
 // ------------------------------------------------------------
 
 /**
- * @typedef {{ type: "work",     work: string, workId: string, recording: Object|null }} WorkRow
+ * @typedef {{ type: "work",     work: string, composer: string }} WorkRow
  * @typedef {{ type: "track",    index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean }} TrackRow
  * @typedef {WorkRow | TrackRow} DisplayRow
  */
@@ -52,12 +52,12 @@ export function splitClassicalTitle(titleRaw) {
  * @param {Array<{_i: number, title: string, pos: number|null, len: string, rec: {id:string}|null, isLocal: boolean}>} tracks
  * @returns {DisplayRow[]}
  */
-export function buildTrackRows(tracks) {
+export function buildTrackRows(tracks, composerForRecording) {
   const prepared = prepareTracks(tracks);
   const runLengths = computeRunLengths(prepared);
 
   const rows = [];
-  let lastWorkKey = "";
+  let group = null;
 
   for (let idx = 0; idx < prepared.length; idx++) {
     const p = prepared[idx];
@@ -80,16 +80,14 @@ export function buildTrackRows(tracks) {
     const mov = String(movLine || "").trim();
     const isClassicalGroup = hasBaseSplit || usedColonGate;
     const recId = p.track.rec?.id || "";
-    const workRelation = (p.track.rec?.relations || []).find((relation) =>
-      (relation.target_type ?? relation["target-type"]) === "work");
-    const workEntity = workRelation?.work || workRelation?.target || null;
-    const workId = typeof workEntity === "string" ? workEntity : String(workEntity?.id || "");
-    const workKey = workId ? `id:${workId}` : `title:${work}`;
-
-    // Work MBIDs distinguish separate works that happen to share a title.
-    if (isClassicalGroup && work && workKey !== lastWorkKey) {
-      rows.push({ type: "work", work, workId, recording: p.track.rec ?? null });
-      lastWorkKey = workKey;
+    if (isClassicalGroup && work) {
+      const composer = composerForRecording(p.track.rec);
+      if (!group || work !== group.work || (composer && group.composer && composer !== group.composer)) {
+        group = { type: "work", work, composer };
+        rows.push(group);
+      } else if (composer && !group.composer) {
+        group.composer = composer;
+      }
     }
 
     rows.push({
@@ -102,9 +100,9 @@ export function buildTrackRows(tracks) {
       recId,
       isMovement: isClassicalGroup && !!mov,
       isLocal: !!p.track.isLocal,
-      groupBreak: !isClassicalGroup && !!lastWorkKey,
+      groupBreak: !isClassicalGroup && !!group,
     });
-    if (!isClassicalGroup) lastWorkKey = "";
+    if (!isClassicalGroup) group = null;
   }
 
   return rows;

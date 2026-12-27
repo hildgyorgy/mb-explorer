@@ -33,6 +33,7 @@ const composerRows = [...html.matchAll(/class="composer-cell">([^<]+)<\/td><\/tr
 
 assert.deepEqual(composerRows, [
   ["Edvard Grieg", "Concerto"],
+  ["Edvard Grieg", "Suite"],
   ["Robert Schumann", "Sonata"],
   ["Edvard Grieg", "Concerto"],
 ]);
@@ -65,3 +66,14 @@ assert.match(mixedHtml, /class="composer-cell">Mozart<\/td><\/tr>\s*<tr class="w
 assert.match(mixedHtml, /class="composer-cell">Composer uncredited<\/td><\/tr>\s*<tr class="work-row">/);
 assert.match(mixedHtml, /class="track group-break"[^>]*>\s*<td class="num">3<\/td>/);
 console.log("Classical work headings render from release credits above the matching groups.");
+
+const concertos = ["Edvard Grieg", "Robert Schumann"].flatMap((composer, index) =>
+  ["I. Allegro", "II. Adagio", "III. Finale"].map((movement, i) => ({
+    ...composerTrack(`Piano Concerto in A minor, op. ${[16, 54][index]}: ${movement}`, `movement-${index}-${i}`, composer),
+    artist: composer,
+  })));
+const concertHtml = renderTracksView([{ tracks: concertos }]);
+assert.equal(concertHtml.match(/class="work-cell"/g).length, 2);
+assert.equal(concertHtml.match(/class="composer-cell"/g).length, 2);
+assert.equal(concertHtml.match(/class="trk-mov"/g).length, 6);
+assert.doesNotMatch(concertHtml, /class="trk-artist"/);
