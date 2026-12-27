@@ -37,7 +37,7 @@ assert.deepEqual(composerRows, [
   ["Robert Schumann", "Sonata"],
   ["Edvard Grieg", "Concerto"],
 ]);
-assert.equal([...html.matchAll(/class="composer-row"/g)].length, composerRows.length);
+assert.equal([...html.matchAll(/class="composer-row"/g)].length, composerRows.length + 1);
 
 const composerTrack = (title, workId, composer = "") => ({
   title,
@@ -77,3 +77,11 @@ assert.equal(concertHtml.match(/class="work-cell"/g).length, 2);
 assert.equal(concertHtml.match(/class="composer-cell"/g).length, 2);
 assert.equal(concertHtml.match(/class="trk-mov"/g).length, 6);
 assert.doesNotMatch(concertHtml, /class="trk-artist"/);
+
+const encoreHtml = renderTracksView([{ tracks: [...concertos,
+  { ...composerTrack("Papillons, op. 2", "papillons", "Robert Schumann"), artist: "Robert Schumann" },
+  { ...composerTrack("Ballade", "ballade", "Chopin"), artist: "Chopin" },
+] }]);
+assert.equal(encoreHtml.match(/Robert Schumann/g).length, 1);
+assert.doesNotMatch(encoreHtml, /class="trk-artist"/);
+assert.match(encoreHtml, /class="composer-cell">Chopin<\/td><\/tr>\s*<tr class="track"/);

@@ -335,17 +335,25 @@ function renderMedium(m, mediaCount) {
     const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
     return credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "";
   }
+  const trackRows = buildTrackRows(m.tracks, composerForRecording);
+  const hasMovements = trackRows.some((row) => row.type === "work");
+  let previousComposer = "";
+  const composerHeading = (name) =>
+    `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(name)}</td></tr>`;
   const rows = [
     m.pregap ? renderNonAudioTrack(m.pregap, "Pregap") : "",
-    ...buildTrackRows(m.tracks, composerForRecording).map((row) => {
-    if (row.type !== "work") return renderTrackRow(row);
-    const heading = `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(row.composer || "Composer uncredited")}</td></tr>`;
-
-    return `${heading}
-      <tr class="work-row">
-        <td colspan="3" class="work-cell">${escHtml(row.work)}</td>
-      </tr>
-    `;
+    ...trackRows.map((row) => {
+      if (row.type === "work") {
+        previousComposer = row.composer;
+        return `${composerHeading(row.composer || "Composer uncredited")}
+          <tr class="work-row"><td colspan="3" class="work-cell">${escHtml(row.work)}</td></tr>`;
+      }
+      if (row.isMovement) return renderTrackRow(row);
+      const composer = row.composer || (row.artist === previousComposer ? previousComposer : "");
+      const showComposer = composer && (hasMovements || composer === row.artist || previousComposer);
+      const heading = showComposer && composer !== previousComposer ? composerHeading(composer) : "";
+      previousComposer = showComposer ? composer : "";
+      return heading + renderTrackRow(row, row.artist === composer ? "" : row.artist);
     }),
     ...(m.dataTracks || []).map((track) => renderNonAudioTrack(track, "Data track")),
   ].join("");
@@ -358,11 +366,11 @@ function renderNonAudioTrack(track, label) {
   return `<tr class="non-audio-track"><td class="num">${escHtml(number)}</td><td class="title"><span class="non-audio-label">${escHtml(label)}:</span> ${escHtml(track?.title || "")}</td><td class="len">${escHtml(track?.length ? fmtMs(track.length) : "")}</td></tr>`;
 }
 
-function renderTrackRow(row) {
+function renderTrackRow(row, artist = row.artist) {
   const titleHtml = row.isMovement
     ? `<div class="trk-mov">${escHtml(row.title)}</div>`
     : `<div class="trk-title">${escHtml(row.title)}</div>`;
-  const artistHtml = !row.isMovement && row.artist ? `<div class="trk-artist">${escHtml(row.artist)}</div>` : "";
+  const artistHtml = !row.isMovement && artist ? `<div class="trk-artist">${escHtml(artist)}</div>` : "";
   const numberHtml = row.isLocal
     ? `<span class="track-number">${escHtml(row.pos ?? "")}</span>
        <button class="track-play" type="button" data-play-track="${escAttr(row.index)}" aria-label="Play track" title="Play">

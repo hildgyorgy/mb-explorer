@@ -80,8 +80,8 @@ export function buildTrackRows(tracks, composerForRecording) {
     const mov = String(movLine || "").trim();
     const isClassicalGroup = hasBaseSplit || usedColonGate;
     const recId = p.track.rec?.id || "";
+    const composer = composerForRecording(p.track.rec);
     if (isClassicalGroup && work) {
-      const composer = composerForRecording(p.track.rec);
       if (!group || work !== group.work || (composer && group.composer && composer !== group.composer)) {
         group = { type: "work", work, composer };
         rows.push(group);
@@ -95,6 +95,7 @@ export function buildTrackRows(tracks, composerForRecording) {
       index: p.track._i,
       pos: p.track.displayNumber ?? p.track.pos ?? null,
       title: isClassicalGroup && mov ? mov : p.rawTitle,
+      composer,
       artist: String(p.track.artist || "").trim(),
       len: p.track.len || "",
       recId,
