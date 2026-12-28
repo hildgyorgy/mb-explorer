@@ -3175,6 +3175,7 @@ tr.track.is-open+tr.details .perf {
 
 .annotation .body {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--meta);
   opacity: 0.65;
 }
@@ -4098,6 +4099,39 @@ align-items: center;
   }
 
   .now-playing-credits .detail-col--tech { grid-column: 1 / -1; }
+}
+
+/* Now Playing uses the safe area to position the stacked scales. */
+.stereo-meter {
+  padding-top: env(safe-area-inset-top);
+}
+
+.stereo-meter[data-meters-only] .now-playing-details,
+.stereo-meter[data-tablet-portrait] .now-playing-cover,
+.stereo-meter[data-tablet-portrait] .mini-player-quality,
+.stereo-meter[data-tablet-portrait] .mini-player-output {
+  display: none;
+}
+
+.stereo-meter[data-tablet-portrait] .now-playing-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stereo-meter[data-tablet-portrait] .mini-player-main {
+  grid-template-columns: minmax(0, 1fr) auto
+    calc(var(--mini-player-time-width) + var(--mini-player-time-gap));
+}
+
+.stereo-meter[data-tablet-portrait] .mini-player-progress {
+  grid-column: 1 / 3;
+}
+
+.stereo-meter[data-tablet-portrait] .mini-player-artist {
+  grid-column: 1 / -1;
+}
+
+.stereo-meter[data-tablet-portrait] .mini-player-time {
+  grid-column: 3;
 }
 
 .stereo-meter .mini-player {

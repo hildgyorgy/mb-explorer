@@ -11,6 +11,7 @@ import { bindGlassThemeControls } from "./ui/glassTheme.js";
 import { createSearchController } from "./ui/searchController.js";
 
 import { loadRelease, loadReleaseVersions } from "./services/api.js";
+import { closeArtistPanel } from "./features/artistPanel.js";
 import { renderReleasePage } from "./features/releasePage.js";
 
 import { createMobileHeaderController } from "./ui/mobileHeader.js";
@@ -127,6 +128,8 @@ export const App = Object.freeze({
     const Nav = createReleaseNavigator({
       getOut: () => document.getElementById("out"),
       loadRelease,
+      loadReleaseVersions,
+      onNavigationStart: closeArtistPanel,
       onReleaseLoaded: MobileHdr.onReleaseLoaded,
 
       // Wrap renderReleasePage so an artist discography row can open the
@@ -135,21 +138,9 @@ export const App = Object.freeze({
         renderReleasePage(out, data,
           // onLoadRelease: artist panel passes a release group and, when
           // known, its preferred backing release.
-          async (rgId, preferredReleaseId = "") => {
-            try {
-              const releases = await loadReleaseVersions(rgId);
-              const sorted = [...releases].sort((a, b) =>
-                String(a.date || "9999").localeCompare(String(b.date || "9999"))
-              );
-              const release = sorted.find((item) => item.id === preferredReleaseId) || sorted[0];
-              if (!release?.id) return;
-              if (await Nav.goByMbid(release.id)) {
-                document.querySelector('.tab[data-view="versions"]')?.click();
-              }
-            } catch (err) {
-              console.warn("Could not navigate to release group:", err);
-            }
-          },
+          (rgId, preferredReleaseId) => Nav.goByReleaseGroup(rgId, preferredReleaseId, () => {
+            document.querySelector('.tab[data-view="versions"]')?.click();
+          }),
           // onNavigateToRelease: versions tab passes a release id directly
           async (releaseId) => {
             try {
@@ -168,6 +159,7 @@ export const App = Object.freeze({
     const homeLink = document.getElementById("homeLink");
     homeLink?.addEventListener("click", () => {
       Nav.cancel();
+      closeArtistPanel();
       Search.reset();
       const out = document.getElementById("out");
 

@@ -63,7 +63,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
 
   function drawScales() {
     if (!layout) return;
-    const { width, height, pivot, centers, radius, maxSlope, compact } = layout;
+    const { width, height, pivots, centers, radius, maxSlope, compact } = layout;
     const ctx = scales.getContext("2d");
     ctx.clearRect(0, 0, width, height);
     const upperTickEnd = radius * .762;
@@ -72,6 +72,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     const dbLabels = compact ? compactLabelMarks : labelMarks;
     const percentLabels = compact ? compactAmplitudeLabels : amplitudeLabels;
     centers.forEach((center, index) => {
+      const pivot = pivots[index];
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `500 ${compact ? 9 : 12}px ui-monospace, monospace`;
@@ -107,19 +108,36 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
 
   function resize() {
     const { width, height, top } = room.getBoundingClientRect();
-    const compact = width < 600;
+    const portrait = height >= width;
+    // Use viewport size so narrow browser windows get the same layout as phones.
+    const phone = portrait ? width <= 640 : height <= 500 && width <= 1100;
+    const stacked = phone && portrait;
+    const tabletPortrait = !phone && portrait && width <= 1100;
+    const compact = phone || width < 600;
+    room.toggleAttribute("data-meters-only", phone);
+    room.toggleAttribute("data-tablet-portrait", tabletPortrait);
+    details.update(phone ? null : entry, coverImages);
     const bounds = player.getBoundingClientRect();
-    const pivot = bounds.top - top + bounds.height * .44;
     const playerTop = bounds.top - top;
+
+    const playerPivot = playerTop + bounds.height * .44;
+    const pivot = phone ? playerTop - 8 : playerPivot;
     const detailsHeight = playerTop * (compact ? .57 : .49);
-    const radius = Math.max(30, Math.min(pivot - detailsHeight, pivot * .7, width * (compact ? .72 : .36), 500) * .955);
-    // The three gutters share the leftover width, including on short, wide displays.
+    const topInset = Math.max(24, parseFloat(getComputedStyle(room).paddingTop) || 0);
+    const slotHeight = (playerTop - topInset) / 2;
+    const availableDepth = stacked ? slotHeight * .74 : phone ? pivot - topInset : pivot - detailsHeight;
+    const radius = Math.max(30, Math.min(availableDepth, pivot * .7, width * (stacked ? .62 : compact ? .72 : .36), 500) * .955);
     const maxFanSlope = .72;
-    const preferredGutter = width * (compact ? .06 : .073);
+    const preferredGutter = width * (compact ? .08 : .073);
     const gutter = Math.max(preferredGutter, (width - 4 * radius * maxFanSlope) / 3);
-    const fanWidth = (width - 3 * gutter) / 2;
+    const fanWidth = stacked ? Math.min(width * .82, 2 * radius * maxFanSlope) : (width - 3 * gutter) / 2;
     const maxSlope = fanWidth / (2 * radius);
     const offset = (fanWidth + gutter) / 2;
+    const centers = stacked ? [width / 2, width / 2] : [width / 2 - offset, width / 2 + offset];
+    const pivots = stacked ? [topInset + slotHeight * .94, topInset + slotHeight * 1.94] : [pivot, pivot];
+    const captionBottom = pivot - radius * .595 + (compact ? 25 : 31);
+    const spectrumHeight = Math.max(compact ? 66 : 88, Math.min(120, height * .12));
+    const spectrumTop = Math.max(playerTop + 1 - spectrumHeight, captionBottom + 4);
     details.element.style.setProperty("--now-playing-width", `${width - 2 * gutter}px`);
     details.element.style.setProperty("--now-playing-bottom", `${Math.max(0, pivot - radius - (compact ? 24 : 34))}px`);
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -128,7 +146,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       canvas.height = Math.round(height * ratio);
       canvas.getContext("2d").setTransform(ratio, 0, 0, ratio, 0, 0);
     }
-    layout = { width, height, pivot, playerTop, centers: [width / 2 - offset, width / 2 + offset], radius, maxSlope, fanWidth, compact };
+    layout = { width, height, pivots, playerTop, centers, radius, maxSlope, fanWidth, compact, stacked, phone, spectrumTop };
     drawScales();
     drawNeedles();
     drawSpectrum();
@@ -136,11 +154,12 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
 
   function drawSpectrum() {
     if (!layout) return;
-    const { width, height, playerTop, centers, fanWidth, compact } = layout;
+    const { width, height, playerTop, centers, fanWidth, compact, stacked, spectrumTop: top } = layout;
     const ctx = spectrum.getContext("2d");
     ctx.clearRect(0, 0, width, height);
     const bottom = playerTop + 1;
-    const top = bottom - Math.max(compact ? 66 : 88, Math.min(120, height * .12));
+    if (stacked || bottom - top < 14) return;
+    const showLabels = bottom - top >= 34;
     const chartWidth = fanWidth;
     const minFrequency = 20;
     const maxFrequency = 20000;
@@ -151,7 +170,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     ctx.font = `500 ${compact ? 8 : 10}px ui-monospace, monospace`;
     for (let channel = 0; channel < 2; channel += 1) {
       const x = centers[channel] - chartWidth / 2;
-      for (const frequency of spectrumMarks) {
+      for (const frequency of showLabels ? spectrumMarks : []) {
         const ratio = Math.log(frequency / minFrequency) / Math.log(maxFrequency / minFrequency);
         const tickX = x + ratio * chartWidth;
         ctx.strokeStyle = palette.faint;
@@ -167,23 +186,24 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       for (let index = 0; index < spectrumBarCount; index += 1) {
         const db = spectrumLevels[channel][index];
         const level = Math.max(0, Math.min(1, (db + 90) / 66));
-        const barHeight = level * (bottom - top - 22);
+        const barHeight = level * (bottom - top - (showLabels ? 22 : 0));
         if (barHeight < .8) continue;
         const barX = x + index * step + barGap / 2;
         ctx.fillStyle = palette.faint;
-        ctx.fillRect(barX, bottom - barHeight, Math.max(1, step - barGap), barHeight);
+        ctx.fillRect(barX, bottom - barHeight, Math.max(Math.min(1, step), step - barGap), barHeight);
       }
     }
   }
 
   function drawNeedles() {
     if (!layout) return;
-    const { width, height, pivot, centers, radius, maxSlope, compact } = layout;
+    const { width, height, pivots, centers, radius, maxSlope, compact } = layout;
     const ctx = needles.getContext("2d");
     ctx.clearRect(0, 0, width, height);
     ctx.lineCap = "round";
     centers.forEach((center, index) => {
       const slope = (levels[index] * 2 - 1) * maxSlope;
+      const pivot = pivots[index];
       const base = [center, pivot];
       const depth = radius * .985 / Math.hypot(1, slope);
       const tip = pointOnRay(center, pivot, depth, slope);
@@ -217,7 +237,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     const signalActive = playing && hasSignal && !meterFailed;
     if (signalActive) readPeaks(peaks);
     else peaks.fill(0);
-    if (signalActive) readSpectrum(spectrumPeaks);
+    if (signalActive && !layout?.stacked) readSpectrum(spectrumPeaks);
     else spectrumPeaks.forEach((channel) => channel.fill(-100));
     for (let index = 0; index < levels.length; index += 1) {
       const target = fraction(20 * Math.log10(Math.max(peaks[index], .00001)));
@@ -290,7 +310,6 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       status.hidden = hasSignal;
       room.appendChild(player);
       room.showModal();
-      details.update(entry, coverImages);
       focusToggle(fromPointer);
       applyTheme();
       resize();
@@ -311,7 +330,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       status.hidden = hasSignal && !meterFailed;
       if (!available) close();
       else {
-        if (room.open) details.update(entry, coverImages);
+        if (room.open && !layout?.phone) details.update(entry, coverImages);
         wakeMeter();
       }
     },

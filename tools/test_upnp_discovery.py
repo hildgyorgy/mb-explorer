@@ -386,6 +386,26 @@ class DiscoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "did not match"):
                 bridge.renderer_from_description("http://192.168.0.185/device.xml", "192.168.0.186")
 
+    def test_same_scan_ambiguous_udn_requires_a_reachable_known_address(self):
+        uid = "uuid:speaker"
+        first, second = "192.168.0.185", "192.168.0.186"
+        old = {"id": uid, "address": first}
+
+        def describe(_location, address):
+            return {"id": uid, "address": address}
+
+        for addresses in ((first, second), (second, first)):
+            items = [{"location": address, "address": address} for address in addresses]
+            for known, reachable, expected in ((None, False, []), (old, True, [old]), (old, False, [])):
+                with self.subTest(addresses=addresses, known=known, reachable=reachable):
+                    state = bridge.BridgeState()
+                    if known:
+                        state.renderers[uid] = known
+                    with patch.object(bridge, "discover", return_value=items), \
+                         patch.object(bridge, "renderer_from_description", side_effect=describe), \
+                         patch.object(bridge, "renderer_still_owns_address", return_value=reachable):
+                        self.assertEqual(state.refresh(), expected)
+
     def test_same_udn_does_not_replace_a_still_reachable_renderer(self):
         state = bridge.BridgeState()
         old = {"id": "uuid:speaker", "address": "192.168.0.185", "descriptionUrl": "http://192.168.0.185/device.xml"}

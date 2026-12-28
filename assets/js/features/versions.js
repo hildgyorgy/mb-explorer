@@ -84,16 +84,14 @@ function sortByDate(releases) {
 export function renderVersionCard(rel, isCurrent) {
   const id = escAttr(rel.id);
   const fmt = escHtml(formatMedia(rel.media));
-  const date = escHtml(rel.date || "–");
-  const country = escHtml(rel.country || "–");
 
   const labelInfo = Array.isArray(rel["label-info"]) ? rel["label-info"] : [];
   const labels = [...new Set(labelInfo.map((entry) => [entry?.label?.name, entry?.["catalog-number"]].filter(Boolean).join(" · ")).filter(Boolean))];
   const label = escHtml(labels.join("; ") || "–");
   const events = Array.isArray(rel["release-events"]) ? rel["release-events"] : [];
   const eventText = [...new Set(events.map((event) => [event?.date, event?.area?.name || event?.country].filter(Boolean).join(" · ")).filter(Boolean))];
-  const releaseDates = escHtml(eventText.join("; ") || rel.date || "–");
-  const releaseCountries = escHtml([...new Set(events.map((event) => event?.area?.name || event?.country).filter(Boolean))].join("; ") || rel.country || "–");
+  const releaseDate = escHtml(events[0]?.date || rel.date || "–");
+  const releaseCountry = escHtml(events[0]?.area?.name || events[0]?.country || rel.country || "–");
   const barcode = escHtml(rel.barcode || "–");
   const note = escHtml(rel.disambiguation || "–");
 
@@ -107,8 +105,10 @@ export function renderVersionCard(rel, isCurrent) {
       </div>
       <div class="ver-meta">
         <div class="ver-row"><span class="ver-k">Format:</span> <span class="ver-v">${fmt || "–"}</span></div>
-        <div class="ver-row"><span class="ver-k">Date:</span> <span class="ver-v">${releaseDates || date}</span></div>
-        <div class="ver-row"><span class="ver-k">Country:</span> <span class="ver-v">${releaseCountries || country}</span></div>
+        ${eventText.length > 1
+          ? `<div class="ver-row"><span class="ver-k">Release events:</span> <span class="ver-v">${escHtml(eventText.join("; "))}</span></div>`
+          : `<div class="ver-row"><span class="ver-k">Date:</span> <span class="ver-v">${releaseDate}</span></div>
+        <div class="ver-row"><span class="ver-k">Country:</span> <span class="ver-v">${releaseCountry}</span></div>`}
         <div class="ver-row"><span class="ver-k">Label:</span> <span class="ver-v">${label}</span></div>
         <div class="ver-row"><span class="ver-k">Barcode:</span> <span class="ver-v">${barcode}</span></div>
         <div class="ver-row"><span class="ver-k">Note:</span> <span class="ver-v">${note}</span></div>

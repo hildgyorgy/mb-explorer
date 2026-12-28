@@ -81,10 +81,11 @@ export function renderHeader({
         })()}
 
         <div class="meta">
-          <div><span class="meta-k">Date:</span> ${date ? escHtml(date) : "<span class='muted'>(n/a)</span>"}</div>
-          <div><span class="meta-k">Country:</span> ${country ? escHtml(country) : "<span class='muted'>(n/a)</span>"}</div>
+          ${releaseEvents.length > 1
+            ? `<div><span class="meta-k">Release events:</span> ${allEventsHtml}</div>`
+            : `<div><span class="meta-k">Date:</span> ${date ? escHtml(date) : "<span class='muted'>(n/a)</span>"}</div>
+          <div><span class="meta-k">Country:</span> ${country ? escHtml(country) : "<span class='muted'>(n/a)</span>"}</div>`}
           <div><span class="meta-k">Label:</span> ${allLabelHtml}</div>
-          ${releaseEvents.length > 1 ? `<div><span class="meta-k">Release events:</span> ${allEventsHtml}</div>` : ""}
           <div><span class="meta-k">Barcode:</span> ${barcode ? escHtml(barcode) : "<span class='muted'>(n/a)</span>"}</div>
           ${releaseNotes ? `<div><span class="meta-k">Notes:</span> <span class="muted">${escHtml(releaseNotes)}</span></div>` : ""}
         </div>

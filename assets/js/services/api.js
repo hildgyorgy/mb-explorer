@@ -463,11 +463,19 @@ export async function fetchWikipediaSummary(wikidataUrl) {
 }
 
 const releaseVersionsCache = new Map();
-export async function loadReleaseVersions(rgId) {
+export async function loadReleaseVersions(rgId, isCurrent) {
   if (!rgId) return [];
-  return withCache(releaseVersionsCache, rgId, () => loadReleasePages(
-    (offset) => `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100&offset=${offset}`
-  ));
+  const pageUrl = (offset) => `${MB_API}/release?release-group=${rgId}&fmt=json&inc=labels+media&limit=100&offset=${offset}`;
+  if (!isCurrent) return withCache(releaseVersionsCache, rgId, () => loadReleasePages(pageUrl));
+
+  const cached = releaseVersionsCache.get(rgId);
+  if (cached) {
+    const releases = await cached;
+    if (releases.complete || !isCurrent()) return releases;
+  }
+  const releases = await loadReleasePages(pageUrl, isCurrent);
+  if (isCurrent() && releases.complete) releaseVersionsCache.set(rgId, Promise.resolve(releases));
+  return releases;
 }
 
 export function loadReleaseUrlRelations(releaseId, isCurrent = () => true) {

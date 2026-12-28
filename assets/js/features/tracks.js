@@ -52,7 +52,7 @@ function remeasureWrap(detailsRow) {
  * @param {Array}       flatTracks  - flat track list prepared for the release view
  * @param {Function}    onLoadRelease - called with release-group and preferred release IDs
  */
-export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
+export function bindTrackToggles(outEl, flatTracks, onLoadRelease, recordingRelationsPromise) {
   const trackTable = $(".tracks table", outEl);
   if (!trackTable) return;
 
@@ -84,7 +84,7 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
         closeArtistPanel();
         await onLoadRelease(rgId, preferredReleaseId);
       }
-    });
+    }, link);
 
     const panel = inner.querySelector(".artist-panel");
     if (!panel || panel === previousPanel) return;
@@ -143,8 +143,11 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease) {
       try {
         recording = await ensureFullRecording(fromRelease, recId);
       } catch (error) {
-        errorMessage = "Could not load all recording credits.";
-        if (isCurrent()) console.warn(errorMessage, error);
+        await recordingRelationsPromise;
+        if (!Array.isArray(fromRelease?.relations)) {
+          errorMessage = "Could not load all recording credits.";
+          if (isCurrent()) console.warn(errorMessage, error);
+        }
       }
       if (!isCurrent()) return;
 

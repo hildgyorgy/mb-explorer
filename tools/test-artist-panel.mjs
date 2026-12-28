@@ -18,6 +18,7 @@ const body = { innerHTML: "" };
 const wikiSlot = { innerHTML: "" };
 const panel = {
   isConnected: true,
+  focus() {},
   querySelector(selector) {
     if (selector === ".ap-header") return header;
     if (selector === ".ap-body") return body;

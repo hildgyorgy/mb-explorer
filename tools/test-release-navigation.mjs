@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createReleaseNavigator } from "../assets/js/services/navigation.js";
 
-const out = { innerHTML: "" };
+const retry = new EventTarget();
+const out = { innerHTML: "", querySelector: () => retry };
 const omni = { value: "", classList: { add() {} } };
 const results = { hidden: false };
 globalThis.document = {
@@ -20,8 +21,10 @@ function deferred() {
 
 const loads = new Map();
 const renders = new Map();
+let groupRequest = deferred();
 const navigator = createReleaseNavigator({
   getOut: () => out,
+  loadReleaseVersions: () => groupRequest.promise,
   loadRelease: (mbid) => {
     const pending = deferred();
     loads.set(mbid, pending);
@@ -65,4 +68,30 @@ navigator.cancel();
 loads.get("cancelled").reject(new Error("late failure"));
 assert.equal(await cancelled, false);
 assert.equal(omni.value, "newer");
+const group = navigator.goByReleaseGroup("group");
+assert.match(out.innerHTML, /Loading releases/);
+navigator.cancel();
+out.innerHTML = "Home";
+groupRequest.resolve([{ id: "stale" }]);
+assert.equal(await group, false);
+assert.equal(out.innerHTML, "Home");
+assert.equal(loads.has("stale"), false);
+
+groupRequest = deferred();
+let openedVersions = false;
+const emptyGroup = navigator.goByReleaseGroup("group", "preferred", () => { openedVersions = true; });
+groupRequest.resolve([]);
+assert.equal(await emptyGroup, false);
+assert.match(out.innerHTML, /No releases found.*Try again/s);
+
+groupRequest = deferred();
+retry.dispatchEvent(new Event("click"));
+groupRequest.resolve([{ id: "other", date: "1950" }, { id: "preferred", date: "2001" }]);
+await new Promise(setImmediate);
+loads.get("preferred").resolve({ id: "preferred" });
+await new Promise(setImmediate);
+renders.get("preferred").resolve();
+await new Promise(setImmediate);
+assert.equal(out.innerHTML, "preferred");
+assert.equal(openedVersions, true);
 console.log("Release navigation regressions passed.");

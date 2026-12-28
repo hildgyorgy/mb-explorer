@@ -21,6 +21,7 @@ import {
 let currentArtistId = null;
 let currentAnchorEl = null;
 let outsideClickHandler = null;
+let escapeHandler = null;
 let currentDiscographyReleases = [];
 let availabilityRefreshBound = false;
 
@@ -33,7 +34,7 @@ let availabilityRefreshBound = false;
  * @param {HTMLElement} anchorEl - the .details-inner element to inject into
  * @param {(groupMbid: string, releaseMbid: string) => void} onLoadRelease - callback when user picks a release group
  */
-export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
+export async function openArtistPanel(artistId, anchorEl, onLoadRelease, opener) {
   if (!artistId || !anchorEl) return;
 
   if (currentArtistId === artistId && currentAnchorEl === anchorEl) return;
@@ -46,12 +47,12 @@ export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
   bindAvailabilityRefreshOnce();
 
   const panel = createPanelShell();
+  panel.tabIndex = -1;
   anchorEl.insertBefore(panel, anchorEl.firstChild);
   const isCurrent = () => panel.isConnected && currentArtistId === artistId && currentAnchorEl === anchorEl;
 
-  setTimeout(() => {
-    if (isCurrent()) bindOutsideClick(panel);
-  }, 0);
+  panel.focus({ preventScroll: true });
+  bindPanelDismissal(panel, opener);
 
   const wikiSlot = panel.querySelector(".ap-wiki-slot");
   let groups = [];
@@ -116,8 +117,13 @@ export async function openArtistPanel(artistId, anchorEl, onLoadRelease) {
 
 export function closeArtistPanel() {
   if (outsideClickHandler) {
-    document.removeEventListener("pointerdown", outsideClickHandler);
+    document.removeEventListener("click", outsideClickHandler);
     outsideClickHandler = null;
+  }
+
+  if (escapeHandler) {
+    document.removeEventListener("keydown", escapeHandler);
+    escapeHandler = null;
   }
 
   if (currentAnchorEl) {
@@ -444,12 +450,25 @@ function findWikidataUrl(artist) {
   return rels.find((r) => r.type === "wikidata")?.url?.resource || null;
 }
 
-function bindOutsideClick(panel) {
-  outsideClickHandler = (e) => {
-    if (!panel.contains(e.target)) {
-      closeArtistPanel();
+function bindPanelDismissal(panel, opener) {
+  function dismiss(restoreFocus) {
+    const focusWasInside = panel.contains(document.activeElement);
+    closeArtistPanel();
+    if (restoreFocus || focusWasInside) opener?.focus({ preventScroll: true });
+  }
+
+  outsideClickHandler = (event) => {
+    if (!panel.contains(event.target) && !event.target.closest(".mini-player, .top, dialog, .lb")) {
+      dismiss(false);
     }
   };
+  escapeHandler = (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented ||
+        document.querySelector("dialog[open], .lb.is-open")) return;
+    event.preventDefault();
+    dismiss(true);
+  };
 
-  document.addEventListener("pointerdown", outsideClickHandler);
+  document.addEventListener("click", outsideClickHandler);
+  document.addEventListener("keydown", escapeHandler);
 }

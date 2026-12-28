@@ -493,22 +493,32 @@ class BridgeState:
                 with self.lock:
                     return list(self.renderers.values())
         try:
-            found = {}
+            candidates = {}
             for item in discover():
                 try:
                     renderer = renderer_from_description(
                         item["location"], item.get("address", ""))
-                    found[renderer["id"]] = renderer
+                    candidates.setdefault(renderer["id"], {})[renderer["address"]] = renderer
                 except Exception:
                     continue
             with self.lock:
                 previous_renderers = dict(self.renderers)
-            for renderer_id, candidate in list(found.items()):
+            found = {}
+            ambiguous = []
+            for renderer_id, by_address in candidates.items():
                 previous = previous_renderers.get(renderer_id)
-                if (previous and previous.get("address") != candidate.get("address") and
+                if len(by_address) > 1:
+                    if not previous or not renderer_still_owns_address(previous):
+                        ambiguous.append(renderer_id)
+                    continue
+                candidate = next(iter(by_address.values()))
+                if (previous and previous.get("address") != candidate["address"] and
                         renderer_still_owns_address(previous)):
-                    del found[renderer_id]
+                    continue
+                found[renderer_id] = candidate
             with self.lock:
+                for renderer_id in ambiguous:
+                    self.renderers.pop(renderer_id, None)
                 self.renderers.update(found)
                 return list(self.renderers.values())
         finally:

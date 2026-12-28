@@ -47,6 +47,12 @@ assert.match(multiHeader, /ONE-1/);
 assert.match(multiHeader, /Label Two/);
 assert.match(multiHeader, /TWO-2/);
 assert.match(multiHeader, /1971 · Japan/);
+assert.doesNotMatch(multiHeader, /class="meta-k">(?:Date|Country):/);
+const singleVersion = renderVersionCard({
+  date: "1970", country: "US", "release-events": [{ date: "1970", area: { name: "United States" } }],
+}, false);
+assert.equal(singleVersion.match(/United States/g).length, 1);
+assert.match(singleVersion, /Date:<\/span> <span class="ver-v">1970<\/span>/);
 assert.match(renderVersionCard({
   id: releaseId,
   "label-info": [

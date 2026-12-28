@@ -145,7 +145,7 @@ function bindReleaseLayoutChangeOnce() {
   });
 }
 
-function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverImages) {
+function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverImages, recordingRelationsPromise) {
   bindThemeToggleOnce(document);
   currentVersionsNavigate = onNavigateToRelease;
   bindReleaseLayoutChangeOnce();
@@ -159,7 +159,7 @@ function hydrateUI(out, flatTracks, onLoadRelease, onNavigateToRelease, coverIma
   setActiveView("tracks");
 
   // Track toggles — pass onLoadRelease so artist panel can navigate
-  bindTrackToggles(out, flatTracks, onLoadRelease);
+  bindTrackToggles(out, flatTracks, onLoadRelease, recordingRelationsPromise);
   bindTrackPlayback(out, flatTracks, coverImages);
 
   bindCoverGalleryOnce(out);
@@ -204,7 +204,7 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
     </div>
   </div>`;
 
-  hydrateUI(out, view.flatTracks, onLoadRelease, onNavigateToRelease, view.coverImages);
+  hydrateUI(out, view.flatTracks, onLoadRelease, onNavigateToRelease, view.coverImages, data.recordingRelationsPromise);
   activeReleasePlayback = { out, rel: data.rel, requestedMbid: data.requestedMbid || "", view };
   void addDigitalStreamingLinks(out, data.rel, view.header, isCurrent);
 
@@ -230,10 +230,27 @@ export async function renderReleasePage(out, data, onLoadRelease, onNavigateToRe
         renderRecordingRelationsStatus(data.rel)
       );
       const updatedTracks = template.content.firstElementChild;
-      updatedTracks.hidden = currentTracks.hidden;
-      currentTracks.replaceWith(updatedTracks);
-      bindTrackToggles(out, view.flatTracks, onLoadRelease);
-      bindTrackPlayback(out, view.flatTracks, view.coverImages);
+      const body = currentTracks.querySelector("tbody");
+      // Keep track and detail rows mounted, including their focus and artist panel.
+      const trackRows = new Map(Array.from(body.querySelectorAll("tr.track"), (row) => [row.dataset.i, row]));
+      body.querySelectorAll("tr.composer-row, tr.work-row").forEach((row) => row.remove());
+      let headings = [];
+      for (const row of Array.from(updatedTracks.querySelector("tbody").children)) {
+        if (row.matches(".composer-row, .work-row")) headings.push(row);
+        if (!row.matches(".track")) continue;
+        const current = trackRows.get(row.dataset.i);
+        current.classList.toggle("group-break", row.classList.contains("group-break"));
+        const title = current.querySelector(".title");
+        const updatedTitle = row.querySelector(".title");
+        if (title.innerHTML !== updatedTitle.innerHTML) title.replaceChildren(...updatedTitle.childNodes);
+        current.before(...headings);
+        headings = [];
+      }
+      const status = currentTracks.querySelector(".metadata-status");
+      const nextStatus = updatedTracks.querySelector(".metadata-status");
+      if (nextStatus && status) status.replaceWith(nextStatus);
+      else if (nextStatus) currentTracks.append(nextStatus);
+      else status?.remove();
       layoutSync(out);
     });
   }
