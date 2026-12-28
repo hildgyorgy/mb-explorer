@@ -12,7 +12,6 @@ export function createNowPlayingDetails() {
         <h2></h2>
         <p class="now-playing-number"></p>
       </header>
-      <p class="now-playing-audio-status" role="status" hidden>The audio signal is unavailable.</p>
       <div class="now-playing-body">
         <img class="now-playing-cover" hidden>
         <div class="now-playing-credits">
@@ -31,7 +30,6 @@ export function createNowPlayingDetails() {
   const number = element.querySelector(".now-playing-number");
   const cover = element.querySelector(".now-playing-cover");
   const credits = element.querySelector(".now-playing-credit-list");
-  const audioStatus = element.querySelector(".now-playing-audio-status");
   let currentEntry;
   let request = 0;
 
@@ -70,7 +68,6 @@ export function createNowPlayingDetails() {
 
   return {
     element,
-    audioStatus,
     setPinnedCredits(pinned) {
       element.tabIndex = pinned ? -1 : 0;
       credits.tabIndex = pinned ? 0 : -1;

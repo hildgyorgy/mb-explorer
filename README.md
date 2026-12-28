@@ -36,7 +36,9 @@ The Explorer remains a complete MusicBrainz viewer without a connected music
 folder. Local playback is an optional additional layer.
 
 During System audio playback, the round meter button above the seek bar
-opens and closes the Now Playing view. Esc also returns to browsing. **Settings → Theme**
+opens and closes the Now Playing view. Esc also returns to browsing. If the browser
+cannot measure the native audio output separately, Now Playing offers an explicit
+option to enable live meters via Web Audio. **Settings → Theme**
 chooses Slate or Petrol for the release view, search header and player.
 Slate is the default. The sun/moon button controls light or dark mode.
 

@@ -28,6 +28,8 @@ Now Playing reads the release, artwork and current track from the playback queue
 
 The modal keeps the browsing page at its current scroll position. The shared mini-player anchors to the dialog's bottom edge so both follow the same viewport height as mobile browser controls resize it.
 
+System audio starts on the browser's native media element output. Where media element capture is available, Now Playing feeds a copy of the decoded signal to the meters and releases that capture on close. The audible output stays on the native route. Browsers without capture, including WebKit on iPhone and iPad, offer an explicit Web Audio opt-in and request the playback audio session category where supported. Closing Now Playing replaces the routed media element with a native one, carrying over the source, position and play/pause state.
+
 On phones in portrait, the left and right meters stack above the compact mini-player. Landscape shows both meters and the spectrum side by side above the mini-player. Tablet portrait keeps the header and credits without the cover, with the meters and spectrum below and the compact mini-player at the bottom. Tablet landscape uses the desktop arrangement with a smaller cover.
 
 The analog needles show dBFS and full-scale amplitude markings and extend through the spectrum to the shared mini-player. The two-channel spectrum uses a fixed logarithmic scale of 10 Hz–22 kHz, with a tick at 20 Hz. The scale stays consistent across sources, and the browser audio context's Nyquist limit bounds the available data. Equal-width bars show band power from a 16,384-sample FFT. Where a bin overlaps multiple bands, its power is divided among them. Both channels use the same fixed height curve, which keeps weak signals close to the baseline.

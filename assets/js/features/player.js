@@ -105,6 +105,7 @@ function ensureMiniPlayer() {
       stereoMeter ??= createStereoMeter({
         player: miniPlayer,
         startMeter: browserPlayback.startMeter,
+        stopMeter: browserPlayback.stopMeter,
         readPeaks: browserPlayback.readPeaks,
         readSpectrum: browserPlayback.readSpectrum,
       });

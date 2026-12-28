@@ -20,10 +20,16 @@ function createSpectrumBands(binWidth, binCount) {
 // Convert Web Audio's normalized, one-sided Blackman FFT to mean-square PCM power.
 const spectrumPowerScale = 2 / (.42 ** 2 + (.5 ** 2 + .08 ** 2) / 2);
 
-export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, onPositionChange, onEnded, onError }) {
+export function createBrowserPlayback({ audio: initialAudio = new Audio(), onPlayingChange, onPositionChange, onEnded, onError }) {
+  let audio = initialAudio;
   let currentAudio = audio;
   let directAudio;
   let meterContext;
+  let meterSplit;
+  let capture;
+  let captureEnabled = false;
+  let webAudioOutput = false;
+  let meterRequest = 0;
   let samplePeaks;
   let sampleSpectrum;
   let objectUrl = "";
@@ -42,6 +48,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
       currentAudio.pause();
       if (!nextObjectUrl && typeof globalThis.AudioContext === "function") audio.crossOrigin = "anonymous";
       audio.src = nextObjectUrl || source.value;
+      releaseCapture();
       if (currentAudio !== audio) {
         currentAudio.removeAttribute("src");
         currentAudio.load();
@@ -57,6 +64,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
 
   function clear() {
     playIntent += 1;
+    releaseCapture();
     currentAudio.pause();
     currentAudio.removeAttribute("src");
     currentAudio.load();
@@ -67,7 +75,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     const intent = ++playIntent;
     if (!playing) currentAudio.pause();
     else if (currentAudio.src) {
-      if (currentAudio === audio && samplePeaks && meterContext.state !== "running") {
+      if (currentAudio === audio && (webAudioOutput || captureEnabled) && meterContext.state !== "running") {
         void meterContext.resume().catch(() => {});
       }
       const element = currentAudio;
@@ -86,6 +94,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
           if (currentTime > 0) directAudio.currentTime = currentTime;
           directAudio.playbackRate = playbackRate;
           currentAudio = directAudio;
+          releaseCapture();
           element.removeAttribute("src");
           element.load();
           return directAudio.play();
@@ -109,6 +118,15 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     bind("ended", onEnded);
     if (onError) bind("error", () => onError(element.error));
     for (const event of ["timeupdate", "durationchange", "loadedmetadata", "ratechange"]) bind(event, onPositionChange);
+    bind("playing", () => {
+      if (!captureEnabled || capture || element !== audio) return;
+      try {
+        // Reattach after the new source has started producing audio.
+        capture = startCapture();
+      } catch (error) {
+        console.warn("Could not capture the new track for the stereo meter:", error);
+      }
+    });
   }
   bindAudioEvents(audio);
 
@@ -120,12 +138,114 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     return canMeter() && currentAudio === audio;
   }
 
-  async function startMeter() {
-    if (!hasMeterSignal()) return false;
+  function startCapture() {
+    const stream = audio.captureStream();
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let node;
+    let track;
+    function syncTrack() {
+      const next = stream.getAudioTracks().find((item) => item.readyState === "live");
+      if (next === track) return;
+      node?.disconnect();
+      node = undefined;
+      track = undefined;
+      if (next) {
+        node = meterContext.createMediaStreamSource(new MediaStream([next]));
+        node.connect(meterSplit);
+        track = next;
+      }
+    }
+    const stop = () => {
+      controller.abort();
+      node?.disconnect();
+      stream.getTracks().forEach((item) => item.stop());
+    };
     try {
+      syncTrack();
+      stream.addEventListener("addtrack", syncTrack, { signal });
+      stream.addEventListener("removetrack", syncTrack, { signal });
+      return { stop, get active() { return track?.readyState === "live"; } };
+    } catch (error) {
+      stop();
+      throw error;
+    }
+  }
+
+  function releaseCapture() {
+    capture?.stop();
+    capture = undefined;
+  }
+
+  function stopMeter() {
+    meterRequest += 1;
+    captureEnabled = false;
+    releaseCapture();
+    if (webAudioOutput) restoreNativeOutput();
+    if (meterContext) {
+      void meterContext.close().catch(() => {});
+      meterContext = undefined;
+      meterSplit = undefined;
+      samplePeaks = undefined;
+      sampleSpectrum = undefined;
+    }
+  }
+
+  function restoreNativeOutput() {
+    // A media element stays attached to its Web Audio source even after disconnect.
+    const previous = audio;
+    const replacement = new Audio();
+    const wasCurrent = currentAudio === previous;
+    const resume = wasCurrent && !previous.paused && !previous.ended;
+    if (wasCurrent && previous.src) {
+      if (previous.crossOrigin != null) replacement.crossOrigin = previous.crossOrigin;
+      replacement.src = previous.src;
+      replacement.defaultPlaybackRate = previous.playbackRate;
+      replacement.playbackRate = previous.playbackRate;
+      replacement.volume = previous.volume;
+      replacement.muted = previous.muted;
+      // Before metadata arrives, currentTime sets the initial playback position.
+      if (previous.currentTime > 0) replacement.currentTime = previous.currentTime;
+    }
+    bindAudioEvents(replacement);
+    audio = replacement;
+    webAudioOutput = false;
+    if (wasCurrent) {
+      currentAudio = replacement;
+      playIntent += 1;
+    }
+
+    previous.pause();
+    previous.removeAttribute("src");
+    previous.load();
+    if (resume) {
+      // Invoke play in the close gesture and ignore failures from superseded requests.
+      const started = setPlaying(true);
+      const request = playIntent;
+      void Promise.resolve(started).catch((error) => {
+        if (playIntent === request && currentAudio === replacement) onError?.(error);
+      });
+    }
+  }
+
+  async function startMeter({ allowReroute = false } = {}) {
+    const request = ++meterRequest;
+    if (!hasMeterSignal()) return "unavailable";
+    const canCapture = typeof audio.captureStream === "function" && typeof globalThis.MediaStream === "function";
+    if (!canCapture && !webAudioOutput && !allowReroute) return "opt-in";
+    try {
+      if (allowReroute && !webAudioOutput) {
+        // Keep the playback category when output moves from <audio> to Web Audio.
+        try {
+          const session = globalThis.navigator?.audioSession;
+          if (session && session.type !== "playback") session.type = "playback";
+        } catch {
+          // The session category override is optional.
+        }
+      }
       meterContext ??= new AudioContext();
       if (meterContext.state !== "running") await meterContext.resume();
-      if (!hasMeterSignal() || meterContext.state !== "running") return false;
+      if (request !== meterRequest || !hasMeterSignal() || meterContext.state !== "running") return "unavailable";
       if (!samplePeaks) {
         const split = meterContext.createChannelSplitter(2);
         const peakChannels = Array.from({ length: 2 }, (_, index) => {
@@ -147,10 +267,7 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
         const powers = new Float32Array(spectrumChannels[0].frequencyBinCount);
         const binCount = spectrumChannels[0].frequencyBinCount;
         const bands = createSpectrumBands(meterContext.sampleRate / spectrumChannels[0].fftSize, binCount);
-        // Attaching reroutes the media element. Install the output connection immediately.
-        const node = meterContext.createMediaElementSource(audio);
-        node.connect(meterContext.destination);
-        node.connect(split);
+        meterSplit = split;
         samplePeaks = (peaks) => {
           for (let index = 0; index < peakChannels.length; index += 1) {
             peakChannels[index].getFloatTimeDomainData(buffer);
@@ -177,11 +294,28 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
           }
         };
       }
-      return true;
+      if (!webAudioOutput && allowReroute) {
+        captureEnabled = false;
+        releaseCapture();
+        // Attaching reroutes this element. Closing the meters swaps it for a native one.
+        const node = meterContext.createMediaElementSource(audio);
+        node.connect(meterContext.destination);
+        node.connect(meterSplit);
+        webAudioOutput = true;
+      } else if (!webAudioOutput && !capture) {
+        if (!audio.paused && (audio.readyState ?? 3) >= 3) capture = startCapture();
+        captureEnabled = true;
+      }
+      return "active";
     } catch (error) {
       console.warn("Could not start the stereo meter:", error);
-      return false;
+      return canCapture && !allowReroute && !webAudioOutput ? "opt-in" : "unavailable";
     }
+  }
+
+  function meterCanRead() {
+    return currentAudio === audio && (webAudioOutput || capture?.active) &&
+      meterContext.state === "running" && !audio.paused && !audio.ended;
   }
 
   return Object.freeze({
@@ -189,17 +323,16 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
     clear,
     setPlaying,
     startMeter,
+    stopMeter,
     readPeaks(peaks) {
-      if (currentAudio === audio && samplePeaks && meterContext.state === "running" &&
-          !currentAudio.paused && !currentAudio.ended) {
+      if (meterCanRead()) {
         samplePeaks(peaks);
       } else {
         peaks.fill(0);
       }
     },
     readSpectrum(bars) {
-      if (currentAudio === audio && sampleSpectrum && meterContext.state === "running" &&
-          !currentAudio.paused && !currentAudio.ended) sampleSpectrum(bars);
+      if (meterCanRead()) sampleSpectrum(bars);
       else bars.forEach((channel) => channel.fill(-100));
     },
     toggle() { return setPlaying(currentAudio.paused); },

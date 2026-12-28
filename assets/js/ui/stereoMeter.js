@@ -12,19 +12,26 @@ const meterColors = ["ink", "faint", "accent", "needle", "gleam", "shadow"];
 
 const spectrumMarks = [SPECTRUM_MIN_HZ, 20, 100, 500, 2000, 10000, SPECTRUM_MAX_HZ];
 
-export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum }) {
+export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, readSpectrum }) {
   const room = document.createElement("dialog");
   room.className = "stereo-meter glass-surface";
   room.setAttribute("aria-label", "Now Playing");
   room.innerHTML = `
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
-    <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>`;
+    <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>
+    <div class="stereo-meter-options" hidden>
+      <p id="stereo-meter-routing-note">Live meters use Web Audio. Playback may stop when the screen locks. Closing Now Playing restores direct playback.</p>
+      <button type="button" class="request-retry" aria-describedby="stereo-meter-routing-note">Enable live meters via Web Audio</button>
+    </div>
+    <p class="stereo-meter-options" role="status" hidden>The audio signal is unavailable.</p>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
   const spectrum = room.querySelector(".stereo-meter-spectrum");
   const details = createNowPlayingDetails();
-  const status = details.audioStatus;
+  const options = room.querySelector("div.stereo-meter-options");
+  const enableMeters = options.querySelector("button");
+  const status = room.querySelector("p.stereo-meter-options");
   room.appendChild(details.element);
   const theme = document.documentElement;
   const levels = [0, 0];
@@ -35,7 +42,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
   let layout;
   let playing = false;
   let hasSignal = false;
-  let meterFailed = false;
+  let meterState = "idle";
   let pendingFrame = 0;
   let lastFrame;
   let opening = 0;
@@ -240,7 +247,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     pendingFrame = 0;
     const dt = lastFrame === undefined ? 1 / 60 : Math.min(.06, (now - lastFrame) / 1000);
     lastFrame = now;
-    const signalActive = playing && hasSignal && !meterFailed;
+    const signalActive = playing && hasSignal && meterState === "active";
     if (signalActive) readPeaks(peaks);
     else peaks.fill(0);
     if (signalActive && !layout?.stacked) readSpectrum(spectrumPeaks);
@@ -278,6 +285,26 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     opener.focus({ preventScroll: true });
   }
 
+  function renderMeterStatus() {
+    options.hidden = !hasSignal || meterState !== "opt-in";
+    status.hidden = hasSignal && meterState !== "unavailable";
+  }
+
+  async function connectMeter(allowReroute = false) {
+    const request = ++opening;
+    meterState = "idle";
+    enableMeters.disabled = true;
+    const result = await startMeter({ allowReroute });
+    if (request !== opening) return;
+    meterState = result;
+    enableMeters.disabled = false;
+    if (document.activeElement === enableMeters && meterState !== "opt-in") focusToggle(false);
+    renderMeterStatus();
+    wakeMeter();
+  }
+
+  enableMeters.addEventListener("click", () => void connectMeter(true));
+
   function close(fromPointer = false) {
     if (!room.open) return;
     opening += 1;
@@ -291,6 +318,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     details.update(null);
     room.before(player);
     room.close();
+    stopMeter();
     opener.setAttribute("aria-expanded", "false");
     opener.setAttribute("aria-label", "Open now playing display");
     focusToggle(fromPointer);
@@ -311,9 +339,8 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       opener = button;
       opener.setAttribute("aria-expanded", "true");
       opener.setAttribute("aria-label", "Return to browsing");
-      const request = ++opening;
-      meterFailed = false;
-      status.hidden = hasSignal;
+      meterState = "idle";
+      renderMeterStatus();
       room.appendChild(player);
       room.showModal();
       focusToggle(fromPointer);
@@ -322,21 +349,26 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
       sizeObserver.observe(room);
       sizeObserver.observe(player);
       themeObserver.observe(theme, { attributes: true, attributeFilter: ["data-theme", "data-glass-theme"] });
-      const ready = await startMeter();
-      if (request !== opening) return;
-      meterFailed = !ready && hasSignal;
-      status.hidden = ready && hasSignal;
-      wakeMeter();
+      await connectMeter();
     },
     update(available, isPlaying, signalAvailable, activeEntry, activeCoverImages) {
       entry = activeEntry;
       coverImages = activeCoverImages;
       playing = isPlaying;
+      const signalChanged = hasSignal !== signalAvailable;
       hasSignal = signalAvailable;
-      status.hidden = hasSignal && !meterFailed;
+      renderMeterStatus();
       if (!available) close();
       else {
         if (room.open && !layout?.phone) details.update(entry, coverImages);
+        if (room.open && signalChanged) {
+          if (hasSignal) void connectMeter();
+          else {
+            opening += 1;
+            stopMeter();
+            meterState = "idle";
+          }
+        }
         wakeMeter();
       }
     },

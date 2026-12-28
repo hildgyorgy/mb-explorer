@@ -11,6 +11,7 @@ URL.revokeObjectURL = (url) => { calls.push(["revoke", url]); };
 try {
   let audioSrc = "";
   const audio = {
+    addEventListener() {},
     get src() { return audioSrc; },
     set src(value) {
       if (value === "blob:rejected.flac") throw new Error("Cannot set source");
@@ -46,10 +47,21 @@ console.log("Browser audio source lifecycle regressions passed.");
 
 const elements = [];
 const captured = [];
+const capturedStreams = [];
+const disconnectedStreams = [];
 const playbackChanges = [];
 let rejectPendingStream;
 const originalAudio = globalThis.Audio;
 const originalContext = globalThis.AudioContext;
+const originalStream = globalThis.MediaStream;
+const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+const audioSession = { type: "auto" };
+Object.defineProperty(globalThis, "navigator", { value: { audioSession }, configurable: true });
+globalThis.MediaStream = class extends EventTarget {
+  constructor(tracks) { super(); this.tracks = tracks; }
+  getAudioTracks() { return this.tracks; }
+  getTracks() { return this.tracks; }
+};
 globalThis.Audio = class extends EventTarget {
   paused = true;
   currentTime = 0;
@@ -77,6 +89,7 @@ globalThis.AudioContext = class {
   sampleRate = 44100;
   destination = {};
   resume() { this.state = "running"; }
+  async close() { this.state = "closed"; }
   createChannelSplitter() {
     return { connect(analyser, index) { analyser.sample = index === 0 ? -.5 : .25; } };
   }
@@ -93,8 +106,17 @@ globalThis.AudioContext = class {
     };
   }
   createMediaElementSource(element) {
+    assert.equal(audioSession.type, "playback", "set the playback category before routing audio through Web Audio");
     captured.push(element);
     return { connect() {} };
+  }
+  createMediaStreamSource(stream) {
+    capturedStreams.push(stream);
+    return {
+      connect: (destination) => assert.notEqual(destination, this.destination,
+        "the captured audio feeds only the meters"),
+      disconnect() { disconnectedStreams.push(stream); },
+    };
   }
 };
 
@@ -106,7 +128,10 @@ try {
   playback.setPlaying(true);
   assert.equal(playback.canMeter, true);
   assert.deepEqual(captured, []);
-  assert.equal(await playback.startMeter(), true);
+  assert.equal(audioSession.type, "auto");
+  assert.equal(await playback.startMeter(), "opt-in");
+  assert.deepEqual(captured, [], "opening the panel must never reroute playback");
+  assert.equal(await playback.startMeter({ allowReroute: true }), "active");
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
   const spectrum = Array.from({ length: 2 }, () => new Float32Array(SPECTRUM_BAR_COUNT).fill(-100));
@@ -134,7 +159,7 @@ try {
   assert.equal(elements[0].src, allowedStream);
   assert.equal(elements[0].crossOrigin, "anonymous");
   await playback.setPlaying(true);
-  assert.equal(await playback.startMeter(), true);
+  assert.equal(await playback.startMeter(), "active");
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
 
@@ -143,7 +168,7 @@ try {
   await playback.setPlaying(true);
   assert.equal(playback.canMeter, true);
   assert.equal(playback.hasMeterSignal, false);
-  assert.equal(await playback.startMeter(), false);
+  assert.equal(await playback.startMeter(), "unavailable");
   assert.equal(elements[1].src, deniedStream);
   assert.equal(elements[1].crossOrigin, undefined);
   assert.equal(elements[0].src, undefined);
@@ -166,15 +191,72 @@ try {
   await pending;
   assert.equal(elements[1].src, undefined);
   playback.setPlaying(true);
-  assert.equal(await playback.startMeter(), true);
+  assert.equal(await playback.startMeter(), "active");
   assert.deepEqual(captured, [elements[0]]);
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
   playback.clear();
   assert.equal(playback.canMeter, false);
+
+  const handoffAudio = new Audio();
+  const handoff = createBrowserPlayback({ audio: handoffAudio });
+  handoff.setSource({ kind: "file", value: file });
+  handoff.setPlaying(true);
+  handoff.seek(31);
+  handoffAudio.playbackRate = 1.25;
+  assert.equal(await handoff.startMeter({ allowReroute: true }), "active");
+  const playingSrc = handoffAudio.src;
+  handoff.stopMeter();
+  const nativeAudio = elements.at(-1);
+  assert.equal(nativeAudio.src, playingSrc, "reuse the current local source");
+  assert.equal(handoffAudio.src, undefined, "retire the routed element");
+  assert.equal(handoff.position.currentTime, 31);
+  assert.equal(nativeAudio.playbackRate, 1.25);
+  assert.equal(handoff.playing, true);
+  assert.equal(await handoff.startMeter(), "opt-in", "reopening requires a fresh opt-in");
+  handoff.setSource({ kind: "url", value: allowedStream });
+  handoff.seek(24);
+  assert.equal(await handoff.startMeter({ allowReroute: true }), "active");
+  handoff.stopMeter();
+  assert.equal(elements.at(-1).src, allowedStream);
+  assert.equal(handoff.position.currentTime, 24);
+  assert.equal(handoff.playing, false, "closing keeps a paused track paused");
+  const routed = [...captured];
+
+  const captureAudio = new Audio();
+  const liveTrack = () => ({ readyState: "live", stop() { this.readyState = "ended"; } });
+  const oldTrack = liveTrack();
+  const nextTrack = liveTrack();
+  const streams = [new MediaStream([oldTrack]), new MediaStream([nextTrack])];
+  captureAudio.captureStream = () => streams.shift();
+  const nativePlayback = createBrowserPlayback({ audio: captureAudio });
+  nativePlayback.setSource({ kind: "file", value: file });
+  nativePlayback.setPlaying(true);
+  audioSession.type = "auto";
+  assert.equal(await nativePlayback.startMeter(), "active");
+  assert.equal(audioSession.type, "auto");
+  assert.deepEqual(captured, routed, "capture must leave the native audio route alone");
+  assert.deepEqual(capturedStreams[0].getAudioTracks(), [oldTrack]);
+  nativePlayback.readPeaks(peaks);
+  assert.deepEqual(peaks, [.5, .25]);
+
+  nativePlayback.setSource({ kind: "file", value: file });
+  assert.equal(oldTrack.readyState, "ended");
+  captureAudio.dispatchEvent(new Event("playing"));
+  assert.deepEqual(disconnectedStreams, [capturedStreams[0]]);
+  assert.deepEqual(capturedStreams[1].getAudioTracks(), [nextTrack]);
+  nativePlayback.setPlaying(true);
+  nativePlayback.stopMeter();
+  assert.equal(nextTrack.readyState, "ended");
+  assert.equal(captureAudio.paused, false, "closing the meters leaves native playback running");
+  nativePlayback.readPeaks(peaks);
+  assert.deepEqual(peaks, [0, 0]);
 } finally {
   globalThis.Audio = originalAudio;
   globalThis.AudioContext = originalContext;
+  globalThis.MediaStream = originalStream;
+  if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+  else delete globalThis.navigator;
 }
 
 console.log("Stereo peaks, stream fallback and superseded playback requests passed.");
