@@ -1,4 +1,5 @@
 import { createNowPlayingDetails } from "./nowPlayingDetails.js";
+import { SPECTRUM_MIN_HZ, SPECTRUM_MAX_HZ, SPECTRUM_BAR_COUNT } from "../core/config.js";
 
 const minDb = -60;
 const scaleMarks = [minDb, -54, -48, -45, -42, -39, -36, -33, -30, -27, -24, -21, -18, -15, -12, -10, -8, -6, -4, -2, 0];
@@ -9,8 +10,7 @@ const amplitudeLabels = new Set([.1, 1, 3, 10, 30, 100]);
 const compactAmplitudeLabels = new Set([1, 10, 100]);
 const meterColors = ["ink", "faint", "accent", "needle", "gleam", "shadow"];
 
-const spectrumBarCount = 96;
-const spectrumMarks = [20, 100, 500, 2000, 10000, 20000];
+const spectrumMarks = [SPECTRUM_MIN_HZ, 20, 100, 500, 2000, 10000, SPECTRUM_MAX_HZ];
 
 export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum }) {
   const room = document.createElement("dialog");
@@ -29,8 +29,8 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
   const theme = document.documentElement;
   const levels = [0, 0];
   const peaks = [0, 0];
-  const spectrumLevels = Array.from({ length: 2 }, () => new Float32Array(spectrumBarCount).fill(-100));
-  const spectrumPeaks = Array.from({ length: 2 }, () => new Float32Array(spectrumBarCount).fill(-100));
+  const spectrumLevels = Array.from({ length: 2 }, () => new Float32Array(SPECTRUM_BAR_COUNT).fill(-100));
+  const spectrumPeaks = Array.from({ length: 2 }, () => new Float32Array(SPECTRUM_BAR_COUNT).fill(-100));
   let palette;
   let layout;
   let playing = false;
@@ -161,9 +161,11 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     if (stacked || bottom - top < 14) return;
     const showLabels = bottom - top >= 34;
     const chartWidth = fanWidth;
-    const minFrequency = 20;
-    const maxFrequency = 20000;
+    const step = chartWidth / SPECTRUM_BAR_COUNT;
+    const minFrequency = SPECTRUM_MIN_HZ;
+    const maxFrequency = SPECTRUM_MAX_HZ;
     const barGap = compact ? 1.15 : 1.7;
+    const barWidth = Math.max(Math.min(1, step), step - barGap);
     const labelFormat = (frequency) => frequency >= 1000 ? `${frequency / 1000}k` : String(frequency);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -182,15 +184,16 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
         ctx.fillStyle = palette.ink;
         ctx.fillText(labelFormat(frequency), tickX, top + 8);
       }
-      const step = chartWidth / spectrumBarCount;
-      for (let index = 0; index < spectrumBarCount; index += 1) {
+      for (let index = 0; index < SPECTRUM_BAR_COUNT; index += 1) {
         const db = spectrumLevels[channel][index];
-        const level = Math.max(0, Math.min(1, (db + 90) / 66));
+        // Map band power in dBFS to height on a fixed scale from -80 to -18 dBFS.
+        // The square keeps weak signals close to the rim without boosting individual bands.
+        const level = Math.max(0, Math.min(1, (db + 80) / 62)) ** 2;
         const barHeight = level * (bottom - top - (showLabels ? 22 : 0));
         if (barHeight < .8) continue;
-        const barX = x + index * step + barGap / 2;
+        const barX = x + index * step + (step - barWidth) / 2;
         ctx.fillStyle = palette.faint;
-        ctx.fillRect(barX, bottom - barHeight, Math.max(Math.min(1, step), step - barGap), barHeight);
+        ctx.fillRect(barX, bottom - barHeight, barWidth, barHeight);
       }
     }
   }
@@ -247,7 +250,7 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     }
     drawNeedles();
     for (let channel = 0; channel < spectrumLevels.length; channel += 1) {
-      for (let index = 0; index < spectrumBarCount; index += 1) {
+      for (let index = 0; index < SPECTRUM_BAR_COUNT; index += 1) {
         const target = spectrumPeaks[channel][index];
         const response = target > spectrumLevels[channel][index] ? .075 : .28;
         spectrumLevels[channel][index] += (target - spectrumLevels[channel][index]) * (1 - Math.exp(-dt / response));

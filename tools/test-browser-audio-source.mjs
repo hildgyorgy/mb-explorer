@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SPECTRUM_MIN_HZ, SPECTRUM_MAX_HZ, SPECTRUM_BAR_COUNT } from "../assets/js/core/config.js";
 import { createBrowserPlayback } from "../assets/js/features/browserPlayback.js";
 
 const calls = [];
@@ -73,13 +74,23 @@ globalThis.Audio = class extends EventTarget {
 };
 globalThis.AudioContext = class {
   state = "suspended";
+  sampleRate = 44100;
   destination = {};
   resume() { this.state = "running"; }
   createChannelSplitter() {
     return { connect(analyser, index) { analyser.sample = index === 0 ? -.5 : .25; } };
   }
   createAnalyser() {
-    return { getFloatTimeDomainData(buffer) { buffer.fill(this.sample); } };
+    return {
+      get frequencyBinCount() { return this.fftSize / 2; },
+      getFloatTimeDomainData(buffer) { buffer.fill(this.sample); },
+      getFloatFrequencyData(buffer) {
+        buffer.fill(-Infinity);
+        const binWidth = 44100 / this.fftSize;
+        buffer[Math.round(5 / binWidth)] = -10;
+        buffer[Math.round((this.sample < 0 ? 13 : 19) / binWidth)] = -36;
+      },
+    };
   }
   createMediaElementSource(element) {
     captured.push(element);
@@ -98,6 +109,24 @@ try {
   assert.equal(await playback.startMeter(), true);
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
+  const spectrum = Array.from({ length: 2 }, () => new Float32Array(SPECTRUM_BAR_COUNT).fill(-100));
+  playback.readSpectrum(spectrum);
+  const expectedPower = 10 ** (-36 / 10) * 2 / .3046;
+  for (const [channel, frequency] of [13, 19].entries()) {
+    const bars = spectrum[channel];
+    const total = bars.reduce((sum, db) => sum + (db > -100 ? 10 ** (db / 10) : 0), 0);
+    assert.ok(Math.abs(total / expectedPower - 1) < .00001,
+      "splitting a bin must conserve its power and exclude below-range bins");
+    const active = bars.findIndex((db) => db > -100);
+    const expected = Math.log(frequency / SPECTRUM_MIN_HZ) /
+      Math.log(SPECTRUM_MAX_HZ / SPECTRUM_MIN_HZ) * bars.length;
+    assert.ok(Math.abs(active - expected) < 3, "the signal must stay near its measured frequency");
+  }
+  assert.notEqual(spectrum[0].findIndex((db) => db > -100), spectrum[1].findIndex((db) => db > -100),
+    "the two low frequencies must land in distinct parts of the spectrum");
+  playback.setPlaying(false);
+  playback.readSpectrum(spectrum);
+  assert.ok(spectrum.every((channel) => channel.every((db) => db === -100)));
 
   const allowedStream = "https://music.example/stream";
   playback.setSource({ kind: "url", value: allowedStream });

@@ -1,3 +1,25 @@
+import { SPECTRUM_MIN_HZ, SPECTRUM_MAX_HZ, SPECTRUM_BAR_COUNT } from "../core/config.js";
+
+function createSpectrumBands(binWidth, binCount) {
+  const span = SPECTRUM_MAX_HZ / SPECTRUM_MIN_HZ;
+  return Array.from({ length: SPECTRUM_BAR_COUNT }, (_, bar) => {
+    const low = SPECTRUM_MIN_HZ * span ** (bar / SPECTRUM_BAR_COUNT) / binWidth;
+    const high = SPECTRUM_MIN_HZ * span ** ((bar + 1) / SPECTRUM_BAR_COUNT) / binWidth;
+    // Skip DC and leave bands beyond the available FFT bins empty.
+    const first = Math.max(1, Math.floor(low + .5));
+    const end = Math.min(binCount, Math.ceil(high + .5));
+    const weights = [];
+    for (let bin = first; bin < end; bin += 1) {
+      // Share a bin's power by overlap so narrow neighbors never receive a full copy.
+      weights.push(Math.min(high, bin + .5) - Math.max(low, bin - .5));
+    }
+    return { first, weights };
+  });
+}
+
+// Convert Web Audio's normalized, one-sided Blackman FFT to mean-square PCM power.
+const spectrumPowerScale = 2 / (.42 ** 2 + (.5 ** 2 + .08 ** 2) / 2);
+
 export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, onPositionChange, onEnded, onError }) {
   let currentAudio = audio;
   let directAudio;
@@ -114,14 +136,17 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
         });
         const spectrumChannels = Array.from({ length: 2 }, (_, index) => {
           const analyser = meterContext.createAnalyser();
-          // A longer window gives the low bass enough frequency resolution to avoid
-          // drawing several logarithmic bars from the same FFT bin.
-          analyser.fftSize = 8192;
+          // Use a longer window for bass resolution. The view handles motion smoothing.
+          analyser.fftSize = 16384;
+          analyser.smoothingTimeConstant = 0;
           split.connect(analyser, index);
           return analyser;
         });
         const buffer = new Float32Array(peakChannels[0].fftSize);
         const frequencyBuffers = spectrumChannels.map((channel) => new Float32Array(channel.frequencyBinCount));
+        const powers = new Float32Array(spectrumChannels[0].frequencyBinCount);
+        const binCount = spectrumChannels[0].frequencyBinCount;
+        const bands = createSpectrumBands(meterContext.sampleRate / spectrumChannels[0].fftSize, binCount);
         // Attaching reroutes the media element. Install the output connection immediately.
         const node = meterContext.createMediaElementSource(audio);
         node.connect(meterContext.destination);
@@ -135,26 +160,19 @@ export function createBrowserPlayback({ audio = new Audio(), onPlayingChange, on
           }
         };
         sampleSpectrum = (bars) => {
-          const minFrequency = 20;
-          const maxFrequency = Math.min(20000, meterContext.sampleRate / 2);
           for (let channel = 0; channel < spectrumChannels.length; channel += 1) {
             spectrumChannels[channel].getFloatFrequencyData(frequencyBuffers[channel]);
             const data = frequencyBuffers[channel];
-            for (let bar = 0; bar < bars[channel].length; bar += 1) {
-              const low = minFrequency * (maxFrequency / minFrequency) ** (bar / bars[channel].length);
-              const high = minFrequency * (maxFrequency / minFrequency) ** ((bar + 1) / bars[channel].length);
-              const first = Math.max(1, Math.floor(low * data.length * 2 / meterContext.sampleRate));
-              const last = Math.max(first + 1, Math.ceil(high * data.length * 2 / meterContext.sampleRate));
+            for (let bin = 1; bin < data.length; bin += 1) {
+              powers[bin] = Number.isFinite(data[bin]) ? 10 ** (data[bin] / 10) : 0;
+            }
+            for (let bar = 0; bar < bands.length; bar += 1) {
+              const { first, weights } = bands[bar];
               let sum = 0;
-              let count = 0;
-              for (let index = first; index < Math.min(last, data.length); index += 1) {
-                const db = data[index];
-                if (Number.isFinite(db) && db > -100) {
-                  sum += 10 ** (db / 10);
-                  count += 1;
-                }
+              for (let index = 0; index < weights.length; index += 1) {
+                sum += powers[first + index] * weights[index];
               }
-              bars[channel][bar] = count ? 10 * Math.log10(sum / count) : -100;
+              bars[channel][bar] = Math.max(-100, 10 * Math.log10(sum * spectrumPowerScale));
             }
           }
         };
