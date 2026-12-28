@@ -4172,6 +4172,10 @@ align-items: center;
   .stereo-meter[data-pinned-credits] .now-playing-cover {
     --cover-scale: .78;
   }
+
+  .stereo-meter[data-pinned-credits] .now-playing-credit-list {
+    margin-block: 8px;
+  }
 }
 
 /* Now Playing uses the safe area to position the stacked scales. */
