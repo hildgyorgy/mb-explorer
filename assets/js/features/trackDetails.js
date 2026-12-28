@@ -89,6 +89,19 @@ function renderRoleList(items, artistLink) {
   `;
 }
 
+function renderUnavailableCredit(label = "") {
+  return `
+    <div class="perf">
+      <div class="grid">
+        <div>
+          ${label ? `<div class="inst">${label}</div>` : ""}
+          <div class="artists"><span class="muted">N/A</span></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderPerformers(recording, artistLink) {
   const items = parsePerformersFromRecording(recording);
   if (items.length) return renderRoleList(items, artistLink);
@@ -108,16 +121,7 @@ function renderPerformers(recording, artistLink) {
     `;
   }
 
-  return `
-    <div class="perf">
-      <div class="grid">
-        <div>
-          <div class="inst">performer</div>
-          <div class="artists"><span class="muted">N/A</span></div>
-        </div>
-      </div>
-    </div>
-  `;
+  return "";
 }
 
 // Ezt kívülről is használod (track-toggle során)
@@ -209,34 +213,8 @@ export function relationAttributeNames(relation) {
 }
 
 function renderCreators(work, artistLink) {
-  if (!work) {
-    return `
-      <div class="perf">
-        <div class="grid">
-          <div>
-            <div class="inst">writer</div>
-            <div class="artists"><span class="muted">N/A</span></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   const items = parseCreatorsFromWork(work);
-  if (!items.length) {
-    return `
-      <div class="perf">
-        <div class="grid">
-          <div>
-            <div class="inst">writer</div>
-            <div class="artists"><span class="muted">N/A</span></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  return renderRoleList(items, artistLink);
+  return items.length ? renderRoleList(items, artistLink) : "";
 }
 
 function getParentWorkIdFromWork(work) {
@@ -300,18 +278,7 @@ export async function getWorkHierarchyLines(leafWork) {
 }
 
 async function renderWorkHierarchyBlock(work, attributes = [], includeHierarchy = true) {
-  if (!work?.id) {
-    return `
-      <div class="perf">
-        <div class="grid">
-          <div>
-            <div class="inst">work</div>
-            <div class="artists"><span class="muted">N/A</span></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
+  if (!work?.id) return "";
 
   const link = mbWorkUrl(work);
   const hierarchy = link && includeHierarchy ? await getWorkHierarchyLines(work) : [];
@@ -339,18 +306,7 @@ async function renderWorkHierarchyBlock(work, attributes = [], includeHierarchy 
 
 function renderTechCredits(recording) {
   const items = parseRecordingTechCredits(recording);
-  if (!items.length) {
-    return `
-      <div class="perf">
-        <div class="grid">
-          <div>
-            <div class="inst">tech credits</div>
-            <div class="artists"><span class="muted">N/A</span></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
+  if (!items.length) return "";
 
   return `
     <div class="perf">
@@ -375,18 +331,22 @@ function renderTechCredits(recording) {
 export async function renderTrackDetails(recording, workOrWorks, { showHeadings = false, includeHierarchy = true } = {}) {
   const artistLink = showHeadings ? mbArtistLink : artistPanelLink;
   const heading = (label) => showHeadings ? `<h3>${label}</h3>` : "";
-  const performers = renderPerformers(recording, artistLink);
+  const unavailable = (label) => renderUnavailableCredit(showHeadings ? "" : label);
+  const performers = renderPerformers(recording, artistLink) || unavailable("performer");
   const works = Array.isArray(workOrWorks)
     ? workOrWorks
     : workOrWorks ? [{ work: workOrWorks, attributes: [] }] : [];
-  const creators = works.length
-    ? works.map(({ work }) => renderCreators(work, artistLink)).join("")
-    : renderCreators(null);
-  const workBlock = works.length
-    ? (await Promise.all(works.map(({ work, attributes }) => renderWorkHierarchyBlock(work, attributes, includeHierarchy)))).join("")
-    : await renderWorkHierarchyBlock(null);
+  const creators = works.map(({ work }) =>
+    renderCreators(work, artistLink) || (showHeadings ? "" : unavailable("writer"))
+  ).join("");
+  const workBlock = (await Promise.all(works.map(async ({ work, attributes }) =>
+    await renderWorkHierarchyBlock(work, attributes, includeHierarchy) ||
+    (showHeadings ? "" : unavailable("work"))
+  ))).join("");
+  const creatorsHtml = creators + workBlock ||
+    (showHeadings ? unavailable() : unavailable("writer") + unavailable("work"));
 
-  const techHtml = renderTechCredits(recording);
+  const techHtml = renderTechCredits(recording) || unavailable("tech credits");
 
   return `
   <div class="detail-cols">
@@ -394,8 +354,7 @@ export async function renderTrackDetails(recording, workOrWorks, { showHeadings 
 
     <div class="detail-col detail-col--creators-work">
       ${heading("Creators")}
-      ${creators}
-      ${workBlock}
+      ${creatorsHtml}
     </div>
 
     <div class="detail-col detail-col--tech">${heading("Tech Credits")}${techHtml}</div>

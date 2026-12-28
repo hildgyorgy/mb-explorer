@@ -35,4 +35,18 @@ assert.ok(html.includes("The Bassist"));
 assert.ok(html.includes("Arranged by A. Name"));
 assert.ok(html.includes("electric bass"));
 
+const noCredits = await renderTrackDetails({}, [], { showHeadings: true });
+assert.deepEqual([...noCredits.matchAll(/<h3>(.*?)<\/h3>/g)].map(([, heading]) => heading),
+  ["Performers", "Creators", "Tech Credits"]);
+assert.equal((noCredits.match(/>N\/A</g) || []).length, 3);
+assert.doesNotMatch(noCredits, /class="inst"/);
+
+const noTechCredits = await renderTrackDetails({ relations: [recording.relations[3]] }, [], { showHeadings: true });
+assert.match(noTechCredits, /class="inst">electric bass</);
+assert.match(noTechCredits, /<h3>Tech Credits<\/h3>[\s\S]*?>N\/A</);
+assert.doesNotMatch(noTechCredits, /class="inst">tech credits</);
+
+const withoutHeadings = await renderTrackDetails({}, []);
+assert.match(withoutHeadings, /class="inst">tech credits</);
+
 console.log("Recording arranger and creator credits appear once; instrument attributes do not create vocal roles.");

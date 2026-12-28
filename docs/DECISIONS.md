@@ -24,7 +24,7 @@ The webapp is served as static files. Browser-authorized local files remain on t
 
 ## Now Playing display and glass appearance
 
-Now Playing reads the release, artwork and current track from the playback queue so the display follows playback while browsing other releases. On wide screens, the heading and cover align with the outer edges of the meters. The track title and Creators column share the viewport centerline. The view reuses the release page's credit renderer and loads credits when a layout displays them. Long credits scroll above the meters.
+Now Playing reads the release, artwork and current track from the playback queue so the display follows playback while browsing other releases. On wide screens, the heading and cover align with the outer edges of the meters. The track title and Creators column share the viewport centerline. When artwork is missing, its column shows the empty background and the credits retain their position. The view reuses the release page's credit renderer and loads credits when a layout displays them. Long credits scroll above the meters.
 
 On phones in portrait, the left and right meters stack above the compact mini-player. Landscape shows both meters and the spectrum side by side above the mini-player. Tablet portrait keeps the header and credits without the cover, with the meters and spectrum below and the compact mini-player at the bottom. Tablet landscape uses the desktop arrangement.
 

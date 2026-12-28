@@ -4044,6 +4044,11 @@ align-items: center;
   margin-top: 32px;
 }
 
+.now-playing-credits {
+  /* Keep the cover column empty when the image is hidden. */
+  grid-column: -2 / -1;
+}
+
 .now-playing-credits .detail-cols {
   grid-template-columns: minmax(0, 18fr) minmax(0, 18fr) minmax(0, 32fr);
   gap: 0;
