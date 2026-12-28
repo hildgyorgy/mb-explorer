@@ -1,6 +1,8 @@
 # Current status
 
-[Explorer 1.10.0](https://github.com/hildgyorgy/mb-explorer/releases/tag/v1.10.0) is live on [GitHub Pages](https://hildgyorgy.github.io/mb-explorer/). The [Bridge 0.3.0 release](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.3.0-explorer-v1.10.0) bundles that version and supplies a Developer ID-signed, Apple-notarized DMG for Apple Silicon. Both releases point to the same commit. Use them together for UPnP.
+[GitHub Pages](https://hildgyorgy.github.io/mb-explorer/) serves Explorer 1.11.0 from `main`.
+
+The latest published [Bridge 0.3.0 DMG](https://github.com/hildgyorgy/mb-explorer/releases/tag/bridge-v0.3.0-explorer-v1.10.0) is signed and notarized for Apple Silicon and bundles Explorer 1.10.0. Bridge fixes on `main` are awaiting a new DMG.
 
 ## Working features
 

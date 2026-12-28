@@ -2,6 +2,7 @@
    Browser and remote playback
    ============================================================ */
 
+import { isPhoneBrowser } from "../core/config.js";
 import { getActiveLibrarySource, onLibrarySourceChange } from "../core/librarySource.js";
 import {
   getRenderer, getRendererRestoreState, getSavedRendererPreference, waitForSavedRendererRestore,
@@ -190,10 +191,13 @@ async function playIndex(index) {
   if (!source) return;
 
   const requestId = ++playRequestId;
-  let restoreState = getRendererRestoreState();
-  if (restoreState === "restoring") restoreState = await waitForSavedRendererRestore();
+  const canRestoreRenderer = getActiveLibrarySource() === "navidrome" &&
+    !!entry.localTrack?.rendererPlaybackUrl && !isPhoneBrowser();
+  if (canRestoreRenderer && getRendererRestoreState() === "restoring") {
+    await waitForSavedRendererRestore();
+  }
   if (requestId !== playRequestId) return;
-  if (restoreState === "failed" && getSavedRendererPreference() && !getRenderer()) {
+  if (canRestoreRenderer && getSavedRendererPreference() && !getRenderer()) {
     setPlaybackError("The saved renderer is unavailable. Choose System audio in Output settings to play on this device.");
     return;
   }
@@ -340,7 +344,10 @@ function playPreviousTrack() {
 }
 
 mediaSession.bindActions();
-onLibrarySourceChange(handlePlaybackContextChange);
+onLibrarySourceChange(() => {
+  playRequestId += 1;
+  handlePlaybackContextChange();
+});
 window.addEventListener("playback-output-change", handlePlaybackContextChange);
 
 export function bindTrackPlayback(out, flatTracks, coverImages = null) {

@@ -45,7 +45,7 @@ cp -R "$BUILD_DIR/pyinstaller-dist/$SERVICE_NAME/"* "$APP_PATH/Contents/Resource
 SERVICE_EXECUTABLE="$APP_PATH/Contents/Resources/bridge/$SERVICE_NAME"
 echo "Bundled runtime: $("$SERVICE_EXECUTABLE" --runtime-info)"
 mkdir -p "$APP_PATH/Contents/Resources/site"
-cp "$REPO_DIR/index.html" "$REPO_DIR/support.html" "$REPO_DIR/site.webmanifest" \
+cp "$REPO_DIR/index.html" "$REPO_DIR/support.html" "$REPO_DIR/generate_library.py" "$REPO_DIR/site.webmanifest" \
   "$REPO_DIR/icon.png" "$REPO_DIR/favicon.ico" \
   "$REPO_DIR/favicon-16x16.png" "$REPO_DIR/favicon-32x32.png" \
   "$REPO_DIR/apple-touch-icon.png" "$REPO_DIR/android-chrome-192x192.png" \

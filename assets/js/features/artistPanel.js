@@ -458,7 +458,8 @@ function bindPanelDismissal(panel, opener) {
   }
 
   outsideClickHandler = (event) => {
-    if (!panel.contains(event.target) && !event.target.closest(".mini-player, .top, dialog, .lb")) {
+    const path = event.composedPath();
+    if (!path.includes(panel) && !path.some((node) => node.matches?.(".mini-player, .top, dialog, .lb"))) {
       dismiss(false);
     }
   };

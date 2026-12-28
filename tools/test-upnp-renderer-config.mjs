@@ -10,7 +10,7 @@ globalThis.location = { protocol: "https:" };
 globalThis.CustomEvent = class CustomEvent {
   constructor(type) { this.type = type; }
 };
-globalThis.window = { dispatchEvent() {} };
+globalThis.window = { addEventListener() {}, dispatchEvent() {} };
 
 const upnp = await import("../assets/js/services/upnpRenderer.js");
 
@@ -85,5 +85,75 @@ upnp.disconnectRenderer();
 assert.equal(await canceledRestore, "system");
 upnp.finishSavedRendererRestore(canceledGeneration, false);
 assert.equal(upnp.getRendererRestoreState(), "system");
+
+const { bindPlaybackSetup } = await import("../assets/js/ui/playbackSetup.js");
+const { setActiveLibrarySource } = await import("../assets/js/core/librarySource.js");
+class Control {
+  dataset = {};
+  classList = { toggle() {}, add() {}, remove() {} };
+  handlers = new Map();
+  addEventListener(name, callback) { this.handlers.set(name, callback); }
+  setAttribute() {}
+  append() {}
+  click() { return this.handlers.get("click")?.(); }
+}
+const controls = new Map([
+  "homeSourceLocal", "homeSourceNavidrome", "homeOutputSystem", "homeOutputRenderer",
+  "openCompatibilityReport", "discoverRenderers", "rendererStatus",
+].map((id) => [id, new Control()]));
+const root = {
+  body: { dataset: {} },
+  getElementById: (id) => controls.get(id) || null,
+  querySelectorAll: () => [],
+  createElement: () => new Control(),
+};
+const scans = [];
+globalThis.fetch = () => new Promise((resolve, reject) => scans.push({ resolve, reject }));
+const foundResponse = {
+  ok: true, json: async () => ({ protocol: 2, renderers: [{ id: "uuid:saved" }] }),
+};
+const savedKey = "musicbrainz-explorer.upnp.renderer";
+const savedPreference = { id: "uuid:saved", bridgeUrl: remote };
+upnp.setBridgeUrl(remote);
+values.set(savedKey, JSON.stringify(savedPreference));
+setActiveLibrarySource("navidrome");
+bindPlaybackSetup(root);
+assert.equal(upnp.getRendererRestoreState(), "restoring");
+const firstRestore = upnp.waitForSavedRendererRestore();
+setActiveLibrarySource("local");
+assert.equal(await firstRestore, "system");
+assert.deepEqual(upnp.getSavedRendererPreference(), savedPreference);
+setActiveLibrarySource("navidrome");
+assert.equal(scans.length, 2, "Returning to Navidrome starts a fresh restore");
+scans[0].resolve(foundResponse);
+await new Promise(setImmediate);
+assert.equal(upnp.getRenderer(), null, "Old discovery must not select a renderer");
+
+const interruptedRestore = upnp.waitForSavedRendererRestore();
+const manualScan = controls.get("discoverRenderers").click();
+assert.equal(await interruptedRestore, "system");
+scans[2].resolve(foundResponse);
+await manualScan;
+scans[1].reject(new Error("Late restore error"));
+await new Promise(setImmediate);
+assert.equal(upnp.getRendererRestoreState(), "system");
+assert.equal(upnp.getRenderer(), null);
+assert.deepEqual(upnp.getSavedRendererPreference(), savedPreference);
+
+setActiveLibrarySource("local");
+setActiveLibrarySource("navidrome");
+const failedRestore = upnp.waitForSavedRendererRestore();
+scans[3].reject(new Error("Bridge offline"));
+assert.equal(await failedRestore, "failed");
+assert.match(controls.get("rendererStatus").textContent, /Bridge offline/);
+setActiveLibrarySource("local");
+setActiveLibrarySource("navidrome");
+const explicitSystemAudio = upnp.waitForSavedRendererRestore();
+controls.get("homeOutputSystem").click();
+assert.equal(await explicitSystemAudio, "system");
+assert.equal(upnp.getSavedRendererPreference(), null);
+scans[4].resolve(foundResponse);
+await new Promise(setImmediate);
+assert.equal(upnp.getRenderer(), null, "Explicit System audio wins over pending discovery");
 
 console.log("UPnP bridge configuration regressions passed.");

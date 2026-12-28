@@ -15,7 +15,6 @@ import {
   forgetBridgePairingCode,
   getBridgeUrl,
   getRenderer,
-  getRendererRestoreState,
   getSavedRendererPreference,
   normalizeBridgeUrl,
   selectBridgeRenderer,
@@ -65,8 +64,9 @@ export function refreshPlaybackSetup(root = document) {
   const navidrome = getNavidromeSummary();
   const renderer = getRenderer();
   const phone = isPhoneBrowser();
-  const activeRenderer = source === "navidrome" && !phone ? renderer : null;
-  const restoreUnavailable = ["failed", "restoring"].includes(getRendererRestoreState());
+  const canUseRenderer = source === "navidrome" && !phone && !!navidrome.homeServerUrl;
+  const activeRenderer = canUseRenderer ? renderer : null;
+  const restoreUnavailable = canUseRenderer && !renderer && !!getSavedRendererPreference();
   const compatibility = root.getElementById("homeCompatibilityStatus");
   const compatibilityLabel = root.getElementById("homeCompatibilityLabel");
   const compatibilityState = compatibilitySummary(source, local, navidrome);
@@ -122,7 +122,8 @@ function bindPersistentSetup(root) {
   const bridgeUrlInput = root.getElementById("bridgeUrl");
   const pairingInput = root.getElementById("bridgePairingCode");
   const forgetPairingButton = root.getElementById("forgetBridgePairingCode");
-  let restoreTask = null;
+  const systemChoice = root.getElementById("homeOutputSystem");
+  let pendingRestore = null;
   let discoveryGeneration = 0;
 
   const showRenderers = (renderers, bridgeUrl) => {
@@ -144,6 +145,7 @@ function bindPersistentSetup(root) {
       copy.append(name, detail);
       button.append(copy, check);
       button.addEventListener("click", () => {
+        invalidateDiscovery();
         selectBridgeRenderer(found, bridgeUrl);
         if (rendererStatus) rendererStatus.textContent = `${rendererName(found)} selected.`;
         outputDialog?.querySelector(".search-help-close")?.click();
@@ -152,37 +154,47 @@ function bindPersistentSetup(root) {
     }
   };
 
-  const restoreOutput = () => {
-    if (isPhoneBrowser() || restoreTask || getRenderer() || getActiveLibrarySource() !== "navidrome") return restoreTask;
+  function invalidateDiscovery() {
+    discoveryGeneration += 1;
+    if (rendererStatus && (pendingRestore !== null || discover?.disabled)) {
+      rendererStatus.textContent = "";
+    }
+    if (pendingRestore !== null) {
+      finishSavedRendererRestore(pendingRestore, null);
+      pendingRestore = null;
+    }
+    if (discover) discover.disabled = false;
+  }
+
+  async function restoreOutput() {
+    if (isPhoneBrowser() || pendingRestore !== null || getRenderer() || getActiveLibrarySource() !== "navidrome") return;
     const saved = getSavedRendererPreference();
-    if (!saved) return null;
+    if (!saved) return;
     if (bridgeUrlInput) bridgeUrlInput.value = saved.bridgeUrl;
     if (pairingInput) pairingInput.value = getBridgePairingCode(saved.bridgeUrl);
     const generation = discoveryGeneration;
     const restoreGeneration = beginSavedRendererRestore();
-    restoreTask = (async () => {
-      try {
-        if (rendererStatus) rendererStatus.textContent = `Reconnecting to ${saved.friendlyName || "the saved renderer"}…`;
-        const renderers = await discoverBridgeRenderers(saved.bridgeUrl);
-        if (generation !== discoveryGeneration || getActiveLibrarySource() !== "navidrome") return;
-        showRenderers(renderers, saved.bridgeUrl);
-        const found = renderers.find((candidate) => String(candidate.id) === String(saved.id));
-        if (!found) throw new Error(`${saved.friendlyName || "The saved renderer"} was not found.`);
-        selectBridgeRenderer(found, saved.bridgeUrl, false);
-        finishSavedRendererRestore(restoreGeneration, true);
-        if (rendererStatus) rendererStatus.textContent = `${rendererName(found)} reconnected.`;
-      } catch (error) {
-        finishSavedRendererRestore(restoreGeneration, false);
-        if (rendererStatus && generation === discoveryGeneration) {
-          rendererStatus.textContent = error?.message || "The saved renderer could not be restored.";
-        }
-      } finally {
-        restoreTask = null;
+    pendingRestore = restoreGeneration;
+    try {
+      if (rendererStatus) rendererStatus.textContent = `Reconnecting to ${saved.friendlyName || "the saved renderer"}…`;
+      const renderers = await discoverBridgeRenderers(saved.bridgeUrl);
+      if (generation !== discoveryGeneration) return;
+      showRenderers(renderers, saved.bridgeUrl);
+      const found = renderers.find((candidate) => String(candidate.id) === String(saved.id));
+      if (!found) throw new Error(`${saved.friendlyName || "The saved renderer"} was not found.`);
+      selectBridgeRenderer(found, saved.bridgeUrl, false);
+      if (rendererStatus) rendererStatus.textContent = `${rendererName(found)} reconnected.`;
+    } catch (error) {
+      if (generation !== discoveryGeneration) return;
+      finishSavedRendererRestore(restoreGeneration, false);
+      if (rendererStatus) rendererStatus.textContent = error?.message || "The saved renderer could not be restored.";
+    } finally {
+      if (pendingRestore === restoreGeneration) {
+        pendingRestore = null;
         refreshPlaybackSetup(root);
       }
-    })();
-    return restoreTask;
-  };
+    }
+  }
 
   bindDialogBackdrop(sourceDialog);
   bindDialogBackdrop(outputDialog);
@@ -200,8 +212,14 @@ function bindPersistentSetup(root) {
     if (rendererStatus) rendererStatus.textContent = "Saved Bridge pairing code removed.";
   });
 
+  systemChoice?.addEventListener("click", () => {
+    invalidateDiscovery();
+    disconnectRenderer();
+  });
+
   discover?.addEventListener("click", async () => {
-    discoveryGeneration += 1;
+    invalidateDiscovery();
+    const generation = discoveryGeneration;
     discover.disabled = true;
     if (rendererStatus) {
       rendererStatus.classList.remove("err");
@@ -210,6 +228,7 @@ function bindPersistentSetup(root) {
     try {
       const bridgeUrl = normalizeBridgeUrl(bridgeUrlInput?.value || getBridgeUrl());
       const renderers = await discoverBridgeRenderers(bridgeUrl, pairingInput?.value || undefined);
+      if (generation !== discoveryGeneration) return;
       setBridgeUrl(bridgeUrl);
       if (bridgeUrlInput) bridgeUrlInput.value = bridgeUrl;
       if (pairingInput) pairingInput.value = getBridgePairingCode(bridgeUrl);
@@ -217,23 +236,27 @@ function bindPersistentSetup(root) {
       showRenderers(renderers, bridgeUrl);
       if (rendererStatus) rendererStatus.textContent = `${renderers.length.toLocaleString()} renderer${renderers.length === 1 ? "" : "s"} found.`;
     } catch (error) {
+      if (generation !== discoveryGeneration) return;
       if (rendererStatus) {
         rendererStatus.textContent = error?.message || "The local bridge could not discover a renderer.";
         rendererStatus.classList.add("err");
       }
     } finally {
-      discover.disabled = false;
-      refreshPlaybackSetup(root);
+      if (generation === discoveryGeneration) {
+        discover.disabled = false;
+        refreshPlaybackSetup(root);
+      }
     }
   });
 
-  onLibrarySourceChange(() => {
+  onLibrarySourceChange((source) => {
+    invalidateDiscovery();
+    if (source === "navidrome") void restoreOutput();
     refreshPlaybackSetup(root);
-    restoreOutput();
   });
   window.addEventListener("music-library-state-change", () => refreshPlaybackSetup(root));
   window.addEventListener("playback-output-change", () => refreshPlaybackSetup(root));
-  restoreOutput();
+  void restoreOutput();
 }
 
 export function bindPlaybackSetup(root = document) {
@@ -247,7 +270,6 @@ export function bindPlaybackSetup(root = document) {
   const navidromeDialog = root.getElementById("navidromeDialog");
   const localChoice = root.getElementById("homeSourceLocal");
   const navidromeChoice = root.getElementById("homeSourceNavidrome");
-  const systemChoice = root.getElementById("homeOutputSystem");
   const rendererChoice = root.getElementById("homeOutputRenderer");
   const compatibility = root.getElementById("openCompatibilityReport");
 
@@ -263,13 +285,6 @@ export function bindPlaybackSetup(root = document) {
     navidromeChoice.addEventListener("click", () => {
       if (getActiveLibrarySource() !== "navidrome") setActiveLibrarySource("navidrome");
       else openSettings(navidromeDialog, navidromeChoice);
-    });
-  }
-  if (systemChoice?.dataset.bound !== "1") {
-    systemChoice.dataset.bound = "1";
-    systemChoice.addEventListener("click", () => {
-      discoveryGeneration += 1;
-      disconnectRenderer();
     });
   }
   if (rendererChoice?.dataset.bound !== "1") {

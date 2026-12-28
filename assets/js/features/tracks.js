@@ -101,6 +101,7 @@ export function bindTrackToggles(outEl, flatTracks, onLoadRelease, recordingRela
   // Track row toggle — open/close details on track click
   // ----------------------------------------------------------
   trackTable.addEventListener("click", (e) => {
+    if (e.target.closest(".track-play")) return;
     const tr = e.target.closest("tr.track");
     if (!tr) return;
 

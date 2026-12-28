@@ -209,9 +209,10 @@ export function beginSavedRendererRestore() {
   return generation;
 }
 
+// A null outcome cancels the attempt without forgetting the saved output.
 export function finishSavedRendererRestore(generation, success) {
   if (generation !== rendererRestoreGeneration) return;
-  rendererRestoreState = success ? "renderer" : "failed";
+  rendererRestoreState = success === null ? "system" : success ? "renderer" : "failed";
   const finish = finishRendererRestore;
   finishRendererRestore = null;
   rendererRestorePromise = null;

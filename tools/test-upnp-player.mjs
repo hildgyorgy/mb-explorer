@@ -53,7 +53,7 @@ globalThis.window = Object.assign(new EventTarget(), {
 });
 
 const { setActiveLibrarySource } = await import("../assets/js/core/librarySource.js");
-const { selectBridgeRenderer, disconnectRenderer, discoverBridgeRenderers } = await import("../assets/js/services/upnpRenderer.js");
+const { selectBridgeRenderer, disconnectRenderer, discoverBridgeRenderers, beginSavedRendererRestore, finishSavedRendererRestore } = await import("../assets/js/services/upnpRenderer.js");
 const { remoteItem } = await import("../assets/js/features/remotePlayback.js");
 const { bindTrackPlayback } = await import("../assets/js/features/player.js");
 setActiveLibrarySource("navidrome");
@@ -313,5 +313,31 @@ await clickTrack();
 assert.equal(audio.src, tracks[2].localTrack.playbackUrl);
 assert.equal(audio.crossOrigin, "anonymous");
 assert.equal(meterButton.hidden, false, "Navidrome through System audio can open the meter");
+
+const savedKey = "musicbrainz-explorer.upnp.renderer";
+globalThis.localStorage = {
+  getItem: (key) => key === savedKey ? JSON.stringify({ id: "saved", bridgeUrl: "https://bridge.test" }) : null,
+  setItem() {},
+  removeItem() {},
+};
+setActiveLibrarySource("local");
+bindTrackPlayback(release, mixedTracks, queuedCover);
+play.dataset.playTrack = "1";
+const restoring = beginSavedRendererRestore();
+await clickTrack();
+assert.match(audio.src, /^blob:/, "A pending renderer restore does not block local playback");
+finishSavedRendererRestore(restoring, false);
+await clickTrack();
+await clickTrack();
+assert.equal(audio.paused, false, "A failed renderer restore does not block local playback");
+
+setActiveLibrarySource("navidrome");
+bindTrackPlayback(release, tracks, queuedCover);
+play.dataset.playTrack = "0";
+const writesBeforeFailure = writes.length;
+await clickTrack();
+assert.equal(audio.paused, true);
+assert.equal(writes.length, writesBeforeFailure);
+assert.match(body.player.querySelector(".mini-player-status").textContent, /saved renderer is unavailable/);
 
 console.log("UPnP queue, track navigation, output switching, and system control regressions passed.");

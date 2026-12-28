@@ -73,7 +73,7 @@
 
       <h3>1. Create the library index</h3>
       <ol>
-        <li>Select the pulsing logo, open <strong>Source</strong>, then choose <strong>Local</strong>.</li>
+        <li>Open <strong>Settings → Source</strong>, then choose <strong>Local</strong>.</li>
         <li>Select <strong>Create Library Index</strong>.</li>
         <li>Choose the root of one Music source folder. Repeat for each source.</li>
         <li>Allow the browser to scan the supported audio files.</li>
@@ -95,7 +95,7 @@
       <h3>Faster indexing with Python</h3>
       <p>
         For large libraries, download
-        <a href="./generate_library.py"><code>generate_library.py</code></a> and run it locally. It uses only
+        <a href="./generate_library.py" download><code>generate_library.py</code></a> and run it locally. It uses only
         the Python standard library and needs no extra packages.
       </p>
       <p>macOS or Linux:</p>
@@ -105,7 +105,7 @@
 
       <h3>2. Connect or reconnect Music folders</h3>
       <ol>
-        <li>After reopening or reloading the Explorer, select the pulsing logo, open <strong>Source</strong>, then choose <strong>Local</strong>.</li>
+        <li>After reopening or reloading the Explorer, open <strong>Settings → Source</strong>, then choose <strong>Local</strong>.</li>
         <li>Select <strong>Connect Music Folders</strong>.</li>
         <li>Choose a folder that contains its own <code>library.json</code>. Repeat for each source. Connected folders appear below the button and can be removed there.</li>
         <li>Confirm the browser's folder-selection dialog.</li>
@@ -150,7 +150,7 @@
 
       <h3>Connect the server</h3>
       <ol>
-        <li>Select the pulsing logo, open <strong>Source</strong>, then choose <strong>Navidrome</strong>.</li>
+        <li>Open <strong>Settings → Source</strong>, then choose <strong>Navidrome</strong>.</li>
         <li>Select <strong>Connect or configure</strong>.</li>
         <li>Enter your Navidrome username and password, and at least the remote/Tailscale HTTPS URL.</li>
         <li>For UPnP playback, enter the server's local-network URL. The renderer fetches audio directly from this address. UPnP output is unavailable without it; System audio can still use the Navidrome source.</li>
@@ -192,7 +192,7 @@
 
       <h3>Check MusicBrainz compatibility</h3>
       <p>
-        After connecting, the setup popup shows identified albums versus the total catalogue. Select that status,
+        After connecting, Settings shows identified albums versus the total catalogue. Select that status,
         or <strong>Show MusicBrainz compatibility report</strong> under the Navidrome source, to see two lists:
         albums with a valid release MBID and albums without one. Untagged albums are still named from their
         Navidrome artist and album metadata; folder names are not used.
@@ -326,7 +326,7 @@
           Follow any first-time HTTPS setup prompt. Open the hosted Explorer from the Bridge menu or <a href="./">open it in your browser</a>. Copy the <code>https://…ts.net</code> URL printed by Serve into <strong>Bridge URL</strong>. The browser device must be on the same tailnet. Use Tailscale Serve for private access.
         </li>
       </ul>
-      <p>In Setup, connect <strong>Navidrome</strong> under <strong>Source</strong>. In the Bridge menu, choose <strong>Configure Navidrome URLs…</strong> and enter the Navidrome base addresses from Setup, including its Home network URL if you use one. Then choose <strong>Copy Bridge Pairing Code</strong>. Under <strong>Output → UPnP renderer</strong>, enter the Bridge URL for the option above, paste the pairing code, and select <strong>Discover UPnP renderers</strong>.</p>
+      <p>In Settings, connect <strong>Navidrome</strong> under <strong>Source</strong>. In the Bridge menu, choose <strong>Configure Navidrome URLs…</strong> and enter the Navidrome base addresses from Settings, including its Home network URL if you use one. Then choose <strong>Copy Bridge Pairing Code</strong>. Under <strong>Output → UPnP renderer</strong>, enter the Bridge URL for the option above, paste the pairing code, and select <strong>Discover UPnP renderers</strong>.</p>
 
       <h3>3. Play</h3>
       <p>Open a release matched to your Navidrome library and start a playable track. Keep the Bridge running for renderer control. The renderer pulls audio directly from the configured <strong>Local URL for UPnP</strong>; the Mac does not relay the music.</p>

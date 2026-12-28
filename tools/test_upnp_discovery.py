@@ -117,6 +117,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_static_site_has_csp_and_referrer_headers(self):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "index.html").write_text("<main>fixture</main>", encoding="utf-8")
+            Path(folder, "generate_library.py").write_text("# fixture\n", encoding="utf-8")
             server = bridge.BoundedThreadingHTTPServer(("127.0.0.1", 0), bridge.Handler)
             thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
             thread.start()
@@ -129,6 +130,10 @@ class DiscoveryTests(unittest.TestCase):
                     self.assertEqual(response.getheader("Content-Security-Policy"), "frame-ancestors 'none'")
                     self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
                     self.assertEqual(response.read(), b"<main>fixture</main>")
+                    conn.request("GET", "/generate_library.py", headers={"Host": "127.0.0.1:9181"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.read(), b"# fixture\n")
                     conn.close()
             finally:
                 server.shutdown()

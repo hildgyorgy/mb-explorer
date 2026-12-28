@@ -1,6 +1,6 @@
 # Roadmap and open questions
 
-There is no committed feature schedule or open GitHub issue as of 2026-12-04. The items below are candidates or questions, not promised releases. Reprioritize them when a concrete task is chosen.
+These items are candidates for future work. Reprioritize them when a concrete task is chosen.
 
 ## Near term
 
@@ -10,8 +10,6 @@ There is no committed feature schedule or open GitHub issue as of 2026-12-04. Th
 - Keep search and onboarding behavior under review with first-time users, especially result visibility and small-screen layouts. Recent changes improved both, but no follow-up acceptance criterion is recorded.
 
 ## Deferred or undecided
-
-- Consider composer headings for standalone classical works that appear as single tracks without a movement group.
 
 - Broader audio-format indexing and less restrictive folder-to-release mapping would require changes to both indexers and playback matching. No scope or priority is agreed.
 - Cloud-storage connections are outside the current app scope; no provider, access model or implementation plan is selected.

@@ -38,7 +38,7 @@ SITE_ROOT = (Path(site_root_override).resolve()
              if site_root_override else
              (Path(sys.executable).resolve().parent.parent / "site"
               if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent))
-SITE_TOP_LEVEL = {"index.html", "support.html", "site.webmanifest", "icon.png",
+SITE_TOP_LEVEL = {"index.html", "support.html", "generate_library.py", "site.webmanifest", "icon.png",
                   "favicon.ico", "favicon-16x16.png", "favicon-32x32.png",
                   "apple-touch-icon.png", "android-chrome-192x192.png",
                   "android-chrome-512x512.png"}
