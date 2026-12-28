@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MusicBrainz Explorer browser regressions</title>
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="module" src="./regressions.js"></script>
+</head>
+<body data-result="pending">
+  <main id="out">
+    <div class="tracks">
+      <table><tbody>
+        <tr class="track" data-i="0"><td class="num">1</td><td>Track</td></tr>
+        <tr class="details" data-i="0"><td></td><td><div class="details-wrap"><div class="details-inner"></div></div></td></tr>
+      </tbody></table>
+    </div>
+  </main>
+  <button id="outside">Outside panel</button>
+  <button id="homeSourceLocal">Local</button>
+  <button id="homeSourceNavidrome">Navidrome</button>
+  <button id="homeOutputSystem">System audio</button>
+  <button id="homeOutputRenderer">UPnP</button>
+  <button id="openCompatibilityReport">Compatibility report</button>
+</body>
+</html>

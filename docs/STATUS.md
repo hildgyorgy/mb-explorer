@@ -18,7 +18,7 @@ The latest published [Bridge 0.3.0 DMG](https://github.com/hildgyorgy/mb-explore
 - The local index model expects one folder per MusicBrainz release and correctly tagged files. Only FLAC and M4A are indexed. Persistent folder access depends on browser support and permission policy.
 - The hosted app is static. Local music is not uploaded; UPnP needs the separate Bridge and a reachable browser-to-Bridge address.
 - The meter uses browser-decoded audio. Navidrome streams need CORS access for metering. UPnP streams go directly to the renderer.
-- The signed Bridge release was built and notarized locally. Live playback through Tailscale Serve and a physical renderer is pending verification.
+- The published Bridge DMG was built and notarized locally. Direct Navidrome playback on a physical MusiRender was verified with the 0.3.1 candidate controlled through Tailscale Serve. The candidate awaits notarization.
 - The artist popup's playable-album markers depend on a separate release lookup, which starts after the release-group pages complete. A failed release-group page leaves a partial list and a Retry button. Release lookup still has a 1,000-release cap.
 
 ## Next session
