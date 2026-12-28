@@ -113,9 +113,12 @@ export function createStereoMeter({ player, startMeter, readPeaks, readSpectrum 
     const phone = portrait ? width <= 640 : height <= 500 && width <= 1100;
     const stacked = phone && portrait;
     const tabletPortrait = !phone && portrait && width <= 1100;
+    const pinnedCredits = !phone && !tabletPortrait;
     const compact = phone || width < 600;
     room.toggleAttribute("data-meters-only", phone);
     room.toggleAttribute("data-tablet-portrait", tabletPortrait);
+    room.toggleAttribute("data-pinned-credits", pinnedCredits);
+    details.setPinnedCredits(pinnedCredits);
     details.update(phone ? null : entry, coverImages);
     const bounds = player.getBoundingClientRect();
     const playerTop = bounds.top - top;

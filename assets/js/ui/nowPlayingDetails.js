@@ -15,7 +15,14 @@ export function createNowPlayingDetails() {
       <p class="now-playing-audio-status" role="status" hidden>The audio signal is unavailable.</p>
       <div class="now-playing-body">
         <img class="now-playing-cover" hidden>
-        <div class="now-playing-credits"></div>
+        <div class="now-playing-credits">
+          <div class="now-playing-credit-headings">
+            <h3>Performers</h3>
+            <h3>Creators</h3>
+            <h3>Tech Credits</h3>
+          </div>
+          <div class="now-playing-credit-list" role="region" aria-label="Track credits"></div>
+        </div>
       </div>
     </div>`;
   const artist = element.querySelector(".now-playing-release span");
@@ -23,7 +30,7 @@ export function createNowPlayingDetails() {
   const title = element.querySelector("h2");
   const number = element.querySelector(".now-playing-number");
   const cover = element.querySelector(".now-playing-cover");
-  const credits = element.querySelector(".now-playing-credits");
+  const credits = element.querySelector(".now-playing-credit-list");
   const audioStatus = element.querySelector(".now-playing-audio-status");
   let currentEntry;
   let request = 0;
@@ -64,6 +71,10 @@ export function createNowPlayingDetails() {
   return {
     element,
     audioStatus,
+    setPinnedCredits(pinned) {
+      element.tabIndex = pinned ? -1 : 0;
+      credits.tabIndex = pinned ? 0 : -1;
+    },
     update(entry, coverImages) {
       if (entry === currentEntry) return;
       currentEntry = entry;
@@ -90,6 +101,7 @@ export function createNowPlayingDetails() {
         cover.src = image;
       }
       element.scrollTop = 0;
+      credits.scrollTop = 0;
       void loadCredits(entry);
     },
   };

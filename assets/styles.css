@@ -3983,9 +3983,11 @@ align-items: center;
 }
 
 .now-playing-details {
+  --now-playing-top: max(16px, env(safe-area-inset-top));
+  --now-playing-height: max(0px, calc(var(--now-playing-bottom, 40dvh) - var(--now-playing-top)));
   position: absolute;
-  inset: max(16px, env(safe-area-inset-top)) 0 auto;
-  max-height: max(0px, calc(var(--now-playing-bottom, 40dvh) - max(16px, env(safe-area-inset-top))));
+  inset: var(--now-playing-top) 0 auto;
+  max-height: var(--now-playing-height);
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
@@ -4080,6 +4082,7 @@ align-items: center;
 .now-playing-credits .artists { font-size: 14px; }
 .now-playing-credits .artists a { opacity: 1; }
 .now-playing-audio-status { color: var(--muted); font-size: 13px; }
+.now-playing-credit-headings { display: none; }
 
 @media (max-width: 720px) {
   .now-playing-heading {
@@ -4104,6 +4107,71 @@ align-items: center;
   }
 
   .now-playing-credits .detail-col--tech { grid-column: 1 / -1; }
+}
+
+/* A shared scrollport keeps the three credit columns in step below their fixed headings. */
+.stereo-meter[data-pinned-credits] .now-playing-details {
+  height: var(--now-playing-height);
+  overflow: clip;
+  scrollbar-gutter: auto;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-body {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-cover {
+  inline-size: min(calc(72% * var(--cover-scale, 1)), calc(264px * var(--cover-scale, 1)));
+  max-block-size: max(0px, calc(100% - 32px));
+  margin-top: 32px;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credits {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credit-headings,
+.stereo-meter[data-pinned-credits] .now-playing-credits .detail-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 18fr) minmax(0, 18fr) minmax(0, 32fr);
+  gap: 0;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credit-headings h3 {
+  padding-inline-end: clamp(8px, 1.3vw, 22px);
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credit-headings {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credit-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.stereo-meter[data-pinned-credits] .now-playing-credit-list h3 { display: none; }
+.stereo-meter[data-pinned-credits] .detail-col--tech { grid-column: auto; }
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .stereo-meter[data-pinned-credits] .now-playing-cover {
+    --cover-scale: .78;
+  }
 }
 
 /* Now Playing uses the safe area to position the stacked scales. */
