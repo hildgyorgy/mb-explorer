@@ -7,13 +7,12 @@ import { closeSearch } from "../ui/searchController.js";
 
 const $ = (id) => document.getElementById(id);
 
-export function setUrlMbid(mbid) {
-  try {
-    const u = new URL(window.location.href);
-    u.searchParams.set("mbid", mbid);
-    history.replaceState({}, "", u.toString());
-  } catch {
-  }
+export function pushReleaseHistory(mbid) {
+  const url = new URL(window.location.href);
+  if ((url.searchParams.get("mbid") || "") === mbid) return;
+  if (mbid) url.searchParams.set("mbid", mbid);
+  else url.searchParams.delete("mbid");
+  history.pushState(null, "", url.toString());
 }
 
 export function setOmniLoadedValue(mbid) {
@@ -36,8 +35,8 @@ export function createReleaseNavigator({ getOut, loadRelease, loadReleaseVersion
     requestId += 1;
   }
 
-  function goByMbid(mbid) {
-    return mbid ? navigate(() => mbid) : Promise.resolve(false);
+  function goByMbid(mbid, { recordHistory = true } = {}) {
+    return mbid ? navigate(() => mbid, { recordHistory }) : Promise.resolve(false);
   }
 
   function goByReleaseGroup(groupId, preferredReleaseId, onLoaded) {
@@ -51,10 +50,11 @@ export function createReleaseNavigator({ getOut, loadRelease, loadReleaseVersion
       const mbid = (preferred || earliest)?.id;
       if (!mbid) throw new Error("No releases found in this release group.");
       return mbid;
-    }, "Loading releases…", onLoaded);
+    }, { loadingMessage: "Loading releases…", onLoaded });
   }
 
-  async function navigate(resolveMbid, loadingMessage = "Loading release…", onLoaded) {
+  async function navigate(resolveMbid, options = {}) {
+    const { loadingMessage = "Loading release…", onLoaded, recordHistory = true } = options;
     const currentId = ++requestId;
     const isCurrent = () => currentId === requestId;
 
@@ -75,7 +75,7 @@ export function createReleaseNavigator({ getOut, loadRelease, loadReleaseVersion
       if (!isCurrent()) return false;
 
       setOmniLoadedValue(mbid);
-      setUrlMbid(mbid);
+      if (recordHistory) pushReleaseHistory(mbid);
       onReleaseLoaded?.();
       onLoaded?.();
       return true;
@@ -84,7 +84,7 @@ export function createReleaseNavigator({ getOut, loadRelease, loadReleaseVersion
       if (out) {
         out.innerHTML = `<div class="err" role="status">Could not load this release. ${escHtml(e?.message || e)}</div>
           <button type="button" class="request-retry">Try again</button>`;
-        out.querySelector(".request-retry").addEventListener("click", () => void navigate(resolveMbid, loadingMessage, onLoaded), { once: true });
+        out.querySelector(".request-retry").addEventListener("click", () => void navigate(resolveMbid, options), { once: true });
       }
       return false;
     }

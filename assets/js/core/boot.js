@@ -5,22 +5,25 @@
 import { extractMBID } from "./util.js";
 
 /**
- * If URL has ?mbid=..., push it into #omni and trigger load.
+ * If the URL identifies a release, update #omni and load it.
  *
  * @param {Object} opts
- * @param {(mbid:string)=>Promise<void>|void} opts.onGoByMbid
+ * @param {(mbid:string)=>void} opts.onGoByMbid
+ * @returns {boolean} Whether a release load was started.
  */
 export function bootFromUrl({ onGoByMbid }) {
   const omni = document.getElementById("omni");
-  if (!omni) return;
+  if (!omni) return false;
 
   const qs = new URLSearchParams(window.location.search);
   const mbidParam = String(qs.get("mbid") || "").trim();
-  if (!mbidParam) return;
+  if (!mbidParam) return false;
 
   omni.value = mbidParam;
   omni.classList.remove("is-loaded");
 
   const mbid = extractMBID(mbidParam);
-  if (mbid && typeof onGoByMbid === "function") onGoByMbid(mbid);
+  if (!mbid) return false;
+  onGoByMbid(mbid);
+  return true;
 }

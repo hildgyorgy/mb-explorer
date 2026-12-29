@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReleaseNavigator } from "../assets/js/services/navigation.js";
+import { createReleaseNavigator, pushReleaseHistory } from "../assets/js/services/navigation.js";
 
 const retry = new EventTarget();
 const out = { innerHTML: "", querySelector: () => retry };
@@ -8,9 +8,15 @@ const results = { hidden: false };
 globalThis.document = {
   getElementById(id) { return { out, omni, results }[id] || null; },
 };
-globalThis.window = { location: { href: "https://example.test/" } };
+const homeUrl = "https://example.test/?other=1";
+globalThis.window = { location: { href: homeUrl } };
 const urls = [];
-globalThis.history = { replaceState(_state, _title, url) { urls.push(url); } };
+globalThis.history = {
+  pushState(_state, _title, url) {
+    urls.push(url);
+    window.location.href = url;
+  },
+};
 
 function deferred() {
   let resolve;
@@ -48,7 +54,7 @@ loads.get("first").resolve({ id: "first" });
 assert.equal(await first, false);
 assert.equal(out.innerHTML, "second");
 assert.equal(omni.value, "second");
-assert.equal(urls.length, 1);
+assert.deepEqual(urls, [homeUrl + "&mbid=second"]);
 
 const slowRender = navigator.goByMbid("slow-render");
 loads.get("slow-render").resolve({ id: "slow-render" });
@@ -94,4 +100,32 @@ renders.get("preferred").resolve();
 await new Promise(setImmediate);
 assert.equal(out.innerHTML, "preferred");
 assert.equal(openedVersions, true);
+assert.deepEqual(urls, ["second", "newer", "preferred"].map((id) => homeUrl + "&mbid=" + id));
+
+// Going Back while another release is loading discards the pending request.
+const pending = navigator.goByMbid("pending");
+window.location.href = urls[1];
+const back = navigator.goByMbid("newer", { recordHistory: false });
+loads.get("newer").reject(new Error("Temporary failure"));
+assert.equal(await back, false);
+assert.equal(urls.length, 3);
+retry.dispatchEvent(new Event("click"));
+loads.get("newer").resolve({ id: "newer" });
+await new Promise(setImmediate);
+renders.get("newer").resolve();
+await new Promise(setImmediate);
+loads.get("pending").resolve({ id: "pending" });
+assert.equal(await pending, false);
+assert.equal(out.innerHTML, "newer");
+assert.equal(urls.length, 3);
+
+const same = navigator.goByMbid("newer");
+loads.get("newer").resolve({ id: "newer" });
+await Promise.resolve();
+renders.get("newer").resolve();
+assert.equal(await same, true);
+assert.equal(urls.length, 3);
+pushReleaseHistory("");
+pushReleaseHistory("");
+assert.deepEqual(urls.slice(3), [homeUrl]);
 console.log("Release navigation regressions passed.");

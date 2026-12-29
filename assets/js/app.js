@@ -4,7 +4,7 @@
 
 import { bootFromUrl } from "./core/boot.js";
 import { APP_VERSION } from "./core/config.js";
-import { createReleaseNavigator } from "./services/navigation.js";
+import { createReleaseNavigator, pushReleaseHistory } from "./services/navigation.js";
 import { removeObsoleteNavidromeProfile } from "./services/navidromeProfile.js";
 import { applyTheme, getPreferredTheme, bindThemeToggleOnce } from "./ui/theme.js";
 import { bindGlassThemeControls } from "./ui/glassTheme.js";
@@ -156,8 +156,7 @@ export const App = Object.freeze({
     const Search = createSearchController({ onGoByMbid: Nav.goByMbid });
     Search.init();
 
-    const homeLink = document.getElementById("homeLink");
-    homeLink?.addEventListener("click", () => {
+    const showHome = () => {
       Nav.cancel();
       closeArtistPanel();
       Search.reset();
@@ -170,11 +169,20 @@ export const App = Object.freeze({
         bindHomeActions();
         layoutSync(out);
       }
+    };
 
-      history.replaceState({}, "", window.location.pathname);
+    document.getElementById("homeLink")?.addEventListener("click", () => {
+      showHome();
+      pushReleaseHistory("");
     });
 
-    bootFromUrl({ onGoByMbid: Nav.goByMbid });
+    const loadFromUrl = () => bootFromUrl({
+      onGoByMbid: (mbid) => void Nav.goByMbid(mbid, { recordHistory: false }),
+    });
+    window.addEventListener("popstate", () => {
+      if (!loadFromUrl()) showHome();
+    });
+    loadFromUrl();
   },
 });
 
