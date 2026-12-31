@@ -94,7 +94,7 @@ html {
   --floating-glass-rim: #566d87;
 }
 
-:root[data-glass-theme="petrol"] {
+:root[data-glass-theme="olive"] {
   --home-logo-color: #ae402c;
   --panel-2: #f5e9e3;
   --border: #633d3027;
@@ -110,7 +110,7 @@ html {
   --header-grabber: #a63b2366;
 }
 
-:root[data-glass-theme="petrol"][data-theme="dark"] {
+:root[data-glass-theme="olive"][data-theme="dark"] {
   --home-logo-color: #ff886d;
   --panel-2: #362925;
   --border: #4a3832;
@@ -533,7 +533,7 @@ a:hover {
   animation: setup-logo-breathe 2.8s ease-in-out infinite;
 }
 
-:root[data-glass-theme="petrol"] .empty-logo {
+:root[data-glass-theme="olive"] .empty-logo {
   background: var(--home-logo-color);
   mask: var(--home-logo-image) center / contain no-repeat;
 }
@@ -776,7 +776,7 @@ a:hover {
 }
 
 .help-playback-setup {
-  margin-top: 28px;
+  margin-top: 16px;
   text-align: left;
 }
 
@@ -792,17 +792,18 @@ a:hover {
   width: 100%;
   margin: 0 0 24px;
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: 122px minmax(0, 1fr);
   align-items: center;
   gap: 16px;
 }
 
-.setup-layout-row {
+.setup-layout-row,
+.setup-theme-row {
   margin-bottom: 12px;
 }
 
-.setup-theme-row {
-  margin-bottom: 36px;
+.setup-meter-row {
+  margin-bottom: 48px;
 }
 
 .setup-choice-label {
@@ -817,7 +818,11 @@ a:hover {
   grid-template-columns: 1fr 1fr;
   border-radius: 999px;
   background: color-mix(in srgb, var(--floating-glass-tint) 91%, black);
-  box-shadow: inset 0 1px 3px var(--floating-glass-shadow);
+  box-shadow: inset 0 1px 3px var(--setup-segmented-shadow, var(--floating-glass-shadow));
+}
+
+:root[data-glass-theme="slate"][data-theme="dark"] #searchHelpDialog {
+  --setup-segmented-shadow: #0008;
 }
 
 .setup-segmented button {
@@ -849,7 +854,7 @@ a:hover {
     0 1px 3px var(--floating-glass-shadow);
 }
 
-:root[data-glass-theme="petrol"] .setup-segmented button.is-selected {
+:root[data-glass-theme="olive"] .setup-segmented button.is-selected {
   color: color-mix(in srgb, var(--accent) 58%, var(--link));
 }
 
@@ -1055,7 +1060,6 @@ a:hover {
   }
 
   .setup-choice-row {
-    grid-template-columns: 82px minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -1067,6 +1071,16 @@ a:hover {
 
   .help-playback-setup .setup-compatibility {
     gap: 18px;
+  }
+}
+
+@media (max-width: 360px) {
+  #searchHelpDialog {
+    padding-inline: 12px;
+  }
+
+  #searchHelpDialog .setup-segmented button {
+    padding-inline: 4px;
   }
 }
 
@@ -2592,7 +2606,7 @@ body.has-mini-player {
   opacity: .63;
 }
 
-:root[data-glass-theme="petrol"] .mini-player-meter {
+:root[data-glass-theme="olive"] .mini-player-meter {
   color: var(--link);
 }
 
@@ -3958,13 +3972,13 @@ align-items: center;
   --meter-shadow: #040a09d1;
 }
 
-:root[data-glass-theme="petrol"] .stereo-meter {
+:root[data-glass-theme="olive"] .stereo-meter {
   --meter-accent: var(--link);
   --meter-needle: #a83a20;
   --meter-gleam: #e27b59;
 }
 
-:root[data-glass-theme="petrol"][data-theme="dark"] .stereo-meter {
+:root[data-glass-theme="olive"][data-theme="dark"] .stereo-meter {
   --meter-needle: #ff8861;
   --meter-gleam: #ffd9bf;
 }
@@ -3983,6 +3997,80 @@ align-items: center;
   --meter-needle: #e1ebf9;
   --meter-gleam: #ffffff;
   --meter-shadow: #040912d1;
+}
+
+:root[data-instrument-panel] .stereo-meter {
+  --meter-window-face: #e7eee1;
+  --meter-window-edge-color: #b6c8b7;
+  --meter-window-ink: #324942;
+  --meter-window-faint: #35574965;
+  --meter-window-needle: #233b37;
+  background:
+    radial-gradient(ellipse at 48% 0%, color-mix(in srgb, var(--floating-glass-rim) 28%, transparent), transparent 68%),
+    var(--floating-glass-tint);
+}
+
+:root[data-glass-theme="slate"][data-instrument-panel] .stereo-meter {
+  --meter-window-face: #e6eff8;
+  --meter-window-edge-color: #b5c5d6;
+  --meter-window-ink: #344d65;
+  --meter-window-faint: #405d7965;
+  --meter-window-needle: #263f56;
+}
+
+:root[data-instrument-panel] .stereo-meter:modal {
+  --meter-ink: var(--meter-window-ink);
+  --meter-faint: var(--meter-window-faint);
+  --meter-needle: var(--meter-window-needle);
+  --meter-accent: #8e594f;
+  --meter-gleam: #fff;
+  --meter-shadow: #1b302c44;
+}
+
+:root[data-theme="dark"][data-instrument-panel] .stereo-meter {
+  --meter-window-face: #728e7d;
+  --meter-window-light: #a4d5a1;
+  --meter-window-ink: #132d24;
+  --meter-window-faint: #1b463b84;
+  --meter-window-needle: #102a21;
+}
+
+:root[data-glass-theme="slate"][data-theme="dark"][data-instrument-panel] .stereo-meter {
+  --meter-window-face: #768da7;
+  --meter-window-light: #afd3f2;
+  --meter-window-ink: #172f46;
+  --meter-window-faint: #203d5884;
+  --meter-window-needle: #142a40;
+}
+
+:root[data-theme="dark"][data-instrument-panel] .stereo-meter:modal {
+  --meter-accent: #532b24;
+}
+
+.stereo-meter-window {
+  display: none;
+  position: absolute;
+  inset: var(--meter-window-top) var(--meter-window-edge) var(--meter-window-bottom);
+  border-radius: 6px;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--meter-window-edge-color), var(--meter-window-face) 15%, var(--meter-window-face) 86%, var(--meter-window-edge-color));
+  box-shadow: inset 0 2px 6px #101f2933, inset 0 0 0 1px #19293738, 0 1px 0 var(--floating-glass-rim);
+}
+
+:root[data-instrument-panel] .stereo-meter .stereo-meter-window { display: block; }
+
+:root[data-theme="dark"][data-instrument-panel] .stereo-meter .stereo-meter-window {
+  --meter-window-edge-light: color-mix(in srgb, var(--meter-window-light) 78%, transparent);
+  --meter-window-halo: color-mix(in srgb, var(--meter-window-light) 28%, transparent);
+  --meter-window-side-reach: clamp(24px, 8vw, 130px);
+  --meter-window-vertical-reach: clamp(20px, 8vh, 85px);
+  background:
+    linear-gradient(to right, var(--meter-window-edge-light), var(--meter-window-halo) 16px, transparent var(--meter-window-side-reach)),
+    linear-gradient(to left, var(--meter-window-edge-light), var(--meter-window-halo) 16px, transparent var(--meter-window-side-reach)),
+    linear-gradient(to bottom, var(--meter-window-edge-light), var(--meter-window-halo) 11px, transparent var(--meter-window-vertical-reach)),
+    linear-gradient(to top, var(--meter-window-edge-light), var(--meter-window-halo) 11px, transparent var(--meter-window-vertical-reach)),
+    var(--meter-window-face);
+  box-shadow: inset 0 0 0 1px var(--meter-window-light), 0 0 9px var(--meter-window-halo);
 }
 
 .stereo-meter canvas {
@@ -4241,4 +4329,10 @@ align-items: center;
 .stereo-meter .mini-player {
   position: absolute;
   animation: none;
+}
+
+:root[data-instrument-panel] .stereo-meter .mini-player {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }

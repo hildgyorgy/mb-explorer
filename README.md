@@ -23,7 +23,7 @@ calm navigation and an optional local playback layer.
 - Artist information and discography
 - Cover navigation, MusicBrainz and Discogs links, and streaming links from the release group's digital editions on physical release pages
 - Classical works and movements presented as structured track groups
-- Slate and Petrol glass palettes in light and dark modes, with responsive desktop and mobile layouts
+- Slate and Olive glass palettes in light and dark modes, with responsive desktop and mobile layouts
 - Local-library results integrated into the same MusicBrainz search
 - Local-folder and Navidrome/OpenSubsonic sources, with separate HTTPS browser and local UPnP stream addresses
 - System-audio playback and optional UPnP network-renderer output through the Mac Bridge app
@@ -38,9 +38,11 @@ folder. Local playback is an optional additional layer.
 During System audio playback, the round meter button above the seek bar
 opens and closes the Now Playing view. Esc also returns to browsing. If the browser
 cannot measure the native audio output separately, Now Playing offers an explicit
-option to enable live meters via Web Audio. **Settings → Theme**
-chooses Slate or Petrol for the release view, search header and player.
-Slate is the default. The sun/moon button controls light or dark mode.
+option to enable live meters via Web Audio. **Settings → VU + Spectrum**
+switches between Modern, with the meters on the main surface, and Classic,
+with a recessed window that lights up around the edges in dark mode.
+**Settings → Theme** chooses Slate or Olive. Slate is the default.
+The sun/moon button controls light or dark mode.
 
 ## Searching MusicBrainz
 

@@ -9,8 +9,8 @@ The latest published [Bridge 0.3.1 DMG](https://github.com/hildgyorgy/mb-explore
 - MusicBrainz release search and exact MBID/URL loading, with local or Navidrome results when a library is connected.
 - Release overview, track credits and work details, editions/versions, artist information and discography, artwork and external links. Physical releases show service links from the latest linked digital edition in their release group.
 - Optional multi-folder local FLAC/M4A index creation and playback, Navidrome playback, system audio and desktop Navidrome-to-UPnP output through the Bridge.
-- Full-viewport Now Playing display with release artwork and credits for the active track, stereo peak meters, a two-channel frequency analyzer and the shared mini-player.
-- Local and Navidrome compatibility reports, Focus/Desktop layout, Slate/Petrol glass palettes, light/dark modes and responsive controls.
+- Full-viewport Now Playing display with release artwork and credits for the active track, stereo peak meters, a two-channel frequency analyzer, Modern and Classic appearances, and the shared mini-player.
+- Local and Navidrome compatibility reports, Focus/Desktop layout, Slate/Olive glass palettes, light/dark modes and responsive controls.
 - Minimal home screen with a logo-triggered guide, Settings for playback and appearance, and Help for the version and Support link.
 
 ## Current constraints
