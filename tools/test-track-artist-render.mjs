@@ -18,8 +18,8 @@ assert.equal(view.mediaWithTracks[0].tracks[0].artist, "Guest Artist");
 assert.equal(view.mediaWithTracks[0].tracks[1].artist, "");
 assert.equal(view.mediaWithTracks[0].tracks[2].artist, "Guest <Artist>");
 const html = renderTracksView(view.mediaWithTracks);
-assert.match(html, /class="trk-artist">Guest Artist<\/div>/);
-assert.match(html, /class="trk-artist">Guest &lt;Artist&gt;<\/div>/);
-assert.doesNotMatch(html, /class="trk-artist">Various Artists<\/div>/);
+assert.match(html, /Guest song <span class="trk-artist">· Guest Artist<\/span><\/div>/);
+assert.match(html, /Unsafe &lt;song&gt; <span class="trk-artist">· Guest &lt;Artist&gt;<\/span><\/div>/);
+assert.match(html, /title="House song">House song<\/div>/);
 
 console.log("Track-level artist credits render for compilation tracks without repeating the release artist.");

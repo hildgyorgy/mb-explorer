@@ -369,10 +369,10 @@ function renderNonAudioTrack(track, label) {
 }
 
 function renderTrackRow(row, artist = row.artist) {
+  const artistHtml = artist ? ` <span class="trk-artist">· ${escHtml(artist)}</span>` : "";
   const titleHtml = row.isMovement
     ? `<div class="trk-mov">${escHtml(row.title)}</div>`
-    : `<div class="trk-title">${escHtml(row.title)}</div>`;
-  const artistHtml = !row.isMovement && artist ? `<div class="trk-artist">${escHtml(artist)}</div>` : "";
+    : `<div class="trk-title" title="${escAttr(artist ? `${row.title} · ${artist}` : row.title)}">${escHtml(row.title)}${artistHtml}</div>`;
   const numberHtml = row.isLocal
     ? `<span class="track-number">${escHtml(row.pos ?? "")}</span>
        <button class="track-play" type="button" data-play-track="${escAttr(row.index)}" aria-label="Play track" title="Play">
@@ -383,7 +383,7 @@ function renderTrackRow(row, artist = row.artist) {
   return `
     <tr class="track${row.isLocal ? " is-local" : ""}${row.groupBreak ? " group-break" : ""}" data-i="${escAttr(row.index)}" data-rec="${escAttr(row.recId)}" data-local="${row.isLocal ? "1" : "0"}">
       <td class="num">${numberHtml}</td>
-      <td class="title">${titleHtml}${artistHtml}</td>
+      <td class="title">${titleHtml}</td>
       <td class="len">${escHtml(row.len)}</td>
     </tr>
     <tr class="details" data-i="${escAttr(row.index)}">

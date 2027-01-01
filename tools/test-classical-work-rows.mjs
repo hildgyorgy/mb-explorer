@@ -93,7 +93,7 @@ const jazzTracks = [
 ];
 const jazzHtml = renderTracksView([{ tracks: jazzTracks }]);
 assert.doesNotMatch(jazzHtml, /class="composer-row"/);
-assert.equal(jazzHtml.match(/class="trk-artist">Kurt Elling<\/div>/g).length, 2);
+assert.equal(jazzHtml.match(/class="trk-artist">· Kurt Elling<\/span>/g).length, 2);
 
 const mixedProgramHtml = renderTracksView([{ tracks: [
   composerTrack("Appassionata", "appassionata", "Beethoven", "Sonata"),

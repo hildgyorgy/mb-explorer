@@ -2313,11 +2313,16 @@ a:hover {
   gap: 8px;
 }
 
+.trk-title {
+  contain: inline-size;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .trk-artist {
-  padding-left: 2rem;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.3;
 }
 
 
