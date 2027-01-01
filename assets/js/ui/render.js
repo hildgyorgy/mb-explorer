@@ -1,6 +1,6 @@
 import { escHtml, escAttr, artistCreditToText, fmtMs, mediumLabel, relDateLabel } from "../core/util.js";
 import { ICON_SPOTIFY, ICON_APPLE_MUSIC, ICON_TIDAL, ICON_QOBUZ, ICON_DISCOGS } from "./icons.js";
-import { buildTrackRows } from "../core/classicalTitle.js";
+import { buildTrackRows, isClassicalWork } from "../core/classicalTitle.js";
 import { mbEntityUrl } from "../core/mbLinks.js";
 import { getPrimaryWorkFromRecording, parseCreatorsFromWork, prettyRelRole, relationAttributeNames } from "../features/trackDetails.js";
 
@@ -331,13 +331,12 @@ function renderMedium(m, mediaCount) {
     </tr>
   `;
 
-  function composerForRecording(recording) {
-    const work = getPrimaryWorkFromRecording(recording);
+  const trackRows = buildTrackRows(m.tracks, (track) => {
+    const work = getPrimaryWorkFromRecording(track.rec);
     const credits = parseCreatorsFromWork(work).find(({ role }) => role === "composer");
-    return credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "";
-  }
-  const trackRows = buildTrackRows(m.tracks, composerForRecording);
-  const hasMovements = trackRows.some((row) => row.type === "work");
+    const composer = credits?.artists.map(({ name, creditedName }) => (creditedName || name)?.trim()).filter(Boolean).join(", ") || "";
+    return { composer, isClassical: isClassicalWork(work, track.title) };
+  });
   let previousComposer = "";
   const composerHeading = (name) =>
     `<tr class="composer-row"><td colspan="3" class="composer-cell">${escHtml(name)}</td></tr>`;
@@ -345,15 +344,17 @@ function renderMedium(m, mediaCount) {
     m.pregap ? renderNonAudioTrack(m.pregap, "Pregap") : "",
     ...trackRows.map((row) => {
       if (row.type === "work") {
-        previousComposer = row.composer;
-        return `${composerHeading(row.composer || "Composer uncredited")}
+        previousComposer = row.isClassical ? row.composer : "";
+        const heading = row.isClassical ? composerHeading(row.composer || "Composer uncredited") : "";
+        return `${heading}
           <tr class="work-row"><td colspan="3" class="work-cell">${escHtml(row.work)}</td></tr>`;
       }
       if (row.isMovement) return renderTrackRow(row);
-      const composer = row.composer || (row.artist === previousComposer ? previousComposer : "");
-      const showComposer = composer && (hasMovements || composer === row.artist || previousComposer);
-      const heading = showComposer && composer !== previousComposer ? composerHeading(composer) : "";
-      previousComposer = showComposer ? composer : "";
+      const composer = row.isClassical
+        ? row.composer || (row.artist === previousComposer ? previousComposer : "")
+        : "";
+      const heading = composer && composer !== previousComposer ? composerHeading(composer) : "";
+      previousComposer = composer;
       return heading + renderTrackRow(row, row.artist === composer ? "" : row.artist);
     }),
     ...(m.dataTracks || []).map((track) => renderNonAudioTrack(track, "Data track")),

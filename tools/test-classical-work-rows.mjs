@@ -7,7 +7,7 @@ const tracks = [
   ["Suite: I. Prelude", "Edvard Grieg"],
   ["Sonata: Andante", "Robert Schumann"],
   ["Sonata: Finale"],
-  ["Standalone work", "Other Composer"],
+  ["Standalone work, op. 7", "Other Composer"],
 ].map(([title, composer], i) => ({
   title,
   _i: i,
@@ -39,13 +39,14 @@ assert.deepEqual(composerRows, [
 ]);
 assert.equal([...html.matchAll(/class="composer-row"/g)].length, composerRows.length + 1);
 
-const composerTrack = (title, workId, composer = "") => ({
+const composerTrack = (title, workId, composer = "", workType = null) => ({
   title,
   pos: 1,
   rec: { id: workId, relations: [{
     "target-type": "work",
     work: {
       id: workId,
+      type: workType,
       relations: composer ? [{
         "target-type": "artist",
         type: "composer",
@@ -80,8 +81,28 @@ assert.doesNotMatch(concertHtml, /class="trk-artist"/);
 
 const encoreHtml = renderTracksView([{ tracks: [...concertos,
   { ...composerTrack("Papillons, op. 2", "papillons", "Robert Schumann"), artist: "Robert Schumann" },
-  { ...composerTrack("Ballade", "ballade", "Chopin"), artist: "Chopin" },
+  { ...composerTrack("Ballade, op. 23", "ballade", "Chopin"), artist: "Chopin" },
 ] }]);
 assert.equal(encoreHtml.match(/Robert Schumann/g).length, 1);
 assert.doesNotMatch(encoreHtml, /class="trk-artist"/);
 assert.match(encoreHtml, /class="composer-cell">Chopin<\/td><\/tr>\s*<tr class="track"/);
+
+const jazzTracks = [
+  { ...composerTrack("The More I Have You", "more", "Kurt Elling", "Song"), artist: "Kurt Elling" },
+  { ...composerTrack("Man in the Air", "air", "Laurence Hobgood"), artist: "Kurt Elling" },
+];
+const jazzHtml = renderTracksView([{ tracks: jazzTracks }]);
+assert.doesNotMatch(jazzHtml, /class="composer-row"/);
+assert.equal(jazzHtml.match(/class="trk-artist">Kurt Elling<\/div>/g).length, 2);
+
+const mixedProgramHtml = renderTracksView([{ tracks: [
+  composerTrack("Appassionata", "appassionata", "Beethoven", "Sonata"),
+  ...concertos,
+  ...jazzTracks,
+  composerTrack("Remixes: I. Radio edit", "mix-a", "Producer"),
+  composerTrack("Remixes: II. Club mix", "mix-b", "Producer"),
+] }]);
+assert.deepEqual(
+  [...mixedProgramHtml.matchAll(/class="composer-cell">([^<]+)/g)].map(([, composer]) => composer),
+  ["Beethoven", "Edvard Grieg", "Robert Schumann"]
+);

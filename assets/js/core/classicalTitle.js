@@ -1,5 +1,20 @@
 // assets/js/core/classicalTitle.js
 
+const classicalWorkTypes = new Set([
+  "Aria", "Ballet", "Cantata", "Concerto", "Madrigal", "Mass", "Motet",
+  "Opera", "Operetta", "Oratorio", "Partita", "Sonata", "Symphonic poem",
+  "Symphony", "Étude",
+]);
+const classicalCatalogueNumber = /\b(?:op\.?|opus|BWV|KV|WoO|Hob\.)\s*\d/i;
+const classicalMovementForm = /\b(?:concerto|symphony|sinfonia|symphonie|sonata|sonate|partita|suite|oratorio|cantata|quartet|quartett)\b/i;
+const classicalTempo = /^(?:[IVXLCDM]+\s*[.:]\s*)?(?:adagio|allegretto|allegro|andante|andantino|largo|lento|moderato|presto|vivace)\b/i;
+
+export function isClassicalWork(work, trackTitle) {
+  return classicalWorkTypes.has(work?.type) ||
+    classicalCatalogueNumber.test(work?.title || "") ||
+    classicalCatalogueNumber.test(trackTitle || "");
+}
+
 /**
  * Split ONLY when:
  * - there is a ":" and the right side starts with a roman movement (I., II., III., ...)
@@ -35,8 +50,8 @@ export function splitClassicalTitle(titleRaw) {
 // ------------------------------------------------------------
 
 /**
- * @typedef {{ type: "work",     work: string, composer: string }} WorkRow
- * @typedef {{ type: "track",    index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean }} TrackRow
+ * @typedef {{ type: "work", work: string, composer: string, isClassical: boolean }} WorkRow
+ * @typedef {{ type: "track", index: number, pos: number|null, title: string, len: string, recId: string, isMovement: boolean, isLocal: boolean, isClassical: boolean }} TrackRow
  * @typedef {WorkRow | TrackRow} DisplayRow
  */
 
@@ -52,7 +67,7 @@ export function splitClassicalTitle(titleRaw) {
  * @param {Array<{_i: number, title: string, pos: number|null, len: string, rec: {id:string}|null, isLocal: boolean}>} tracks
  * @returns {DisplayRow[]}
  */
-export function buildTrackRows(tracks, composerForRecording) {
+export function buildTrackRows(tracks, getWorkCredit) {
   const prepared = prepareTracks(tracks);
   const runLengths = computeRunLengths(prepared);
 
@@ -80,13 +95,15 @@ export function buildTrackRows(tracks, composerForRecording) {
     const mov = String(movLine || "").trim();
     const isClassicalGroup = hasBaseSplit || usedColonGate;
     const recId = p.track.rec?.id || "";
-    const composer = composerForRecording(p.track.rec);
+    const { composer, isClassical } = getWorkCredit(p.track);
     if (isClassicalGroup && work) {
+      const classicalMovement = isClassical || classicalMovementForm.test(work) || classicalTempo.test(mov);
       if (!group || work !== group.work || (composer && group.composer && composer !== group.composer)) {
-        group = { type: "work", work, composer };
+        group = { type: "work", work, composer, isClassical: classicalMovement };
         rows.push(group);
-      } else if (composer && !group.composer) {
-        group.composer = composer;
+      } else {
+        group.composer ||= composer;
+        group.isClassical ||= classicalMovement;
       }
     }
 
@@ -96,6 +113,7 @@ export function buildTrackRows(tracks, composerForRecording) {
       pos: p.track.displayNumber ?? p.track.pos ?? null,
       title: isClassicalGroup && mov ? mov : p.rawTitle,
       composer,
+      isClassical,
       artist: String(p.track.artist || "").trim(),
       len: p.track.len || "",
       recId,
