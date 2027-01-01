@@ -4097,6 +4097,7 @@ align-items: center;
 :root[data-theme="dark"][data-instrument-panel] .stereo-meter {
   --meter-window-face: #728e7d;
   --meter-window-light: #a4d5a1;
+  --meter-window-halo: color-mix(in srgb, var(--meter-window-light) 28%, transparent);
   --meter-window-ink: #132d24;
   --meter-window-faint: #1b463b84;
   --meter-window-needle: #102a21;
@@ -4140,7 +4141,6 @@ align-items: center;
 
 :root[data-theme="dark"][data-instrument-panel] .stereo-meter .stereo-meter-window {
   --meter-window-edge-light: color-mix(in srgb, var(--meter-window-light) 78%, transparent);
-  --meter-window-halo: color-mix(in srgb, var(--meter-window-light) 28%, transparent);
   --meter-window-side-reach: clamp(24px, 8vw, 130px);
   --meter-window-vertical-reach: clamp(20px, 8vh, 85px);
   background:
@@ -4201,6 +4201,10 @@ align-items: center;
   display: block;
 }
 
+.now-playing-release > span:not(:empty) + strong:not(:empty) {
+  margin-block-start: 2px;
+}
+
 .now-playing-heading h2 {
   padding-inline-end: 12px;
   font-size: clamp(21px, 1.8vw, 32px);
@@ -4248,6 +4252,12 @@ align-items: center;
   border-radius: var(--meter-window-radius);
   box-shadow: var(--meter-window-metal-rim), inset 4px 5px 7px -1px rgb(48 54 61 / .48);
   pointer-events: none;
+}
+
+:root[data-theme="dark"][data-instrument-panel] .now-playing-cover-window::after {
+  box-shadow:
+    inset 0 0 3px 1px color-mix(in srgb, var(--meter-window-light) 76%, transparent),
+    inset 0 0 22px 4px var(--meter-window-halo);
 }
 
 :root[data-instrument-panel] .now-playing-cover {
@@ -4385,6 +4395,7 @@ align-items: center;
 .stereo-meter[data-pinned-credits] .now-playing-body {
   flex: 1;
   min-height: 0;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
@@ -4455,12 +4466,9 @@ align-items: center;
 .stereo-meter[data-pinned-credits] .now-playing-credit-headings,
 .stereo-meter[data-pinned-credits] .now-playing-credits .detail-cols {
   display: grid;
-  grid-template-columns: minmax(0, 18fr) minmax(0, 18fr) minmax(0, 32fr);
+  /* The 32% cover column plus the 18% Performers column reaches the title's centerline. */
+  grid-template-columns: 18cqw 18cqw minmax(0, 1fr);
   gap: 0;
-}
-
-.stereo-meter[data-pinned-credits] .now-playing-body:has(> .now-playing-file:not([hidden])) :is(.now-playing-credit-headings, .detail-cols) {
-  grid-template-columns: minmax(0, 18fr) minmax(0, 18fr) minmax(0, 20fr);
 }
 
 .stereo-meter[data-pinned-credits] .now-playing-credit-headings h3 {

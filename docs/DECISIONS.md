@@ -24,7 +24,7 @@ The webapp is served as static files. Browser-authorized local files remain on t
 
 ## Now Playing display and glass appearance
 
-Now Playing reads the release, artwork and current track from the playback queue so the display follows playback while browsing other releases. The header stacks the artist and release title and gives the track title the largest type. On desktop and landscape tablets the release year and right-aligned File heading share the credit heading row. File uses the mini-player's source metadata and omits unavailable fields. The view reuses the release page's credit renderer. The cover and headings stay pinned while the three credit columns scroll together.
+Now Playing reads the release, artwork and current track from the playback queue so the display follows playback while browsing other releases. The header stacks the artist and release title and gives the track title the largest type. On desktop and landscape tablets the release year and right-aligned File heading share the credit heading row. The Creators column starts at the same centerline as the track title in the wide header. File uses the mini-player's source metadata and omits unavailable fields. The view reuses the release page's credit renderer. The cover and headings stay pinned while the three credit columns scroll together.
 
 The modal keeps the browsing page at its current scroll position. The shared mini-player anchors to the dialog's bottom edge so both follow the same viewport height as mobile browser controls resize it. The controls center on the full viewport in both views so hiding the browsing scrollbar leaves them in place.
 
@@ -38,7 +38,7 @@ Modern is the default Now Playing appearance and draws the meters directly on th
 
 Slate is the default glass palette, with Olive as an option. Both share the same grain and lighting across the release view, fixed search header and Modern meter. Olive pairs its glass tones with red-orange interface accents and coral needles in Modern. Header buttons, release links and tabs use the same subtle overlay as track highlights, with a stronger overlay and an accented label for the selected tab.
 
-The Classic cover fills its recess up to the metal rim and shares the meter window's corner radius. A soft shadow from the top and left edges gives the recess depth. In wide layouts the header rule reaches the meter window's outer edges. The cover uses the Modern width where space allows and centers between the left rim, Performers column, header rule and meter window.
+The Classic cover fills its recess up to the metal rim and shares the meter window's corner radius. In light mode a soft shadow from the top and left edges gives the recess depth. In dark mode the cover's rim uses the meter window's light color and fades inward over the artwork. In wide layouts the header rule reaches the meter window's outer edges. The cover uses the Modern width where space allows and centers between the left rim, Performers column, header rule and meter window.
 
 Settings groups Layout, Theme and VU + Spectrum at the top, with extra space before the Source and Output controls. All five rows share the same label typography and aligned segmented controls. The tracks have inset shadows in both palettes, and selected buttons use a frosted surface with the palette accent on the label.
 
