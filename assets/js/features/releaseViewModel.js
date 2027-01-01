@@ -8,6 +8,7 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
   const title = rel.title || "(untitled)";
   const artist = artistCreditToText(rel["artist-credit"]);
   const date = rel.date || rel["release-events"]?.[0]?.date || "";
+  const releaseYear = /^\d{4}(?=-|$)/.exec(date)?.[0] || "";
   const country = rel.country || rel["release-events"]?.[0]?.area?.name || "";
 
   const labelInfo = (rel["label-info"] || [])[0];
@@ -68,6 +69,7 @@ export async function prepareReleaseView({ rel, requestedMbid = "", cover, cover
         title: releaseTrack.title,
         releaseTitle: title,
         releaseArtist: artist,
+        releaseYear,
         artist: trackArtist && trackArtist !== artist ? trackArtist : "",
         len: fmtMs(releaseTrack.length),
         rec: releaseTrack.recording,

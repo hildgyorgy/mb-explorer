@@ -33,24 +33,24 @@ function formatChannels(channels) {
   return `${value} CHANNELS`;
 }
 
-export function formatSource(track, source) {
-  const codec = String(track?.codec || "").toUpperCase();
-  const sampleRate = formatSampleRate(track?.sample_rate);
+export function sourceFileDetails(track, source) {
   const bitDepth = Number(track?.bit_depth);
   const bitrate = Number(track?.bitrate);
+  return {
+    source: source === "navidrome" ? "Navidrome" : "Local file",
+    format: String(track?.codec || "").toUpperCase(),
+    bitDepth: Number.isFinite(bitDepth) && bitDepth > 0 ? `${bitDepth}-bit` : "",
+    bitrate: Number.isFinite(bitrate) && bitrate > 0 ? `${Math.round(bitrate / 1000)} kbps` : "",
+    sampleRate: formatSampleRate(track?.sample_rate),
+  };
+}
+
+export function formatSource(track, source) {
+  const { source: label, format, sampleRate, bitDepth, bitrate } = sourceFileDetails(track, source);
   const channels = formatChannels(track?.channels);
-  const details = [];
-
-  if (codec === "AAC") {
-    if (Number.isFinite(bitrate) && bitrate > 0) details.push(`${Math.round(bitrate / 1000)} kbps`);
-  } else if (Number.isFinite(bitDepth) && bitDepth > 0) {
-    details.push(`${bitDepth}-bit`);
-  }
-  if (sampleRate) details.push(sampleRate);
-
-  const quality = [codec, details.join(" / ")].filter(Boolean).join(" · ");
-  const label = source === "navidrome" ? "NAVIDROME" : "LOCAL FILE";
-  return [label, [quality, channels].filter(Boolean).join(" • ")].filter(Boolean).join(" • ");
+  const details = [format === "AAC" ? bitrate : bitDepth, sampleRate].filter(Boolean).join(" / ");
+  const quality = [format, details].filter(Boolean).join(" · ");
+  return [label.toUpperCase(), quality, channels].filter(Boolean).join(" • ");
 }
 
 export function formatArtistAlbum(entry) {
@@ -83,7 +83,10 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
     <p class="mini-player-status" role="status" aria-live="polite" hidden></p>
     <div class="mini-player-main">
       <span class="mini-player-title"></span>
-      <button class="mini-player-button mini-player-meter" type="button" aria-label="Open now playing display" aria-haspopup="dialog" aria-expanded="false" title="Now playing" hidden>${ICONS.meter}</button>
+      <div class="mini-player-meter-anchor">
+        <button class="mini-player-button mini-player-meter" type="button" aria-label="Open now playing display" aria-haspopup="dialog" aria-expanded="false" aria-describedby="miniPlayerMeterTooltip" hidden>${ICONS.meter}</button>
+        <span class="mini-player-meter-tooltip" id="miniPlayerMeterTooltip" role="tooltip">Now Playing view ON/OFF. May switch to Web Audio on some browsers.</span>
+      </div>
       <span class="mini-player-quality"></span>
       <input class="mini-player-progress" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position">
       <span class="mini-player-time">0:00 / 0:00</span>
@@ -98,6 +101,15 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
   function clearPointerFocus() { delete meter.dataset.pointerFocus; }
   meter.addEventListener("blur", clearPointerFocus);
   meter.addEventListener("keydown", clearPointerFocus);
+  const meterTooltip = miniPlayer.querySelector("#miniPlayerMeterTooltip");
+  function resetTooltip() { delete meter.dataset.tooltipDismissed; }
+  meter.addEventListener("pointerenter", resetTooltip);
+  meter.addEventListener("focus", resetTooltip);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !meterTooltip.isConnected || getComputedStyle(meterTooltip).visibility !== "visible") return;
+    meter.dataset.tooltipDismissed = "";
+    event.preventDefault();
+  });
 
   const progress = miniPlayer.querySelector(".mini-player-progress");
   function bindSeekEvent(eventName, handler) {

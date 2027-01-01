@@ -1,4 +1,7 @@
 import { ensureFullRecording, loadRecordingWorks, renderTrackDetails } from "../features/trackDetails.js";
+import { sourceFileDetails } from "./miniPlayer.js";
+
+const fileLabels = { source: "source", format: "format", bitDepth: "bit depth", sampleRate: "sample rate" };
 
 export function createNowPlayingDetails() {
   const element = document.createElement("section");
@@ -13,7 +16,10 @@ export function createNowPlayingDetails() {
         <p class="now-playing-number"></p>
       </header>
       <div class="now-playing-body">
-        <img class="now-playing-cover" hidden>
+        <p class="now-playing-year" hidden></p>
+        <div class="now-playing-cover-window">
+          <img class="now-playing-cover" hidden>
+        </div>
         <div class="now-playing-credits">
           <div class="now-playing-credit-headings">
             <h3>Performers</h3>
@@ -22,18 +28,41 @@ export function createNowPlayingDetails() {
           </div>
           <div class="now-playing-credit-list" role="region" aria-label="Track credits"></div>
         </div>
+        <section class="now-playing-file" hidden>
+          <h3>File</h3>
+          <dl></dl>
+        </section>
       </div>
     </div>`;
   const artist = element.querySelector(".now-playing-release span");
   const release = element.querySelector(".now-playing-release strong");
   const title = element.querySelector("h2");
   const number = element.querySelector(".now-playing-number");
+  const year = element.querySelector(".now-playing-year");
   const cover = element.querySelector(".now-playing-cover");
   const credits = element.querySelector(".now-playing-credit-list");
+  const file = element.querySelector(".now-playing-file");
+  const fileList = file.querySelector("dl");
   let currentEntry;
   let request = 0;
 
   cover.addEventListener("error", () => { cover.hidden = true; });
+
+  function updateFile(localTrack) {
+    fileList.replaceChildren();
+    file.hidden = !localTrack;
+    if (!localTrack) return;
+    const source = !localTrack.file && localTrack.playbackUrl ? "navidrome" : "local";
+    const details = sourceFileDetails(localTrack.track, source);
+    for (const [field, label] of Object.entries(fileLabels)) {
+      if (!details[field]) continue;
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = details[field];
+      fileList.append(term, value);
+    }
+  }
 
   async function loadCredits(entry) {
     const activeRequest = ++request;
@@ -83,8 +112,11 @@ export function createNowPlayingDetails() {
 
       const releaseTitle = entry.releaseTitle || entry.localTrack?.album?.album_name || "";
       const releaseArtist = entry.releaseArtist || entry.localTrack?.album?.artist_name || "";
-      artist.textContent = releaseArtist + (releaseArtist && releaseTitle ? " – " : "");
+      artist.textContent = releaseArtist;
       release.textContent = releaseTitle;
+      year.textContent = entry.releaseYear || entry.localTrack?.album?.release_year || "";
+      year.hidden = !year.textContent;
+      updateFile(entry.localTrack);
       title.textContent = entry.title || entry.localTrack?.track?.title || "Untitled track";
       const trackNumber = entry.displayNumber ?? entry.pos;
       number.textContent = trackNumber == null ? "" : `Track ${trackNumber}`;

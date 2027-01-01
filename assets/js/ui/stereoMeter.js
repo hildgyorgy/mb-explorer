@@ -21,18 +21,12 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>
-    <div class="stereo-meter-options" hidden>
-      <p id="stereo-meter-routing-note">Live meters use Web Audio. Playback may stop when the screen locks. Closing Now Playing restores direct playback.</p>
-      <button type="button" class="request-retry" aria-describedby="stereo-meter-routing-note">Enable live meters via Web Audio</button>
-    </div>
-    <p class="stereo-meter-options" role="status" hidden>The audio signal is unavailable.</p>`;
+    <p class="stereo-meter-status" role="status" hidden>The audio signal is unavailable.</p>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
   const spectrum = room.querySelector(".stereo-meter-spectrum");
   const details = createNowPlayingDetails();
-  const options = room.querySelector("div.stereo-meter-options");
-  const enableMeters = options.querySelector("button");
-  const status = room.querySelector("p.stereo-meter-options");
+  const status = room.querySelector(".stereo-meter-status");
   room.appendChild(details.element);
   const theme = document.documentElement;
   const levels = [0, 0];
@@ -148,14 +142,17 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     const pivots = stacked ? [topInset + slotHeight * .94, topInset + slotHeight * 1.94] : [pivot, pivot];
     const captionBottom = pivot - radius * .595 + (compact ? 25 : 31);
     const spectrumHeight = Math.max(compact ? 66 : 88, Math.min(120, height * .12));
-    const spectrumTop = Math.max(playerTop + 1 - spectrumHeight, captionBottom + 4);
+    const spectrumBottom = playerTop - 2;
+    const spectrumTop = Math.max(spectrumBottom - spectrumHeight, captionBottom + 4);
     const meterTop = Math.max(0, pivots[0] - radius - (compact ? 24 : 34));
     const meterEdge = stacked ? (width - fanWidth) / 2 : gutter;
+    const windowEdge = Math.max(8, meterEdge - (compact ? 9 : 16));
     room.style.setProperty("--meter-window-top", `${meterTop}px`);
     room.style.setProperty("--meter-window-bottom", `${height - playerTop}px`);
-    room.style.setProperty("--meter-window-edge", `${Math.max(8, meterEdge - (compact ? 9 : 16))}px`);
+    room.style.setProperty("--meter-window-height", `${Math.max(0, playerTop - meterTop)}px`);
+    room.style.setProperty("--meter-window-edge", `${windowEdge}px`);
+    room.style.setProperty("--now-playing-window-outset", `${gutter - windowEdge}px`);
     details.element.style.setProperty("--now-playing-width", `${width - 2 * gutter}px`);
-    details.element.style.setProperty("--now-playing-bottom", `${Math.max(0, pivot - radius - (compact ? 24 : 34))}px`);
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     for (const canvas of [scales, needles, spectrum]) {
       canvas.width = Math.round(width * ratio);
@@ -164,8 +161,8 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     }
     // Both looks share the same meter insets inside the original frame.
     layout = {
-      width, height, pivots, playerTop, centers, radius: radius * .94, maxSlope,
-      chartWidth: fanWidth * .97, compact, stacked, phone, spectrumTop,
+      width, height, pivots, centers, radius: radius * .94, maxSlope,
+      chartWidth: fanWidth * .97, compact, stacked, phone, spectrumTop, spectrumBottom,
     };
     drawScales();
     drawNeedles();
@@ -174,10 +171,9 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
 
   function drawSpectrum() {
     if (!layout) return;
-    const { width, height, playerTop, centers, chartWidth, compact, stacked, spectrumTop: top } = layout;
+    const { width, height, centers, chartWidth, compact, stacked, spectrumTop: top, spectrumBottom: bottom } = layout;
     const ctx = spectrum.getContext("2d");
     ctx.clearRect(0, 0, width, height);
-    const bottom = playerTop + 1;
     if (stacked || bottom - top < 14) return;
     const showLabels = bottom - top >= 34;
     const step = chartWidth / SPECTRUM_BAR_COUNT;
@@ -295,24 +291,18 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
   }
 
   function renderMeterStatus() {
-    options.hidden = !hasSignal || meterState !== "opt-in";
     status.hidden = hasSignal && meterState !== "unavailable";
   }
 
-  async function connectMeter(allowReroute = false) {
+  async function connectMeter() {
     const request = ++opening;
     meterState = "idle";
-    enableMeters.disabled = true;
-    const result = await startMeter({ allowReroute });
+    const result = await startMeter();
     if (request !== opening) return;
     meterState = result;
-    enableMeters.disabled = false;
-    if (document.activeElement === enableMeters && meterState !== "opt-in") focusToggle(false);
     renderMeterStatus();
     wakeMeter();
   }
-
-  enableMeters.addEventListener("click", () => void connectMeter(true));
 
   function close(fromPointer = false) {
     if (!room.open) return;

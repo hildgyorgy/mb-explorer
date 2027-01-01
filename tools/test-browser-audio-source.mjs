@@ -129,9 +129,9 @@ try {
   assert.equal(playback.canMeter, true);
   assert.deepEqual(captured, []);
   assert.equal(audioSession.type, "auto");
-  assert.equal(await playback.startMeter(), "opt-in");
-  assert.deepEqual(captured, [], "opening the panel must never reroute playback");
-  assert.equal(await playback.startMeter({ allowReroute: true }), "active");
+  assert.equal(await playback.startMeter(), "active");
+  assert.deepEqual(captured, [elements[0]], "opening automatically routes Web Audio when capture is unavailable");
+  assert.equal(playback.playing, true);
   playback.readPeaks(peaks);
   assert.deepEqual(peaks, [.5, .25]);
   const spectrum = Array.from({ length: 2 }, () => new Float32Array(SPECTRUM_BAR_COUNT).fill(-100));
@@ -204,7 +204,9 @@ try {
   handoff.setPlaying(true);
   handoff.seek(31);
   handoffAudio.playbackRate = 1.25;
-  assert.equal(await handoff.startMeter({ allowReroute: true }), "active");
+  assert.equal(await handoff.startMeter(), "active");
+  assert.equal(handoffAudio.paused, false);
+  assert.equal(handoff.position.currentTime, 31);
   const playingSrc = handoffAudio.src;
   handoff.stopMeter();
   const nativeAudio = elements.at(-1);
@@ -213,10 +215,10 @@ try {
   assert.equal(handoff.position.currentTime, 31);
   assert.equal(nativeAudio.playbackRate, 1.25);
   assert.equal(handoff.playing, true);
-  assert.equal(await handoff.startMeter(), "opt-in", "reopening requires a fresh opt-in");
+  assert.equal(await handoff.startMeter(), "active", "reopening starts the meters immediately");
   handoff.setSource({ kind: "url", value: allowedStream });
   handoff.seek(24);
-  assert.equal(await handoff.startMeter({ allowReroute: true }), "active");
+  assert.equal(await handoff.startMeter(), "active");
   handoff.stopMeter();
   assert.equal(elements.at(-1).src, allowedStream);
   assert.equal(handoff.position.currentTime, 24);

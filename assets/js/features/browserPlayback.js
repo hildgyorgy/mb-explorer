@@ -228,21 +228,22 @@ export function createBrowserPlayback({ audio: initialAudio = new Audio(), onPla
     }
   }
 
-  async function startMeter({ allowReroute = false } = {}) {
+  function requestPlaybackAudioSession() {
+    // Keep the playback category when output moves from <audio> to Web Audio.
+    try {
+      const session = globalThis.navigator?.audioSession;
+      if (session && session.type !== "playback") session.type = "playback";
+    } catch {
+      // The session category override is optional.
+    }
+  }
+
+  async function startMeter() {
     const request = ++meterRequest;
     if (!hasMeterSignal()) return "unavailable";
     const canCapture = typeof audio.captureStream === "function" && typeof globalThis.MediaStream === "function";
-    if (!canCapture && !webAudioOutput && !allowReroute) return "opt-in";
     try {
-      if (allowReroute && !webAudioOutput) {
-        // Keep the playback category when output moves from <audio> to Web Audio.
-        try {
-          const session = globalThis.navigator?.audioSession;
-          if (session && session.type !== "playback") session.type = "playback";
-        } catch {
-          // The session category override is optional.
-        }
-      }
+      if (!canCapture && !webAudioOutput) requestPlaybackAudioSession();
       meterContext ??= new AudioContext();
       if (meterContext.state !== "running") await meterContext.resume();
       if (request !== meterRequest || !hasMeterSignal() || meterContext.state !== "running") return "unavailable";
@@ -294,22 +295,27 @@ export function createBrowserPlayback({ audio: initialAudio = new Audio(), onPla
           }
         };
       }
-      if (!webAudioOutput && allowReroute) {
-        captureEnabled = false;
-        releaseCapture();
-        // Attaching reroutes this element. Closing the meters swaps it for a native one.
-        const node = meterContext.createMediaElementSource(audio);
-        node.connect(meterContext.destination);
-        node.connect(meterSplit);
-        webAudioOutput = true;
-      } else if (!webAudioOutput && !capture) {
-        if (!audio.paused && (audio.readyState ?? 3) >= 3) capture = startCapture();
-        captureEnabled = true;
+      if (webAudioOutput || capture) return "active";
+      if (canCapture) {
+        try {
+          if (!audio.paused && (audio.readyState ?? 3) >= 3) capture = startCapture();
+          captureEnabled = true;
+          return "active";
+        } catch (error) {
+          console.warn("Could not capture audio for the stereo meter:", error);
+          requestPlaybackAudioSession();
+        }
       }
+      captureEnabled = false;
+      // Attaching reroutes this element. Closing the meters swaps it for a native one.
+      const node = meterContext.createMediaElementSource(audio);
+      node.connect(meterContext.destination);
+      node.connect(meterSplit);
+      webAudioOutput = true;
       return "active";
     } catch (error) {
       console.warn("Could not start the stereo meter:", error);
-      return canCapture && !allowReroute && !webAudioOutput ? "opt-in" : "unavailable";
+      return "unavailable";
     }
   }
 

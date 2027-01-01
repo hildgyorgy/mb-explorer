@@ -36,11 +36,14 @@ The Explorer remains a complete MusicBrainz viewer without a connected music
 folder. Local playback is an optional additional layer.
 
 During System audio playback, the round meter button above the seek bar
-opens and closes the Now Playing view. Esc also returns to browsing. If the browser
-cannot measure the native audio output separately, Now Playing offers an explicit
-option to enable live meters via Web Audio. **Settings → VU + Spectrum**
-switches between Modern, with the meters on the main surface, and Classic,
-with a recessed window that lights up around the edges in dark mode.
+opens and closes the Now Playing view. Esc also returns to browsing. The meters
+start when the view opens. If the browser needs to route playback through Web
+Audio for the meters, closing the view restores direct playback.
+**Settings → VU + Spectrum** switches between Modern, with meters on the
+metal surface, and Classic, with recessed windows for the meters and cover.
+The Classic meter window lights up around the edges in dark mode.
+On wide screens the header shows the release year and a File column lists
+the available source, format, bit depth and sample rate.
 **Settings → Theme** chooses Slate or Olive. Slate is the default.
 The sun/moon button controls light or dark mode.
 
