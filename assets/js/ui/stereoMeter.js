@@ -1,4 +1,5 @@
 import { createNowPlayingDetails } from "./nowPlayingDetails.js";
+import { formatTime } from "./miniPlayer.js";
 import { SPECTRUM_MIN_HZ, SPECTRUM_MAX_HZ, SPECTRUM_BAR_COUNT } from "../core/config.js";
 
 const minDb = -60;
@@ -21,10 +22,16 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     <canvas class="stereo-meter-scales" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-needles" aria-hidden="true"></canvas>
     <canvas class="stereo-meter-spectrum" aria-hidden="true"></canvas>
+    <div class="stereo-meter-time" role="timer" aria-label="Elapsed time and track duration">
+      <span class="stereo-meter-elapsed">00:00</span>
+      <span class="stereo-meter-duration">00:00</span>
+    </div>
     <p class="stereo-meter-status" role="status" hidden>The audio signal is unavailable.</p>`;
   const scales = room.querySelector(".stereo-meter-scales");
   const needles = room.querySelector(".stereo-meter-needles");
   const spectrum = room.querySelector(".stereo-meter-spectrum");
+  const elapsed = room.querySelector(".stereo-meter-elapsed");
+  const duration = room.querySelector(".stereo-meter-duration");
   const details = createNowPlayingDetails();
   const status = room.querySelector(".stereo-meter-status");
   room.appendChild(details.element);
@@ -147,10 +154,15 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     const meterTop = Math.max(0, pivots[0] - radius - (compact ? 24 : 34));
     const meterEdge = stacked ? (width - fanWidth) / 2 : gutter;
     const windowEdge = Math.max(8, meterEdge - (compact ? 9 : 16));
+    const scaleRadius = radius * .94;
+    const clockTop = stacked
+      ? (pivots[0] + pivots[1] - scaleRadius - 16) / 2
+      : pivot - scaleRadius * .595 + (compact ? 19 : 24);
     room.style.setProperty("--meter-window-top", `${meterTop}px`);
     room.style.setProperty("--meter-window-bottom", `${height - playerTop}px`);
     room.style.setProperty("--meter-window-height", `${Math.max(0, playerTop - meterTop)}px`);
     room.style.setProperty("--meter-window-edge", `${windowEdge}px`);
+    room.style.setProperty("--meter-clock-top", `${clockTop}px`);
     room.style.setProperty("--now-playing-window-outset", `${gutter - windowEdge}px`);
     details.element.style.setProperty("--now-playing-width", `${width - 2 * gutter}px`);
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -161,7 +173,7 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
     }
     // Both looks share the same meter insets inside the original frame.
     layout = {
-      width, height, pivots, centers, radius: radius * .94, maxSlope,
+      width, height, pivots, centers, radius: scaleRadius, maxSlope,
       chartWidth: fanWidth * .97, compact, stacked, phone, spectrumTop, spectrumBottom,
     };
     drawScales();
@@ -353,7 +365,7 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
       });
       await connectMeter();
     },
-    update(available, isPlaying, signalAvailable, activeEntry, activeCoverImages) {
+    update({ available, isPlaying, signalAvailable, activeEntry, activeCoverImages, position }) {
       entry = activeEntry;
       coverImages = activeCoverImages;
       playing = isPlaying;
@@ -362,6 +374,10 @@ export function createStereoMeter({ player, startMeter, stopMeter, readPeaks, re
       renderMeterStatus();
       if (!available) close();
       else {
+        const elapsedText = formatTime(position.currentTime);
+        const durationText = formatTime(position.duration);
+        if (elapsed.textContent !== elapsedText) elapsed.textContent = elapsedText;
+        if (duration.textContent !== durationText) duration.textContent = durationText;
         if (room.open && !layout?.phone) details.update(entry, coverImages);
         if (room.open && signalChanged) {
           if (hasSignal) void connectMeter();

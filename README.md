@@ -35,8 +35,10 @@ calm navigation and an optional local playback layer.
 The Explorer remains a complete MusicBrainz viewer without a connected music
 folder. Local playback is an optional additional layer.
 
-During System audio playback, the round meter button above the seek bar
-opens and closes the Now Playing view. Esc also returns to browsing. The meters
+The transport controls sit under the seek bar. During System audio playback,
+the meter switch above it opens and closes Now Playing. Esc also returns to
+browsing. Now Playing places the elapsed time and duration between the meters.
+While browsing, the times appear below the seek bar on the right. The meters
 start when the view opens. If the browser needs to route playback through Web
 Audio for the meters, closing the view restores direct playback.
 **Settings → VU + Spectrum** switches between Modern, with meters on the

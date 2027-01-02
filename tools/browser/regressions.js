@@ -74,6 +74,24 @@ async function rendererRestore() {
   await pause(40);
   assert(getRenderer() === null, "A stale Bridge response selected an output");
   assert(localStorage.getItem(rendererKey) === preference, "Renderer preference should survive source changes");
+
+  const seek = $(".mini-player-progress");
+  const compactTime = $(".mini-player-time");
+  const switchButton = $(".mini-player-meter");
+  await waitFor(() => Number(seek.max) === 2, "The player did not load the track duration");
+  $(".mini-player-toggle").click();
+  await waitFor(() => $(".mini-player-toggle").getAttribute("aria-label") === "Play", "The transport switch did not pause playback");
+  assert(compactTime.getBoundingClientRect().top > seek.getBoundingClientRect().bottom, "The compact clock should be below the seek slider");
+  switchButton.click();
+  const panel = $(".stereo-meter");
+  assert(panel?.open && getComputedStyle(compactTime).display === "none", "Now Playing should show only its stacked clock");
+  seek.value = "1";
+  seek.dispatchEvent(new Event("input"));
+  await waitFor(() => $(".stereo-meter-elapsed").textContent === "00:01", "The dashboard clock did not follow seeking");
+  assert($(".stereo-meter-duration").textContent === "00:02", "The dashboard clock should show the track duration");
+  panel.dispatchEvent(new Event("cancel", { cancelable: true }));
+  assert(!panel.open && compactTime.getBoundingClientRect().height > 0, "Closing Now Playing should restore the compact clock");
+  assert(compactTime.textContent === "00:01 / 00:02", "The compact clock should retain the seek position");
 }
 
 async function artistRetry() {

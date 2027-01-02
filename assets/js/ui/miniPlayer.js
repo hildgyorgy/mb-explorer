@@ -1,9 +1,9 @@
 const ICONS = {
-  previous: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M18 6l-8 6 8 6V6z"/></svg>`,
-  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`,
-  pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg>`,
-  next: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14M6 6l8 6-8 6V6z"/></svg>`,
-  meter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16a9 9 0 0 1 18 0M5 18h14m-7-3 4-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  previous: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5 5 12l12 7z"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>`,
+  next: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>`,
+  meter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 19h22v1.5H1zM3 14h1.5v5H3zM6.3 7h1.5v12H6.3zM9.6 4.5h1.5V19H9.6zM12.9 12h1.5v7h-1.5zM16.2 4.5h1.5V19h-1.5zM19.5 14H21v5h-1.5z"/></svg>`,
   volume: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm12.5-1.5-1.4 1.4a4.5 4.5 0 0 1 0 6.2l1.4 1.4a6.5 6.5 0 0 0 0-9zm2.8-2.8-1.4 1.4a8.5 8.5 0 0 1 0 11.8l1.4 1.4a10.5 10.5 0 0 0 0-14.6z"/></svg>`,
 };
 
@@ -12,10 +12,10 @@ export function volumePercent(value, minimum, maximum) {
 }
 
 export function formatTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
   const minutes = Math.floor(seconds / 60);
   const remainder = Math.floor(seconds % 60);
-  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
 function formatSampleRate(sampleRate) {
@@ -67,32 +67,32 @@ export function createMiniPlayer({ onPrevious, onNext, onToggle, onSeekInput, on
   miniPlayer.setAttribute("aria-label", "Now playing");
   miniPlayer.hidden = true;
   miniPlayer.innerHTML = `
+    <span class="mini-player-title"></span>
+    <div class="mini-player-meter-anchor">
+      <button class="mini-player-button mini-player-meter" type="button" aria-label="Open now playing display" aria-haspopup="dialog" aria-expanded="false" aria-describedby="miniPlayerMeterTooltip" hidden>${ICONS.meter}</button>
+      <span class="mini-player-meter-tooltip" id="miniPlayerMeterTooltip" role="tooltip">Now Playing view ON/OFF. May switch to Web Audio on some browsers.</span>
+    </div>
+    <div class="mini-player-volume" hidden>
+      <button class="mini-player-button mini-player-volume-button" type="button" aria-label="UPnP volume" aria-controls="miniPlayerVolume" aria-expanded="false" title="UPnP volume">${ICONS.volume}</button>
+      <div class="mini-player-volume-popover" id="miniPlayerVolume" role="group" aria-label="UPnP volume" hidden>
+        <span class="mini-player-volume-value">—</span>
+        <input class="mini-player-volume-range" type="range" orient="vertical" min="0" max="100" value="0" step="1" aria-label="UPnP renderer volume" aria-orientation="vertical" disabled>
+        <span class="mini-player-volume-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <span class="mini-player-quality"></span>
+    <input class="mini-player-progress" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position">
+    <span class="mini-player-artist"></span>
     <div class="mini-player-controls">
       <button class="mini-player-button" type="button" data-player-action="previous" aria-label="Previous track">${ICONS.previous}</button>
       <button class="mini-player-button mini-player-toggle" type="button" data-player-action="toggle" aria-label="Play">${ICONS.play}</button>
       <button class="mini-player-button" type="button" data-player-action="next" aria-label="Next track">${ICONS.next}</button>
-      <div class="mini-player-volume" hidden>
-        <button class="mini-player-button mini-player-volume-button" type="button" aria-label="UPnP volume" aria-controls="miniPlayerVolume" aria-expanded="false" title="UPnP volume">${ICONS.volume}</button>
-        <div class="mini-player-volume-popover" id="miniPlayerVolume" role="group" aria-label="UPnP volume" hidden>
-          <span class="mini-player-volume-value">—</span>
-          <input class="mini-player-volume-range" type="range" orient="vertical" min="0" max="100" value="0" step="1" aria-label="UPnP renderer volume" aria-orientation="vertical" disabled>
-          <span class="mini-player-volume-status" role="status" aria-live="polite"></span>
-        </div>
-      </div>
     </div>
-    <p class="mini-player-status" role="status" aria-live="polite" hidden></p>
-    <div class="mini-player-main">
-      <span class="mini-player-title"></span>
-      <div class="mini-player-meter-anchor">
-        <button class="mini-player-button mini-player-meter" type="button" aria-label="Open now playing display" aria-haspopup="dialog" aria-expanded="false" aria-describedby="miniPlayerMeterTooltip" hidden>${ICONS.meter}</button>
-        <span class="mini-player-meter-tooltip" id="miniPlayerMeterTooltip" role="tooltip">Now Playing view ON/OFF. May switch to Web Audio on some browsers.</span>
-      </div>
-      <span class="mini-player-quality"></span>
-      <input class="mini-player-progress" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position">
-      <span class="mini-player-time">0:00 / 0:00</span>
-      <span class="mini-player-artist"></span>
+    <div class="mini-player-end">
       <span class="mini-player-output"></span>
-    </div>`;
+      <span class="mini-player-time">00:00 / 00:00</span>
+    </div>
+    <p class="mini-player-status" role="status" aria-live="polite" hidden></p>`;
   miniPlayer.querySelector('[data-player-action="previous"]').addEventListener("click", onPrevious);
   miniPlayer.querySelector('[data-player-action="next"]').addEventListener("click", onNext);
   miniPlayer.querySelector('[data-player-action="toggle"]').addEventListener("click", onToggle);
